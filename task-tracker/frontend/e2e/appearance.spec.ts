@@ -1,0 +1,74 @@
+import { expect, test } from '@playwright/test';
+
+test('personalization preserves task selection, typography, theme and sidebar preferences', async ({ page }, testInfo) => {
+  await page.goto('/backlog?type=TASK');
+  await page.locator('#username').fill(process.env.TRACKER_E2E_USER || 'lead');
+  await page.locator('#password').fill(process.env.TRACKER_E2E_PASSWORD || 'demo12345');
+  await page.locator('#kc-login').click();
+
+  const row = page.getByRole('checkbox', { name: 'Выбрать Демо задача в работе', exact: true });
+  await row.check();
+  const taskTitle = page.locator('.table-panel td strong').first();
+  const originalSize = await taskTitle.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  const toggle = page.locator('.rail-toggle');
+  const wasExpanded = await toggle.getAttribute('aria-expanded') === 'true';
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', String(!wasExpanded));
+
+  const settings = page.getByRole('button', { name: 'Персонализация' });
+  await settings.click();
+  await expect(page.getByRole('radio', { name: 'Светлая' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Тёмная' }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('radio', { name: 'Хвоя' }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'pro');
+  await page.getByRole('radio', { name: 'С засечками' }).check();
+  await expect(page.locator('body')).toHaveCSS('font-family', /Georgia/);
+  const textSize = page.getByRole('group', { name: 'Размер текста' });
+  const slider = textSize.getByRole('slider', { name: 'Размер текста' });
+  const sample = textSize.locator('.scale-preview strong');
+  const normalSampleSize = await sample.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  await expect(slider).toHaveAttribute('aria-valuetext', '100 %');
+  await slider.press('ArrowLeft');
+  await expect(page.locator('html')).toHaveAttribute('data-text-size', 'compact');
+  const bounds = (await slider.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 6, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 5 / 6, bounds.y + bounds.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(slider).toHaveAttribute('aria-valuetext', '120 %');
+  expect(await sample.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(normalSampleSize * 1.2);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/backlog\?type=TASK$/);
+  await expect(row).toBeChecked();
+  expect(await taskTitle.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(originalSize * 1.2);
+  await expect(page.getByText('Выбрано: 1')).toBeVisible();
+
+  await settings.click();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Хвоя' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Терракота' }).check();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Терракота' })).toBeChecked();
+  await expect(page.locator('body')).toHaveCSS('color', 'rgb(52, 43, 38)');
+  await expect(page.getByRole('radio', { name: 'С засечками' })).toBeChecked();
+  await expect(slider).toHaveAttribute('aria-valuetext', '120 %');
+  await expect(toggle).toHaveAttribute('aria-expanded', String(!wasExpanded));
+  await page.getByRole('radio', { name: 'Моноширинный' }).check();
+  await expect(page.locator('body')).toHaveCSS('font-family', /monospace/);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', String(wasExpanded));
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Канбан-доска', exact: true }).click();
+  await expect(page.locator('.board-card').first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('board-terracotta.png') });
+  await page.locator('.board-card').first().press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Карточка рабочего элемента' });
+  await expect(dialog).toHaveCSS('animation-name', 'none');
+  await expect(dialog.getByRole('tab', { name: 'Вложения' })).toBeVisible();
+  await dialog.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/board$/);
+});

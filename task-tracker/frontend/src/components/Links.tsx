@@ -16,5 +16,6 @@ export function Links({ id, context, open }: { id:string; context:Context; open:
 
 export function CardLinks({ id, open }: {id:string;open:(id:string)=>void}) {
   const {data}=useApiResource<Array<{id:string;targetId:string;title:string;type:string;outgoing:boolean}>>(`/work-items/${id}/links`);
-  return <div onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>{data?.map(link=><button key={link.id} className="link-summary" onClick={()=>open(link.targetId)}>{link.type==='RELATED'?'↔':link.outgoing?'Блокирует':'Зависит от'} {link.title}</button>)}</div>;
+  if (!data?.length) return null;
+  return <div className="card-links" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>{data.map(link=><button key={link.id} className="link-summary" onClick={()=>open(link.targetId)}>{link.type==='RELATED'?'↔':link.outgoing?'Блокирует':'Зависит от'} {link.title}</button>)}</div>;
 }

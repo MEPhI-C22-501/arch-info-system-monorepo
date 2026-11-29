@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from './components/Icon';
 import { auth } from './api';
 
 type Filters = Record<string, string>;
@@ -54,13 +55,13 @@ export function SavedViews({ userId, filters, apply }: {
   };
 
   return <div className="filters saved-views">
-    <label className="saved-views-picker">Представление
+    <label className="saved-views-picker"><Icon name="bookmark" />Представление
       <select value={applied ? original : ''} onChange={e => select(e.target.value)}>
         <option value="">Выбрать…</option>
         {Object.keys(views).map(view => <option key={view}>{view}</option>)}
       </select>
     </label>
-    <input aria-label="Название представления" value={name} maxLength={100} onChange={e => setName(e.target.value)} />
+    <input placeholder="Название представления" aria-label="Название представления" value={name} maxLength={100} onChange={e => setName(e.target.value)} />
     <button className="button secondary" disabled={!title} onClick={() => {
       if (save({ ...views, [title]: filters })) {
         setOriginal(title);
