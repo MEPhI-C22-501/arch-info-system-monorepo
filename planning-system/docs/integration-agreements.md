@@ -11,7 +11,7 @@ Planning System — 02.12.2026; это наша дата повторной пр
 | --- | --- | --- |
 | Infra INT-01/06 | Конфигурация `infra/keycloak/realm/desired.json` уже назначает planning-service роль reference-hr-reader и роль planning-service у TT. JWT проверяет только client roles своего приложения. Локальные OIDC/S3 проверки доступны | #142 без ответа; #163 описывает старый том Keycloak без ролей. Infra применяет convergence/migration к существующему realm, выдаёт секреты вне Git и подтверждает ACL. PS проверяет фактический JWT/200/403. Контроль 02.12 |
 | Reference Manager INT-02, D-02/D-03 | Контракт принят по ответам 04.11 и новым уточнениям #143. Reader читает семь коллекций и profiles, валидирует ревизии/удаления; UI показывает STALE при отказе обновления. Роли/грейды принадлежат RM | Общее чтение после convergence Infra и совместный T-INT-02. PS предоставляет тесты, RM — источник, Infra — роль/секрет. Контроль 02.12 |
-| Task Tracker INT-03, D-01 | Владение решено в ADR-017: PS — проекты/плановые эпики, TT — операционные задачи/факт и проекции. В main уже есть PlanningController PUT/facts/DELETE; прежнее утверждение об отсутствии обработчика снято | #145 без ответа. Различия события TimeLogged и абсолютного task-facts описаны ниже. TT/PS подтверждают преобразование и T-INT-03; до этого TT_MAPPING_APPROVED=false. Контроль 02.12 |
+| Task Tracker INT-03, D-01 | Владение решено в ADR-017: PS — проекты/плановые эпики, TT — операционные задачи/факт и проекции. TT письменно подтвердил REST 29.11 в #145 и выполнил live-прогон worker.deliver (#205); facts уже содержит externalId | REST-маппинг agreed; обратный факт/события требует адаптера PS, монотонной ревизии и совместного T-INT-03. Включение публикации — явно через TT_MAPPING_APPROVED и настроенный клиент. Контроль 02.12 |
 | Reports INT-05/08, D-05 | schemaVersion 1.0.0, TTL 24 ч, ежедневная полная партия 02:00 Europe/Moscow, внеочередная по сигналу; владелец расписания Reports. Reports 28.11 подтвердил живой API/ETL и свежесть 0,8 с | PS предоставила воспроизводимую fixture, оба demo-токена, EXPIRED и advance. Reports повторяет T-INT-08 своим ETL; Infra выдаёт S-06/CronJob (#204/#158). Локальный fixture не равен общему OIDC/CronJob. Контроль 02.12 |
 | QA INT-07, D-09 | Реализован release-context 1.1.0, чтение активной либо явной исторической утверждённой версии проверяется API-тестами; мастер итераций TT | #146 без ответа; QA/TT подтверждают источник и ID итераций, QA выполняет T-INT-07. Неизвестная итерация остаётся null/PARTIAL. Контроль 02.12 |
 | Уведомления INT-04, D-04 | Есть схема запроса/receipt, работающего поставщика в коде PS нет | Владелец общей системы назначает поставщика; PS не выдаёт схему за интеграцию. Контроль 02.12 |
@@ -22,22 +22,25 @@ Planning System — 02.12.2026; это наша дата повторной пр
 [контракт TT](../../task-tracker/docs/block-g-api-and-events/openapi.yaml),
 [PlanningController](../../task-tracker/backend/src/main/java/ru/mephi/arch/tasktracker/PlanningController.java),
 [Outbox](../../task-tracker/backend/src/main/java/ru/mephi/arch/tasktracker/Outbox.java).
-Запрос подтверждения: [#145](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/145).
+Получено [подтверждение TT от 29.11](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/145#issuecomment-7259188199),
+код и протокол в [TT 168](../../task-tracker/docs/block-i-integration-and-deployment/168.consumer-contracts.md), PR #205 уже в main.
 
 | Поле / операция | Решение PS и фактический TT | Состояние |
 | --- | --- | --- |
-| Проект | PS projectId UUID -> PUT /api/v1/planning/projects/{externalId}; TT хранит binding к своему UUID | Решение PS принято; совместная подпись mapping ожидается |
+| Проект | PS projectId UUID -> PUT /api/v1/planning/projects/{externalId}; TT хранит binding к своему UUID | Подтверждено TT 29.11; live PUT/receipt проверен владельцем |
 | Плановый эпик | logicalItemId сохраняется между версиями; epics[].externalId -> проекция TT EPIC | Владение PS, операционное состояние TT |
 | Версия | Plan.versionNumber -> body.version; planVersionId хранится в PS, не подменяет номер | TT отвергает старую/конфликтующую версию; повтор applied/already-applied |
-| Задачи | FEATURE может публиковаться как плановая TASK; assigneeId должен быть account subject, а не employees/{id} | worker не подставляет HR resource name; правило множественных назначений требует TT |
-| Удаление | PS архивирует, не удаляет историю. TT DELETE /{externalId}?version=N retire-ит публикацию; отсутствие элемента в PUT не означает удаления задачи | Нужен согласованный вызов retire и receipt. Автоматическое hard delete запрещено |
-| Факт | TT GET /{externalId}/facts отдаёт WorkItem.version / actualHours; PS принимает абсолютный срез с sourceRevision и tombstone | Нужны идентификация logicalItemId и адаптер сверки |
+| Задачи | FEATURE может публиковаться как плановая TASK; assigneeId должен быть account subject, а не employees/{id} | worker не подставляет HR resource name; подтверждено: без явно выбранного ответственного assigneeId опускается; в полной новой публикации это очищает прежнего исполнителя |
+| Удаление | PS архивирует, не удаляет историю. TT DELETE /{externalId}?version=N retire-ит публикацию; отсутствие элемента в PUT не означает удаления задачи | TT подтвердил applied/already-applied, история сохраняется. Реализация retire на стороне PS пока не включена; hard delete запрещено |
+| Факт | TT GET /{externalId}/facts отдаёт WorkItem.version / actualHours; PS принимает абсолютный срез с sourceRevision и tombstone | С #205 externalId сопоставляет FEATURE, id остаётся UUID TT. Для PS нужны адаптер, правило собственной ревизии и сверка полных страниц |
 | Событие | TT публикует eventId/eventType/aggregateId/occurredAt/actor/payload. TimeLogged содержит добавленное время, не абсолютную сумму и не sourceRevision | Не совпадает с нашим абсолютным TaskFacts-контрактом. Нельзя суммировать событие повторно; требуется перечитать facts и применить монотонную версию |
-| Удаление задачи | WorkItemHardDeleted TT и PS tombstone имеют разные envelope/поля | Нужен mapping внешнего UUID в logicalItemId и следующая sourceRevision |
+| Удаление задачи | WorkItemHardDeleted TT и PS tombstone имеют разные envelope/поля | TT подтвердил отсутствие общей sourceRevision для дерева: version карточки начинается с 0, агрегат родителя меняется без её роста. PS должен определить собственный водяной знак и mapping tombstone |
 
 Контракт приёма PS — [130](130.api-contracts.md), схемы [140](140.event-schema.md).
 Это контракт получателя, не обещание, что текущий Outbox TT уже выдаёт тот же wire.
-`TT_MAPPING_APPROVED=false` сохраняется до ответа TT и проверки адаптера.
+Ответ TT по прямому REST принят. `TT_MAPPING_APPROVED=false` остаётся безопасным
+значением конфигурации по умолчанию; для прямой публикации оператор задаёт true
+после выдачи клиента и URL. Это не включает обратный Kafka/facts adapter.
 Никакие настройки этой поставки не включают несовместимый Kafka consumer.
 
 ## Reference Manager D-02/D-03
