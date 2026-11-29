@@ -5736,7 +5736,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportWorkItemPage'
+                $ref: '#/components/schemas/PlanningFactPage'
               example:
                 items: []
                 page: 1
@@ -6418,11 +6418,6 @@ components:
     ReportWorkItem:
       type: object
       properties:
-        externalId:
-          description: Возвращается в planning facts. Идентификатор элемента из публикации или null для локальной карточки.
-          type:
-          - string
-          - 'null'
         id:
           type: string
           format: uuid
@@ -7042,6 +7037,20 @@ components:
       - state
       - baseline
       - result
+    PlanningFactPage:
+      allOf:
+      - $ref: '#/components/schemas/ReportWorkItemPage'
+      - type: object
+        properties:
+          items:
+            type: array
+            items:
+              type: object
+              required: [externalId]
+              properties:
+                externalId:
+                  description: Идентификатор элемента из публикации или null для локальной карточки.
+                  type: [string, 'null']
     ReportWorkItemPage:
       type: object
       properties:
