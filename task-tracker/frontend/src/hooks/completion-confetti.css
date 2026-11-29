@@ -1,0 +1,42 @@
+.completion-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.confetti-origin, .confetti-origin i, .confetti-origin b { position: absolute; }
+.confetti-origin i {
+  color: var(--accent);
+  animation: confetti-spread var(--duration) cubic-bezier(.12,.48,.32,1) var(--delay) both;
+}
+.confetti-origin b {
+  left: -3px;
+  top: -4px;
+  width: 6px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+  animation: confetti-fall var(--duration) linear var(--delay) both;
+}
+.confetti-origin i:nth-child(4n + 1) { color: color-mix(in srgb, var(--ok) 50%, #87dfbf); }
+.confetti-origin i:nth-child(4n + 2) { color: color-mix(in srgb, var(--accent) 22%, #f2b66e); }
+.confetti-origin i:nth-child(4n + 3) { color: color-mix(in srgb, var(--accent) 30%, #94c5ed); }
+.confetti-origin i:nth-child(3n) b { width: 5px; height: 5px; border-radius: 50%; }
+.confetti-origin i:nth-child(3n + 1) b { width: 4px; height: 13px; }
+@keyframes confetti-spread {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--drift)); }
+}
+@keyframes confetti-fall {
+  0% { opacity: 0; transform: rotate(var(--tilt)) scale(.35); animation-timing-function: ease-out; }
+  7% { opacity: 1; }
+  43% { transform: translateY(var(--rise)) rotate(var(--turn)) rotateY(130deg); animation-timing-function: ease-in; }
+  67% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(var(--fall)) rotate(calc(2 * var(--turn))) rotateY(275deg) scale(.8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .completion-confetti { display: none; }
+  .confetti-origin i, .confetti-origin b { animation: none; }
+}

@@ -1,9 +1,12 @@
 import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { useCompletionConfetti } from '../../hooks/useCompletionConfetti';
 import { validateItem } from '../../validation';
 import { Links } from '../../components/Links';
-import { useEffect, useState } from 'react';
+import { EpicLink } from '../../components/EpicLink';
+import { useApiResource } from '../../hooks/useApiResource';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { date, dateTime, hours, json, request, typeName } from '../../api';
-import type { Item, Json } from '../../api';
+import type { Item, Iteration, Json } from '../../api';
 import { AttachmentFrame } from '../../AttachmentFrame';
 import { Empty } from '../../components/Empty';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -16,18 +19,26 @@ import type { Context } from '../../context';
 
 const iso = (value: unknown) => (value ? String(value).slice(0, 10) : '');
 const getError = (e: unknown): string => (e instanceof Error ? e.message : 'Неизвестная ошибка');
+const tabs = [['details', 'Основное'], ['discussion', 'Комментарии'], ['time', 'Трудозатраты'], ['files', 'Вложения'], ['history', 'История']] as const;
+type ItemTab = typeof tabs[number][0];
 
 export function ItemDialog({ id, context, close, open, refresh }:
   { id: string; context: Context; close: () => void; open: (id: string) => void; refresh: () => void }) {
   const dialogRef=useDialogFocus(close);
+  const { celebrate, confetti } = useCompletionConfetti(context.statuses);
   const [item, setItem] = useState<Item | null>(null);
-  const [form, setForm] = useState<Json>({});
+  const [edits, setEdits] = useState<Json>(() => {
+    const draft = localStorage.getItem(`description:${id}`);
+    return draft === null ? {} : { description: draft };
+  });
   const [comments, setComments] = useState<Array<Json>>([]);
   const [logs, setLogs] = useState<Array<Json>>([]);
   const [attachments, setAttachments] = useState<Array<Json>>([]);
   const [preview, setPreview] = useState<{ name: string; url: string; type: string } | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [tab, setTab] = useState<'discussion' | 'time' | 'files' | 'history'>('discussion');
+  const [tab, setTab] = useState<ItemTab>('details');
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (panel.current) panel.current.scrollTop = 0; }, [tab]);
   const [error, setError] = useState('');
   const [comment, setComment] = useState('');
   const [logHours, setLogHours] = useState('');
@@ -45,27 +56,22 @@ export function ItemDialog({ id, context, close, open, refresh }:
     ]).then(([data, discussion, time, files, audit]) => {
       if (!active) return;
       setItem(data); setComments(discussion); setLogs(time); setAttachments(files); setHistory(audit);
-      const draft = localStorage.getItem(`description:${id}`);
-      setForm({ title: data.title, description: draft ?? data.description, statusId: data.statusId, priorityId: data.priorityId,
-        assigneeId: data.assigneeId || '', startDate: iso(data.startDate), dueDate: iso(data.dueDate),
-        plannedHours: data.children.length || ['PROJECT', 'EPIC'].includes(data.type) ? '' : String(data.plannedHours),
-        parentId: data.parentId || '' });
     }).catch(e => { if (active) setError(getError(e)); });
     return () => { active = false; };
   }, [id, reloadToken]);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
-  useEffect(() => {
-    const listener = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
-  }, [close]);
-
+  const form: Json = item ? {
+    title: item.title, description: item.description, statusId: item.statusId, priorityId: item.priorityId,
+    assigneeId: item.assigneeId || '', startDate: iso(item.startDate), dueDate: iso(item.dueDate),
+    plannedHours: item.children.length || ['PROJECT', 'EPIC'].includes(item.type) ? '' : String(item.plannedHours),
+    parentId: item.parentId || '', ...edits,
+  } : {};
   const set = (key: string, value: unknown) => {
-    setForm(current => ({ ...current, [key]: value }));
+    setEdits(current => ({ ...current, [key]: value }));
     if (key === 'description') localStorage.setItem(`description:${id}`, String(value));
   };
-  const save = async () => {
+  const save = async (button: HTMLButtonElement) => {
     const invalid = validateItem(form);
     if (Object.keys(invalid).length) { setError(Object.values(invalid).join('; ')); return; }
     if (!item) return;
@@ -73,8 +79,12 @@ export function ItemDialog({ id, context, close, open, refresh }:
       const values = item.planningManaged
         ? { description: form.description, statusId: form.statusId, priorityId: form.priorityId, version: item.version }
         : { ...form, assigneeId: form.assigneeId || null, parentId: form.parentId || null, startDate: form.startDate || null, dueDate: form.dueDate || null, plannedHours: form.plannedHours || null, version: item.version };
-      await request(`/work-items/${id}`, json('PATCH', values));
-      localStorage.removeItem(`description:${id}`); bump(); refresh();
+      const updated = await request<Item>(`/work-items/${id}`, json('PATCH', values));
+      celebrate([item.statusId], updated.statusId, button);
+      setItem(updated);
+      setEdits(current => Object.fromEntries(Object.entries(current).filter(([key, value]) => value !== edits[key])));
+      if (localStorage.getItem(`description:${id}`) === form.description) localStorage.removeItem(`description:${id}`);
+      bump(); refresh();
     } catch (e) { setError(getError(e)); }
   };
   const remove = async () => {
@@ -143,59 +153,98 @@ export function ItemDialog({ id, context, close, open, refresh }:
   };
   const planningFrame = Boolean(item?.planningManaged && ['PROJECT', 'EPIC'].includes(item.type));
   const parentLink = item?.parentLink;
+  const { data: parent } = useApiResource<Item>(item?.type === 'SUBTASK' && parentLink ? `/work-items/${parentLink.id}` : null, reloadToken);
+  const epic = item?.type === 'SUBTASK' ? (parent?.id === item.parentId ? parent.parentLink : undefined)
+    : item?.type === 'TASK' || item?.type === 'BUG' ? parentLink : undefined;
+  const { data: iteration } = useApiResource<Pick<Iteration, 'id' | 'name'>>(
+    item?.iterationId && can(context, 'iteration.read') ? `/iterations/${item.iterationId}` : null,
+  );
   const canChangeParent = item && item.type !== 'PROJECT' && !item.planningManaged
     && can(context, 'item.update') && (!item.parentId || parentLink);
   const allowedChild = item?.type === 'PROJECT' ? 'EPIC' : item?.type === 'EPIC' ? 'TASK' : ['TASK', 'BUG'].includes(item?.type || '') ? 'SUBTASK' : null;
 
   return <div className="overlay" onMouseDown={close}>
+    {confetti}
     <div className="item-dialog" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Карточка рабочего элемента" onMouseDown={e => e.stopPropagation()}>
       <div className="dialog-title">
-        <div><span className="eyebrow">{item ? `${typeName(item.type)} · ${id.slice(0, 8)}` : 'ЗАГРУЗКА'}</span><h2>{item?.title || 'Рабочий элемент'}</h2></div>
+        <h2>{item?.title || 'Рабочий элемент'}</h2>
         <button onClick={close} aria-label="Закрыть">×</button>
+        {item && <div className="item-context">
+          <span className="item-type">{typeName(item.type)}</span>
+          {epic && <EpicLink epic={epic} open={open} />}
+          <span className="item-reference">{id.slice(0, 8)} · Версия {item.version}</span>
+        </div>}
       </div>
+      {item && <div className="tabs item-tabs" role="tablist" aria-label="Разделы рабочего элемента">
+        {tabs.map(([key, label], index) => <button key={key} id={`tab-${key}`} type="button" role="tab" aria-selected={tab === key}
+          aria-controls="item-panel" tabIndex={tab === key ? 0 : -1} className={tab === key ? 'active' : ''}
+          onClick={() => setTab(key)} onKeyDown={event => {
+            const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            setTab(tabs[next][0]);
+            event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+          }}>{label}</button>)}
+      </div>}
       <ErrorBanner message={error} clear={() => setError('')} />
-      {item && <div className="dialog-scroll">
-        {item.planningManaged && <p className="field-note">Плановые поля управляются Planning System. Локальные проекты и эпики редактируются в Task Tracker.</p>}
-        <div className="summary-strip">
-          <div><small>План</small><strong>{hours(item.plannedHours)}</strong></div>
-          <div><small>Факт</small><strong>{hours(item.actualHours)}</strong></div>
-          <div><small>Остаток</small><strong className={item.remainingHours < 0 ? 'negative' : ''}>{hours(item.remainingHours)}</strong></div>
-          <div><small>Версия</small><strong>#{item.version}</strong></div>
-        </div>
-        <div className="form-grid item-fields">
-          <label>Название<input value={String(form.title ?? '')} onChange={e => set('title', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')} /></label>
-          <label>Статус<select value={String(form.statusId ?? '')} onChange={e => set('statusId', e.target.value)} disabled={planningFrame || !can(context, 'item.update') || !can(context, 'item.status')}>
-            {context.statuses.filter(s => s.active || s.id === item.statusId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select></label>
-          <label className="span-2">Описание (Markdown)<textarea rows={5} value={String(form.description ?? '')} onChange={e => set('description', e.target.value)} disabled={planningFrame || !can(context, 'item.update')} />
-            <small>Черновик сохраняется в этом браузере до нажатия «Сохранить»</small></label>
-          <label>Приоритет<select value={String(form.priorityId ?? '')} onChange={e => set('priorityId', e.target.value)} disabled={planningFrame || !can(context, 'item.update')}>
-            {context.priorities.filter(p => p.active || p.id === item.priorityId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select></label>
-          <label>Исполнитель<select value={String(form.assigneeId ?? '')} onChange={e => set('assigneeId', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')}>
-            <option value="">Не назначен</option>
-            {context.users.filter(u => u.active || u.id === item.assigneeId).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </select></label>
-          <label>Дата начала<input type="date" value={String(form.startDate ?? '')} onChange={e => set('startDate', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')} /></label>
-          <label>Срок<input type="date" value={String(form.dueDate ?? '')} onChange={e => set('dueDate', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')} /></label>
-          <label>Плановая оценка, ч<input type="number" step="0.01" min="0" value={String(form.plannedHours ?? '')} onChange={e => set('plannedHours', e.target.value)}
-            disabled={item.planningManaged || !can(context, 'item.update') || item.children.length > 0 || ['PROJECT', 'EPIC'].includes(item.type)} /></label>
-          {canChangeParent && <label>Родительский элемент
-            <WorkItemPicker value={String(form.parentId ?? '')} onChange={value => set('parentId', value)} excludeId={id} placeholder="Начните вводить название…" />
-          </label>}
-          <div className="span-2 field-note">Итерация: {item.iterationId || 'не назначена'}{item.unestimatedLeaves > 0 && <span className="warning"> · Есть элементы без оценки: {item.unestimatedLeaves}</span>}</div>
-        </div>
-        <div className="hierarchy">
-          <div className="mini-head"><h3>Иерархия</h3>{allowedChild && can(context, 'item.create') && <button className="text-button" onClick={() => setChildForm(true)}>＋ Дочерний элемент</button>}</div>
-          {parentLink
-            ? <button className="link-row" onClick={() => open(parentLink.id)}>↑ Родительский элемент · {parentLink.title}</button>
-            : <p className="muted">{item.parentId ? 'Родительский элемент недоступен' : 'Нет родительского элемента'}</p>}
-          {item.children.length ? item.children.map(child => <button className="link-row" key={child.id} onClick={() => open(child.id)}>↳ {typeName(child.type)} · {child.title}</button>) : <p className="muted">Дочерних элементов нет</p>}
-        </div>
-        {['TASK','BUG','SUBTASK'].includes(item.type) && <Links id={id} context={context} open={open} />}
-      <div className="tabs" role="tablist">
-          {([['discussion', 'Комментарии'], ['time', 'Трудозатраты'], ['files', 'Вложения'], ['history', 'История']] as const).map(([key, label]) =>
-            <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}
+      {item && <div className="dialog-scroll" ref={panel} role="tabpanel" id="item-panel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
+        <div hidden={tab !== 'details'}>
+          {item.planningManaged && <p className="field-note">Плановые поля управляются Planning System. Локальные проекты и эпики редактируются в Task Tracker.</p>}
+          <div className="item-details-layout">
+            <div className="item-writing">
+              <div className="form-grid writing-fields">
+                <label>Название<input value={String(form.title ?? '')} onChange={e => set('title', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')} /></label>
+                <label>Описание (Markdown)<textarea rows={4} value={String(form.description ?? '')} onChange={e => set('description', e.target.value)} disabled={planningFrame || !can(context, 'item.update')} />
+                  <small>Черновик сохраняется в этом браузере до нажатия «Сохранить»</small></label>
+              </div>
+              <dl className="summary-strip" aria-label="Трудозатраты">
+                <div><dt>План</dt><dd>{hours(item.plannedHours)}</dd></div>
+                <div><dt>Факт</dt><dd>{hours(item.actualHours)}</dd></div>
+                <div><dt>Остаток</dt><dd className={item.remainingHours < 0 ? 'negative' : undefined}>{hours(item.remainingHours)}</dd></div>
+              </dl>
+            </div>
+            <aside className="item-properties" aria-label="Свойства задачи">
+              <h3>Свойства</h3>
+              <div className="form-grid property-fields">
+                <label>Статус<select value={String(form.statusId ?? '')} onChange={e => set('statusId', e.target.value)} disabled={planningFrame || !can(context, 'item.update') || !can(context, 'item.status')}>
+                  {context.statuses.filter(s => s.active || s.id === item.statusId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select></label>
+                <label>Исполнитель<select value={String(form.assigneeId ?? '')} onChange={e => set('assigneeId', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')}>
+                  <option value="">Не назначен</option>
+                  {context.users.filter(u => u.active || u.id === item.assigneeId).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select></label>
+                <label>Приоритет<select value={String(form.priorityId ?? '')} onChange={e => set('priorityId', e.target.value)} disabled={planningFrame || !can(context, 'item.update')}>
+                  {context.priorities.filter(p => p.active || p.id === item.priorityId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select></label>
+              </div>
+              <h3>Планирование</h3>
+              <div className="form-grid property-fields">
+                <label>Дата начала<input type="date" value={String(form.startDate ?? '')} onChange={e => set('startDate', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')} /></label>
+                <label>Срок<input type="date" value={String(form.dueDate ?? '')} onChange={e => set('dueDate', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')} /></label>
+                <label>Плановая оценка, ч<input type="number" step="0.01" min="0" value={String(form.plannedHours ?? '')} onChange={e => set('plannedHours', e.target.value)}
+                  disabled={item.planningManaged || !can(context, 'item.update') || item.children.length > 0 || ['PROJECT', 'EPIC'].includes(item.type)} /></label>
+              </div>
+              <dl className="iteration-property"><dt>Итерация</dt><dd>{(iteration?.id === item.iterationId && iteration.name) || item.iterationId || 'Не назначена'}</dd></dl>
+              {item.unestimatedLeaves > 0 && <p className="field-note warning">Есть элементы без оценки · {item.unestimatedLeaves}</p>}
+            </aside>
+            <div className="item-relations">
+              <div className="hierarchy">
+                <div className="mini-head"><h3>Иерархия</h3>{allowedChild && can(context, 'item.create') && <button className="text-button" onClick={() => setChildForm(true)}>＋ Дочерний элемент</button>}</div>
+                {canChangeParent && <div className="form-grid parent-editor">
+                  <label>Родительский элемент
+                    <WorkItemPicker value={String(form.parentId ?? '')} knownItem={parentLink} onChange={value => set('parentId', value)} excludeId={id} placeholder="Начните вводить название…" />
+                  </label>
+                </div>}
+                {parentLink
+                  ? <button className="link-row" aria-label={`Открыть родительский элемент «${parentLink.title}»`} onClick={() => open(parentLink.id)}>
+                      {canChangeParent && form.parentId === parentLink.id ? 'Открыть родительский элемент' : `Родительский элемент · ${parentLink.title}`}
+                    </button>
+                  : <p className="muted">{item.parentId ? 'Родительский элемент недоступен' : 'Нет родительского элемента'}</p>}
+                {item.children.length ? item.children.map(child => <button className="link-row" key={child.id} onClick={() => open(child.id)}>↳ {typeName(child.type)} · {child.title}</button>) : <p className="muted">Дочерних элементов нет</p>}
+              </div>
+              {['TASK','BUG','SUBTASK'].includes(item.type) && <Links id={id} context={context} open={open} />}
+            </div>
+          </div>
         </div>
         {tab === 'discussion' && <div className="tab-body"><div className="stack">
           {comments.length ? comments.map(c => <div className="activity" key={String(c.id)}>
@@ -218,12 +267,12 @@ export function ItemDialog({ id, context, close, open, refresh }:
         {tab === 'history' && <div className="tab-body">
           <ItemHistory history={history} context={context} attachments={attachments} logs={logs} />
         </div>}
-        <div className="dialog-actions sticky">
+        {tab === 'details' && <div className="dialog-actions sticky">
           {can(context, 'excel.export') && <button className="button secondary" onClick={() => void exportItem()}>Экспорт задачи .xlsx</button>}
           {!item.planningManaged && can(context, 'item.delete') && <button className="button danger" onClick={() => void remove()}>Безвозвратно удалить</button>}
-          {!planningFrame && can(context, 'item.update') && <button className="button primary" onClick={() => void save()}>Сохранить изменения</button>}
           <button className="button secondary" onClick={close}>Закрыть</button>
-        </div>
+          {!planningFrame && can(context, 'item.update') && <button className="button primary" onClick={e => void save(e.currentTarget)}>Сохранить изменения</button>}
+        </div>}
       </div>}
       {childForm && allowedChild && <CreateItem context={context} parentId={id} suggestedType={allowedChild} close={() => setChildForm(false)} created={childId => { setChildForm(false); refresh(); open(childId); }} />}
     </div>
