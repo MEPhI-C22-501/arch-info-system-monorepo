@@ -7,23 +7,22 @@ import type { Item } from '../api';
  * ID" / "add item to iteration". Falls back to showing the bare id if the item can't be loaded
  * (e.g. a stale/typo'd value) so it never silently hides what's actually stored.
  */
-export function WorkItemPicker({ value, onChange, placeholder, excludeId }:
-  { value: string; onChange: (id: string) => void; placeholder?: string; excludeId?: string }) {
+export function WorkItemPicker({ value, onChange, placeholder, excludeId, knownItem }:
+  { value: string; onChange: (id: string) => void; placeholder?: string; excludeId?: string; knownItem?: Pick<Item, 'id' | 'title'> }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<Item[]>([]);
-  const [selectedTitle, setSelectedTitle] = useState('');
+  const [selection, setSelection] = useState<Pick<Item, 'id' | 'title'> | null>(null);
+  const selectedTitle = knownItem?.id === value ? knownItem.title : selection?.id === value ? selection.title : '';
 
   useEffect(() => {
-    // no setState for the "!value" case — the render below only shows selectedTitle when value
-    // is truthy, so a stale title left over from a previous value is never actually displayed.
-    if (!value) return;
+    if (!value || selectedTitle) return;
     let active = true;
     request<Item>(`/work-items/${value}`)
-      .then(item => { if (active) setSelectedTitle(item.title); })
-      .catch(() => { if (active) setSelectedTitle(''); });
+      .then(item => { if (active) setSelection(item); })
+      .catch(() => { /* Keep the stored ID visible when the item is unavailable. */ });
     return () => { active = false; };
-  }, [value]);
+  }, [value, selectedTitle]);
 
   useEffect(() => {
     // same idea: "too short to search" is handled by visibleOptions below, not by clearing state here.
@@ -38,8 +37,8 @@ export function WorkItemPicker({ value, onChange, placeholder, excludeId }:
   }, [query, open, excludeId]);
   const visibleOptions = query.trim().length >= 2 ? options : [];
 
-  const pick = (item: Item) => { onChange(item.id); setSelectedTitle(item.title); setQuery(''); setOpen(false); };
-  const clear = () => { onChange(''); setSelectedTitle(''); setQuery(''); };
+  const pick = (item: Item) => { onChange(item.id); setSelection(item); setQuery(''); setOpen(false); };
+  const clear = () => { onChange(''); setSelection(null); setQuery(''); };
 
   return <div className="picker">
     {value && !open
