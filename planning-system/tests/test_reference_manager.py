@@ -29,7 +29,9 @@ def source():
     return {'employees': [employee()], 'assignments': [source_row(employee_id=1, org_unit_id=1, position_id=1,
             start_date='2024-01-01', end_date=None)], 'positions': [source_row(code='dev', name='Разработчик')],
             'org_units': [source_row(code='it', name='ИТ', kind='DEPARTMENT')],
-            'absences': [source_row(employee_id=1, kind='VACATION', start_date='2026-12-01', end_date='2026-12-10')]}
+            'absences': [source_row(employee_id=1, kind='VACATION', start_date='2026-12-01', end_date='2026-12-10')],
+            'project_roles':[source_row(code='developer',name='Разработчик')],
+            'grades':[source_row(code='middle',name='Middle')]}
 
 
 class FixtureClient:
@@ -70,7 +72,7 @@ def test_reads_all_pages_and_five_collections_with_shared_read_time():
 
     snapshot = adapter(handler, page_size=1).fetch(read_time='2026-11-07T00:00:00Z')
     assert [row['id'] for row in snapshot['collections']['employees']] == [1, 2]
-    assert len(called) == 6 and 'salaries' not in called
+    assert len(called) == 8 and 'salaries' not in called
 
 
 @pytest.mark.parametrize('fault', ['cycle', 'duplicate-id', 'duplicate-subject', 'date', 'identity'])

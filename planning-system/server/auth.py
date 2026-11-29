@@ -8,6 +8,8 @@ ROLES = {'PORTFOLIO_OWNER':'R-01','PLANNER':'R-02','PROJECT_MANAGER':'R-03',
          'RESOURCE_MANAGER':'R-04','TEAM_MEMBER':'R-05','MODULE_ADMIN':'R-06'}
 DEMO_PORTFOLIO = '10000000-0000-4000-8000-000000000001'
 DEMO_PROJECT = '10000000-0000-4000-8000-000000000002'
+REPORTS_FIXTURE_PORTFOLIO = '10000000-0000-4000-8000-000000000147'
+SERVICE_ROLES = {'S-03','S-06','S-07'}
 
 @dataclass
 class Actor:
@@ -27,14 +29,15 @@ def actor(request: Request):
     if mode == 'demo':
         if os.environ.get('APP_ENV') != 'development':
             raise RuntimeError('Demo auth разрешён только в development')
-        role = token.removeprefix('demo-')
-        if token != 'demo-' + role or role not in {*ROLES.values(),'S-03','S-06','S-07'}:
+        reports_cost = token == 'demo-S-06-cost'
+        role = 'S-06' if reports_cost else token.removeprefix('demo-')
+        if (not reports_cost and token != 'demo-' + role) or role not in {*ROLES.values(),'S-03','S-06','S-07'}:
             raise HTTPException(401, 'Нужен демонстрационный токен')
-        scopes = {'cost.read'} if role in {'R-01','R-02','R-03'} else set()
+        scopes = {'cost.read'} if reports_cost or role in {'R-01','R-02','R-03'} else set()
         scopes |= {'publication.read','publication.ack','facts.write'} if role == 'S-03' else set()
         scopes |= {'reports.read','reports.export'} if role == 'S-06' else set()
         scopes |= {'qa.read'} if role == 'S-07' else set()
-        return Actor('demo-'+role, {role}, scopes, {DEMO_PORTFOLIO}, {DEMO_PROJECT}, {'employees/demo-1','employees/demo-2'} if role=='R-04' else {'employees/demo-1'})
+        return Actor(token, {role}, scopes, {DEMO_PORTFOLIO,REPORTS_FIXTURE_PORTFOLIO}, {DEMO_PROJECT}, {'employees/demo-1','employees/demo-2'} if role=='R-04' else {'employees/demo-1'})
     try:
         issuer = os.environ['OIDC_ISSUER'].rstrip('/'); audience = os.environ['OIDC_AUDIENCE']
         endpoint(issuer)
@@ -51,7 +54,7 @@ def actor(request: Request):
         scopes = set(claims.get('scope','').split())
         if 'cost.read' not in roles:
             scopes.discard('cost.read')
-        return Actor(claims['sub'], {ROLES.get(r,r) for r in roles}, scopes,
+        return Actor(claims['sub'], {ROLES[r] for r in roles if r in ROLES} | (roles & SERVICE_ROLES), scopes,
                      set(claims.get('portfolio_ids',[])), set(claims.get('project_ids',[])), set(claims.get('employee_ids',[])))
     except Exception:
         raise HTTPException(401, 'Недействительный токен') from None

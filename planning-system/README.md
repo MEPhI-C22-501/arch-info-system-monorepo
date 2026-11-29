@@ -96,3 +96,14 @@ python planning-system/scripts/audit-traceability.py
 Регрессия ETL использует настоящий код потребителя Reports и проверяет повтор,
 отказ страницы, архивирование и перепланирование. Общий T-INT-08 и обмен с TT
 остаются зависимыми от выданных доступов и реализации соседних сервисов.
+
+
+## Проверка замечаний №5
+
+[Ответ на PR #196](docs/review-196-status.md),
+[актуальный реестр интеграций](docs/integration-agreements.md),
+[сценарии качества](docs/quality-scenarios.md).
+Единая команда: `python planning-system/scripts/verify.py` из корня репозитория.
+Параметры PostgreSQL/браузера/Reports/восстановления/OIDC и две тестовые роли
+Reports описаны в [development](development.md#проверка-5-единая-команда-и-reports-fixture).
+Непредоставленные внешние среды отражаются как skipped с причиной.

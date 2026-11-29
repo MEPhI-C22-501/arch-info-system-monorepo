@@ -1,0 +1,222 @@
+{
+  "indexedAt": "2026-11-29T21:52:32.024042+00:00",
+  "commit": "2a4bbfb88a55ab6c385959a779519e93a57c0ac4",
+  "artifacts": [
+    {
+      "path": "planning-system/artifacts/app-exchange.png",
+      "sha256": "d65b8e441d3b14c859395fcfecb2ee0bb8de5d9937deb4495264b12116cfbf68",
+      "artifactLastChangedCommit": "a302dd6ba629cbfb267cbb82b34540d2989b9594",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/app-forecast.png",
+      "sha256": "eb77f707b9c81a0c56876f26f866bac8f3fdef1e7934e3071a219b1eb600a302",
+      "artifactLastChangedCommit": "a302dd6ba629cbfb267cbb82b34540d2989b9594",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/app-gantt.png",
+      "sha256": "0b94ec6161234873e47dba41ebae32a41c2445be34f3d5b9c483574e1ccbfd9b",
+      "artifactLastChangedCommit": "c94f5da61c1e612fdd6f7e8b8bc897ad06d71a44",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/app-mobile.png",
+      "sha256": "a271ec158a374e077e03e62f9a424f10c22b93aaa9b056a08341058ff40ea08e",
+      "artifactLastChangedCommit": "a302dd6ba629cbfb267cbb82b34540d2989b9594",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/app-portfolio.png",
+      "sha256": "c0a81d06f6f90a8d23197d01f365d3ef51055512fead087ccaf2fe63c2aff05b",
+      "artifactLastChangedCommit": "a302dd6ba629cbfb267cbb82b34540d2989b9594",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/artifact-index-run.json",
+      "sha256": "af67858ab72444c521cd00208a14d293e0029511c17b9290ba48eea12e5d3984",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": "2a4bbfb88a55ab6c385959a779519e93a57c0ac4",
+      "inputTreeSha256": "279f6047206ae52f80278663adcebd5732553d1d7e858a9d2835448e1467dfb8",
+      "provenance": "generated-in-this-run"
+    },
+    {
+      "path": "planning-system/artifacts/browser-report.json",
+      "sha256": "c89bd28c50126531599c775412ec9859b1a16519baff54a91e759e88ffc930b8",
+      "artifactLastChangedCommit": "1e7ae19828ef6d5f162ae3c6b14124cb53c8c9ac",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/current-verification.json",
+      "sha256": "d2989a2e9f2f47b486c95bad9bdcea94b2251fc48182385af750d0a3415a0db8",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/document-audit.json",
+      "sha256": "9fca95fb91b630dd9e921a6a781fbae50c5acd8457a8ca39016e51f94ff690c8",
+      "artifactLastChangedCommit": "ac899bb975904f9b9348ed8d884667dcc9516c75",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/minikube-report.json",
+      "sha256": "7be8b9de1a5fa43bc98050c2b95f4fb6692e21f29d73d394dae37a38f102cde0",
+      "artifactLastChangedCommit": "79dad2d7d7b17fe9215c451c683e48ec5fb24d01",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/oidc-report.json",
+      "sha256": "06f444e4acc5958dc67d9711946161a90252f8b337a14ce4b8ab8a6a2b78087b",
+      "artifactLastChangedCommit": "2f241b15ffbc63514d19d22b57f2aa28a431c8e1",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/postgres-tests.xml",
+      "sha256": "3f63fbf05bbfca7352bdcdf8edaf547e999d5a90d6fa3e9b64c4f91c52d79851",
+      "artifactLastChangedCommit": "79dad2d7d7b17fe9215c451c683e48ec5fb24d01",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/reports-live-report.json",
+      "sha256": "36e3ce3c559e7590a9139fcd39eb39961d56cb8e16fef21e8f4bb60b27f8d315",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/restore-report.json",
+      "sha256": "2c0a21da0681f8c42f87526d5436919b459ce2f40d0a2d4c083a97bcb617604f",
+      "artifactLastChangedCommit": "79dad2d7d7b17fe9215c451c683e48ec5fb24d01",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/review-tests.xml",
+      "sha256": "02f6554ed3e4f5a36aa18df4622ee8cdcc1f23d50f6cda522112f9167e879ad5",
+      "artifactLastChangedCommit": "ac899bb975904f9b9348ed8d884667dcc9516c75",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/review-verification.json",
+      "sha256": "80b2b21c83db918b9a368b9e1196851dbe06b80654cf6549b5cc61548dd57c86",
+      "artifactLastChangedCommit": "ac899bb975904f9b9348ed8d884667dcc9516c75",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/unified-tests.xml",
+      "sha256": "c2f1735b15e8e6733b36f8b49ce1257ee8e898fa34e0aee490f7768863aa708f",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/verification.json",
+      "sha256": "31595a99c024e5dd6e0b69529488c6f2600d13a3c3e1682fe981ab72f9f65fa1",
+      "artifactLastChangedCommit": "79dad2d7d7b17fe9215c451c683e48ec5fb24d01",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/verify-app-browser.log",
+      "sha256": "55a6b169eb54218b66a12e9e8537d35b4512369bebed13bf0014968cdffa0456",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/verify-documents.log",
+      "sha256": "cff445eb4a0586b8ecd8abfa5a2785144e0377389fc6a4d1e2da72c75d4150e1",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/verify-javascript.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/verify-lint.log",
+      "sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/verify-postgres-restore.log",
+      "sha256": "bd37353b6b17f953ec7b22f113dbaf4219ad2f3d48802d81a69d9529fc8a3180",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/verify-reports-http.log",
+      "sha256": "0061877ce929612007994aec92934479093525e71ea1d40bdc4eb7d033d7da62",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/verify-tests.log",
+      "sha256": "2fd2e23f0283bac084910306fd948933147e9e1944cff46339700ffb92242793",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/verify-workflows-browser.log",
+      "sha256": "64c8d2d5aba9d0237120ea7e6e51e1ef11a79340152c5a3ae9de7bdfdf90fd6f",
+      "artifactLastChangedCommit": null,
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    },
+    {
+      "path": "planning-system/artifacts/workflows-report.json",
+      "sha256": "84a568bb3e9270299352244166ac9ea96327e163d683e6ea3a20a465e056160d",
+      "artifactLastChangedCommit": "c94f5da61c1e612fdd6f7e8b8bc897ad06d71a44",
+      "sourceCommit": null,
+      "inputTreeSha256": null,
+      "provenance": "historical; source commit not verified; not current acceptance evidence"
+    }
+  ]
+}

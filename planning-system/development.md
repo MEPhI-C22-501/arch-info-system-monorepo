@@ -385,3 +385,73 @@ ON_REVIEW ведёт к согласованию, APPROVED — к активац
 завершённый проект — сроки и итоги. Ресурсному руководителю доступны его разделы.
 workspace дополнен projectStatus, чтобы архивный проект не показывал редакторы
 черновика. Переключение через кнопки карточки сохраняет выбранный проект.
+
+## Проверка №5: единая команда и Reports fixture
+
+```bash
+python -m pip install -r planning-system/server/requirements.txt -r planning-system/scripts/requirements-docs.txt
+python planning-system/scripts/verify.py
+```
+
+Команда возвращает ненулевой код при провале стадии и пишет
+`artifacts/current-verification.json`: commit, SHA входного дерева, время,
+результат каждой стадии, число тестов и skipped. Она не выдумывает живой RM/OIDC
+или Kubernetes, если параметры не заданы. `artifact-index.json` перечисляет все
+артефакты с SHA; старые без подтверждённого sourceCommit помечаются historical.
+
+На уже запущенном **отдельном** demo Compose-стенде:
+
+```bash
+APP_URL=http://127.0.0.1:8080 PLAYWRIGHT_MODULE=/tmp/planning-browser/node_modules/playwright/index.mjs \
+python planning-system/scripts/verify.py --integration-project planning-ci --browser
+```
+
+Браузерные сценарии создают/активируют учебные проекты; не запускайте их на
+пользовательской базе. Восстановление проверяется в новой временной БД, исходная
+БД не удаляется. Обычная команда без параметров выполняет протокольные тесты HR
+с детерминированным транспортом, а `RM_BASE_URL` и клиент из окружения включают
+реальное чтение. Результат не содержит секретов или персональных строк HR.
+
+На отдельном OIDC-стенде (Compose overlay, порты 8080/8081):
+
+```bash
+PLAYWRIGHT_MODULE=/tmp/planning-browser/node_modules/playwright/index.mjs \
+python planning-system/scripts/verify.py --oidc
+```
+
+Kubernetes требует явного `--kube-context`. CI использует тот же verify.py,
+отдельный OIDC job и HTTP-пробу Reports; результаты отдельных стадий прилагаются
+как артефакты, а не превращаются в успех только из-за наличия файла.
+
+### Ответ Reports на EXPIRED, два токена и перепланирование
+
+```bash
+docker compose -p planning-ci -f planning-system/compose.yaml exec -T api \
+  python -m server.manage reports-fixture
+python planning-system/scripts/check-reports.py --compose-project planning-ci
+```
+
+Fixture разрешена только при APP_ENV=development и AUTH_MODE=demo. Она создаёт
+отдельный портфель `10000000-0000-4000-8000-000000000147`, не переписывает ERP или
+пользовательские проекты. Возвращаются projectId, expiredBatchId и точные counts.
+В исходном состоянии: plan=2, demand=4, allocation=6, availability=10, forecast=2;
+24 строки / 12 страниц при pageSize=2. Есть две недели потребности, ACTIVE и
+SUPERSEDED, статусы назначений и доступности, PARTIAL и COMPLETE как явно
+синтетические контрактные примеры, не результат производственного прогноза.
+
+Токены: `demo-S-06` без стоимости и `demo-S-06-cost` с cost.read. У них разные
+subject, Idempotency-Key не переносит денежные ответы между scope. OIDC их не
+принимает; AUTH_MODE=demo запрещён вне development. expiredBatchId даёт
+409 BATCH_EXPIRED. Runtime TTL остаётся 24 часа, административного HTTP-метода
+для изменения срока чужой партии нет.
+
+```bash
+docker compose -p planning-ci -f planning-system/compose.yaml exec -T api \
+  python -m server.manage reports-fixture --advance
+```
+
+Advance создаёт новую ACTIVE-версию, прежняя SUPERSEDED остаётся для истории;
+текущие часы не удваиваются, старые партии не меняются. Повтор проверки может
+добавить очередную версию только внутри этого fixture-портфеля.
+Подробный протокол `reports-live-report.json` отмечает, что это локальный demo HTTP,
+а не приёмка общего OIDC/S-06/CronJob. Условия соседних команд — в реестре.

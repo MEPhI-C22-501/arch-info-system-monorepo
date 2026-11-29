@@ -17,7 +17,7 @@ from sqlalchemy import select
 from . import storage as db
 from .domain import fail
 
-COLLECTIONS = ('employees', 'assignments', 'positions', 'org_units', 'absences')
+COLLECTIONS = ('employees', 'assignments', 'positions', 'org_units', 'absences', 'project_roles', 'grades')
 SNAPSHOT_ID = 'reference-manager-current'
 
 
@@ -75,6 +75,8 @@ def validate_record(collection, row):
     if (not isinstance(row, dict) or not positive_integer(row.get('id'))
             or not positive_integer(row.get('revision')) or type(row.get('is_deleted')) is not bool):
         raise ReferenceManagerError('RM record requires numeric id/revision and is_deleted')
+    if collection in {'project_roles','grades'} and not all(isinstance(row.get(k),str) and row[k].strip() for k in ('code','name')):
+        raise ReferenceManagerError('RM classifier requires code and name')
     if collection == 'employees':
         if (row.get('employment_state') not in {'EMPLOYED', 'DISMISSED'}
                 or row.get('account_state') not in {'PENDING', 'ENABLED', 'DISABLED'}
@@ -214,7 +216,7 @@ def snapshot_summary(snapshot):
             'sha256': hashlib.sha256(canonical([snapshot['collections'],snapshot.get('profiles',[])]).encode()).hexdigest()}
 
 
-def refresh_cache(client, *, read_time=None):
+def _refresh_cache(client, *, read_time=None):
     # Every network call completes before opening the write transaction.
     snapshot = client.fetch(read_time=read_time)
     summary = snapshot_summary(snapshot)
@@ -226,9 +228,11 @@ def refresh_cache(client, *, read_time=None):
             if datetime.fromisoformat(snapshot['readTime'].replace('Z', '+00:00')) < datetime.fromisoformat(previous['readTime'].replace('Z', '+00:00')):
                 raise ReferenceManagerError('RM refresh would move the cache backwards')
             for name in COLLECTIONS:
-                revisions = {r['id']: r for r in previous['collections'][name]}
+                revisions = {r['id']: r for r in previous['collections'].get(name, [])}
                 for row in snapshot['collections'][name]:
                     before = revisions.get(row['id'])
+                    if before and name in {'project_roles','grades'} and before['code']!=row['code']:
+                        raise ReferenceManagerError('RM immutable classifier code changed')
                     if before and (row['revision'] < before['revision'] or (row['revision'] == before['revision'] and row != before)):
                         raise ReferenceManagerError('RM source revision regressed or conflicts')
         if old and summary['sha256'] == old['data']['sha256']:
@@ -268,6 +272,41 @@ def refresh_cache(client, *, read_time=None):
     return {**summary, 'changed': True}
 
 
+def refresh_cache(client, *, read_time=None):
+    try:
+        result=_refresh_cache(client,read_time=read_time)
+    except ReferenceManagerError as exc:
+        with db.engine.begin() as c:
+            db.put(c,'hr_refresh',{'id':SNAPSHOT_ID,'lastAttempt':db.now(),'failed':True,'errorCode':str(exc)},'technical')
+        raise
+    with db.engine.begin() as c:
+        db.put(c,'hr_refresh',{'id':SNAPSHOT_ID,'lastAttempt':db.now(),'failed':False,'errorCode':None},'technical')
+    return result
+
+
+def catalog_options(c):
+    snapshot=db.find(c,'hr_snapshot',SNAPSHOT_ID)
+    if snapshot:
+        collections=snapshot['data']['collections']
+        return {key:[{'id':row['code'],'name':row['name']} for row in collections.get(name,[]) if not row['is_deleted']]
+                for key,name in [('specialties','project_roles'),('grades','grades')]}
+    if hr_required():return {'specialties':[],'grades':[]}
+    return {'specialties':[{'id':code,'name':name} for code,name in [('developer','Разработчик'),('qa-engineer','Тестировщик'),('analyst','Аналитик'),('project-manager','Руководитель проекта'),('devops','Инженер DevOps')]],
+            'grades':[{'id':code,'name':name} for code,name in [('junior','Junior'),('middle','Middle'),('senior','Senior'),('lead','Lead')]]}
+
+
+def validate_new_demands(c, demands, previous=()):
+    if not hr_required():return
+    previous={d['id']:d for d in previous}
+    choices=catalog_options(c)
+    for demand in demands:
+        old=previous.get(demand['id'])
+        if old and all(old[k]==demand[k] for k in ['roleCode','gradeCode']):continue
+        if cache_status(c)['quality']!='CURRENT':fail(422,'Для новой потребности нужен актуальный справочник ролей и грейдов')
+        if demand['roleCode'] not in {x['id'] for x in choices['specialties']} or demand['gradeCode'] not in {x['id'] for x in choices['grades']}:
+            fail(422,'Выберите действующую специализацию и грейд из Reference Manager')
+
+
 def validate_new_allocations(c, allocations, previous=()):
     """HR refresh never rewrites history; new/changed assignments use current HR."""
     before = {a['id']: a for a in previous}
@@ -302,6 +341,9 @@ def cache_status(c):
         return {'source': 'ReferenceManager' if required else 'local-fixture',
                 'quality': 'UNAVAILABLE' if required else 'DEMO', 'required': required, 'readTime': None, 'fetchedAt': None}
     data = row['data']
+    attempt=db.find(c,'hr_refresh',SNAPSHOT_ID)
+    failed=bool(attempt and attempt['data']['failed'])
     age = (datetime.now(timezone.utc) - datetime.fromisoformat(data['readTime'].replace('Z', '+00:00'))).total_seconds()
-    return {'source': 'ReferenceManager', 'quality': 'CURRENT' if age <= 3600 else 'STALE', 'required': required,
-            'readTime': data['readTime'], 'fetchedAt': data['fetchedAt']}
+    return {'source': 'ReferenceManager', 'quality': 'CURRENT' if age <= 3600 and not failed else 'STALE', 'required': required,
+            'readTime': data['readTime'], 'fetchedAt': data['fetchedAt'],
+            'refreshFailed':failed,'lastAttempt':attempt['data']['lastAttempt'] if attempt else None}

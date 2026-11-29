@@ -201,6 +201,8 @@ def test_oidc_signature_issuer_audience_expiry(client,monkeypatch):
     def request(value,key=private):
         token=jwt.encode(value,key,algorithm='RS256');return client.get('/api/v1/projects/'+PID,headers={'Authorization':'Bearer '+token})
     assert request(claims).status_code==200
+    for legacy in ['R-01','R-02','R-03']:
+        assert request({**claims,'resource_access':{'planning-system':{'roles':[legacy]}}}).status_code==403
     assert request({**claims,'resource_access':{'reports':{'roles':['PLANNER']}}}).status_code==403
     monkeypatch.setenv('OIDC_ISSUER','https://issuer.test/realm/')
     assert request(claims).status_code==200

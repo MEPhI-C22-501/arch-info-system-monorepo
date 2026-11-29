@@ -317,6 +317,8 @@ def dispatch(c,op,req,a,b):
             recalculate_items(b)
             from .reference_manager import validate_new_allocations
             validate_new_allocations(c,b['allocations'],v['allocations'])
+            from .reference_manager import validate_new_demands
+            validate_new_demands(c,b['demands'],v['demands'])
             if 'R-02' not in a.roles and 'R-03' in a.roles and b['allocations']!=v['allocations']:fail(403,'Изменение назначений недоступно R-03')
             old={x['id']:x for x in v['allocations']}
             for x in b['allocations']:

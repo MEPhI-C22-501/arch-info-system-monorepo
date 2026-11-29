@@ -216,6 +216,7 @@ def project_export_details(c,a,projects,employee_id=None):
 
 def register(app, command_tx):
     from .app import allowed, get, changed, read_json
+    from .reference_manager import catalog_options
 
     @app.get('/api/v1/planning-options')
     def planning_options(req:Request):
@@ -235,13 +236,8 @@ def register(app, command_tx):
                 active=active_manager_profiles(c)
                 managers={subject:active[subject] for subject in managers if subject in active}
             return {'managers':[{'id':k,'name':v} for k,v in sorted(managers.items(),key=lambda x:x[1])],
-                    'specialties':[{'id':k,'name':v} for k,v in [
-                        ('developer','Разработчик'),('analyst','Аналитик'),('tester','Тестировщик'),
-                        ('designer','Дизайнер'),('devops','DevOps-инженер'),('architect','Архитектор'),
-                        ('project-manager','Руководитель проекта')]],
-                    'grades':[{'id':k,'name':v} for k,v in [('intern','Стажёр'),('junior','Junior'),
-                        ('middle','Middle'),('senior','Senior'),('lead','Ведущий специалист')]],
-                    'source':'Локальный справочник Planning System; руководители — из проектов и кадрового кэша'}
+                    **catalog_options(c),
+                    'source':'Reference Manager: project_roles и grades; локальная учебная копия только в demo'}
 
     @app.patch('/api/v1/versions/{versionId}/timeline')
     async def change_timeline(req:Request):
