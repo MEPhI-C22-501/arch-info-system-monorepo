@@ -126,6 +126,6 @@ public class PlanningController {
         authorize(); var rows=publication(externalId);
         if(rows.isEmpty()) throw ApiException.missing("externalId");
         var selection=new HashMap<>(filters); selection.put("projectId",rows.getFirst().get("work_item_id").toString());
-        return reports.workItemPage(selection);
+        return reports.workItemPage(selection, externalId);
     }
 }

@@ -137,6 +137,7 @@ class IntegrationControllerTest {
 
     @Test void reportWorkItemsCarriesEveryFieldOpenapiRequires() {
         UUID parentId = seedWorkItem("Parent");
+        db.update("UPDATE work_item SET due_date=DATE '2026-11-30' WHERE id=?", parentId);
         UUID childId = UUID.randomUUID();
         db.update("INSERT INTO work_item(id,type,title,description,status_id,priority_id,parent_id,created_at,updated_at) VALUES(?,'SUBTASK',?,'',"
             + "'00000000-0000-0000-0000-000000000101','00000000-0000-0000-0000-000000000201',?,now(),now())", childId, "Child", parentId);
@@ -145,6 +146,8 @@ class IntegrationControllerTest {
         @SuppressWarnings("unchecked") List<Map<String,Object>> rows = (List<Map<String,Object>>) page.get("items");
         var parentRow = rows.stream().filter(r -> parentId.equals(r.get("id"))).findFirst().orElseThrow();
         assertEquals("Parent", parentRow.get("title"));
+        assertEquals("2026-11-30", parentRow.get("dueDate"));
+        assertNull(rows.stream().filter(r -> childId.equals(r.get("id"))).findFirst().orElseThrow().get("dueDate"));
         assertEquals("", parentRow.get("description"));
         assertNotNull(parentRow.get("statusId"));
         assertEquals(0L, ((Number) parentRow.get("version")).longValue());

@@ -5728,14 +5728,15 @@ paths:
         minLength: 1
         pattern: ^[^:]+$
     get:
-      summary: Факт исполнения проекта для Planning System (draft)
+      summary: Факт исполнения проекта для Planning System
+      description: Каждая строка содержит локальный id и externalId из публикации. У локальной карточки без привязки externalId равен null.
       responses:
         '200':
           description: Facts
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportWorkItemPage'
+                $ref: '#/components/schemas/PlanningFactPage'
               example:
                 items: []
                 page: 1
@@ -7036,6 +7037,20 @@ components:
       - state
       - baseline
       - result
+    PlanningFactPage:
+      allOf:
+      - $ref: '#/components/schemas/ReportWorkItemPage'
+      - type: object
+        properties:
+          items:
+            type: array
+            items:
+              type: object
+              required: [externalId]
+              properties:
+                externalId:
+                  description: Идентификатор элемента из публикации или null для локальной карточки.
+                  type: [string, 'null']
     ReportWorkItemPage:
       type: object
       properties:
