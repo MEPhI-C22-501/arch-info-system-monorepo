@@ -44,7 +44,7 @@ try{
  await page.locator('#new-demand-role').selectOption('analyst');await page.locator('#new-demand-grade').selectOption('senior');
  await commit(()=>page.locator('[data-extra=new-demand]').click(),'/draft');
  await page.waitForFunction(()=>document.querySelector('#new-demand-role')?.disabled===false);
- await page.locator('#new-demand-role').selectOption('tester');await page.locator('#new-demand-grade').selectOption('junior');
+ await page.locator('#new-demand-role').selectOption('qa-engineer');await page.locator('#new-demand-grade').selectOption('junior');
  await commit(()=>page.locator('[data-extra=new-demand]').click(),'/draft');
  assert.equal(await page.locator('[data-demand-hours]').count(),2);
  await go('gantt');await page.locator('.gantt-bar').first().waitFor();assert.equal(await page.locator('.gantt-bar').count(),2);

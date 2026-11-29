@@ -1,173 +1,116 @@
 # Реестр межкомандного принятия
 
-Обновлено 07.11.2026 по [замечаниям PR #154](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/pull/154).
-База сверки: main `1a346249a166ee9a13a87c5476d19d73b3bb624b`.
-Запросы #142, #143, #145, #146, #147 опубликованы 18.10.2026 пользователем
-pachecou; обсуждения повторно прочитаны 07.11.2026. Учтены ответы Reports от 25/29.10
-и Reference Manager от 04.11; в #142/#145/#146 ответов второй стороны нет. Запрос и ответ не равны
-приёмке интеграции. Реальные credentials передаются вне GitHub.
+Проверено 30.11.2026. База: main `2a4bbfb`, замечания
+[PR #196](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/pull/196),
+[Reports от 28.11](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/147#issuecomment-7237569254).
+Здесь различаются согласованный контракт, проверка кода и приёмка общего стенда.
+Открытые зависимости не считаются закрытыми без ответа владельца. Контроль
+Planning System — 02.12.2026; это наша дата повторной проверки, не обещание соседей.
 
-| Связь / вопрос | Запрос / дата | Подтверждённое состояние на 07.11 | Статус / условие закрытия |
-| --- | --- | --- | --- |
-| INT-01, Infra access | [#142](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/142), 18.10 | PR #128 уже влит в main; ответа о выдаче клиентов/JWKS/audience нет | pending: параметры и общий вход T-INT-01 |
-| INT-02, D-02/03 | [#143](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/143), 18.10 | pErfEcto2 / RM ответил 04.11: numeric id, revision/is_deleted, pageToken, rename, employment/account state, demo fixture и planning-service; календарь/нормы ведёт PS | agreed по контракту: следующий шаг PS — HR-чтение и T-INT-02 на стенде RM; общий клиент Infra ещё не выдан |
-| INT-03, D-01/07 | [#145](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/145), 18.10 | Mapping PUT/facts/events предложен; ответ TT отсутствует | pending: подпись mapping и T-INT-03 |
-| INT-04, D-04 | Решение PS от 29.10: вопрос владельцу общего проекта; отдельное обращение не отправлено | Поставщик уведомлений не назначен, у Reports тот же Q-REP-13 | pending: назначение поставщика и принятие схем/receipt |
-| INT-05/08, D-05 | [#147](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/147), 18.10 | DarkMast001 / Reports принял 25.10 schemaVersion 1.0.0 / TTL 24 ч / 02:00 Europe/Moscow; 29.10 приняты все четыре уточнения PS | agreed по контракту: общий T-INT-08, клиент S-06 и CronJob Infra ещё открыты |
-| INT-06, S3 | [#142](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/142), 18.10 | Infra уже содержит arch-dev-planning-system; выдача credentials/ACL и smoke не подтверждены | pending: выдача и T-INT-06 |
-| INT-07, D-09 | [#146](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/146), 18.10 | release-context 1.1.0 реализован и покрыт API-тестами PS; ответа QA нет | pending: источник итераций, принятие QA и T-INT-07 |
-
-Контрольная дата 02.11.2026 прошла; опубликованного протокола общего T-INT-08
-в #147 на 07.11 нет. Новый слот назначается после выдачи S-06 и адреса стенда,
-а T-INT-02 — после запуска HR-reader против стенда RM. Остальные владельцы
-фиксируют ответ или причину задержки в существующих задачах. Новая дата без
-согласия второй стороны не назначается. Существующие обращения не дублируются;
-контракт agreed не переводится в tested без фактического прогона.
+| Связь | Состояние и доказательство | Оставшееся действие / владелец / контроль |
+| --- | --- | --- |
+| Infra INT-01/06 | Конфигурация `infra/keycloak/realm/desired.json` уже назначает planning-service роль reference-hr-reader и роль planning-service у TT. JWT проверяет только client roles своего приложения. Локальные OIDC/S3 проверки доступны | #142 без ответа; #163 описывает старый том Keycloak без ролей. Infra применяет convergence/migration к существующему realm, выдаёт секреты вне Git и подтверждает ACL. PS проверяет фактический JWT/200/403. Контроль 02.12 |
+| Reference Manager INT-02, D-02/D-03 | Контракт принят по ответам 04.11 и новым уточнениям #143. Reader читает семь коллекций и profiles, валидирует ревизии/удаления; UI показывает STALE при отказе обновления. Роли/грейды принадлежат RM | Общее чтение после convergence Infra и совместный T-INT-02. PS предоставляет тесты, RM — источник, Infra — роль/секрет. Контроль 02.12 |
+| Task Tracker INT-03, D-01 | Владение решено в ADR-017: PS — проекты/плановые эпики, TT — операционные задачи/факт и проекции. TT письменно подтвердил REST 29.11 в #145 и выполнил live-прогон worker.deliver (#205); facts уже содержит externalId | REST-маппинг agreed; обратный факт/события требует адаптера PS, монотонной ревизии и совместного T-INT-03. Включение публикации — явно через TT_MAPPING_APPROVED и настроенный клиент. Контроль 02.12 |
+| Reports INT-05/08, D-05 | schemaVersion 1.0.0, TTL 24 ч, ежедневная полная партия 02:00 Europe/Moscow, внеочередная по сигналу; владелец расписания Reports. Reports 28.11 подтвердил живой API/ETL и свежесть 0,8 с | PS предоставила воспроизводимую fixture, оба demo-токена, EXPIRED и advance. Reports повторяет T-INT-08 своим ETL; Infra выдаёт S-06/CronJob (#204/#158). Локальный fixture не равен общему OIDC/CronJob. Контроль 02.12 |
+| QA INT-07, D-09 | Реализован release-context 1.1.0, чтение активной либо явной исторической утверждённой версии проверяется API-тестами; мастер итераций TT | #146 без ответа; QA/TT подтверждают источник и ID итераций, QA выполняет T-INT-07. Неизвестная итерация остаётся null/PARTIAL. Контроль 02.12 |
+| Уведомления INT-04, D-04 | Есть схема запроса/receipt, работающего поставщика в коде PS нет | Владелец общей системы назначает поставщика; PS не выдаёт схему за интеграцию. Контроль 02.12 |
 
 ## Task Tracker D-01
 
-Сверка с [TT 130](../../task-tracker/docs/block-g-api-and-events/130.api-contracts.md)
-и [его OpenAPI](../../task-tracker/docs/block-g-api-and-events/openapi.yaml).
-Наш task-tracker-receiver.openapi.json сохраняется как прежнее предложение;
-он не объявляется API владельца. [worker](../server/worker.py) содержит кандидат
-адаптера, отправка реальному TT запрещена до TT_MAPPING_APPROVED=true после ответа.
+Основание: [ADR-017](145.architecture-decisions.md#adr-017),
+[контракт TT](../../task-tracker/docs/block-g-api-and-events/openapi.yaml),
+[PlanningController](../../task-tracker/backend/src/main/java/ru/mephi/arch/tasktracker/PlanningController.java),
+[Outbox](../../task-tracker/backend/src/main/java/ru/mephi/arch/tasktracker/Outbox.java).
+Получено [подтверждение TT от 29.11](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/145#issuecomment-7259188199),
+код и протокол в [TT 168](../../task-tracker/docs/block-i-integration-and-deployment/168.consumer-contracts.md), PR #205 уже в main.
 
-| PS | Контракт TT | Решение / открытый пункт |
+| Поле / операция | Решение PS и фактический TT | Состояние |
 | --- | --- | --- |
-| projectId UUID | externalId в PUT /api/v1/planning/projects/{externalId} | Использовать UUID строкой, не содержит двоеточий; подтвердить |
-| /versions/{planVersionId} в старом предложении | Один PUT пути проекта, версия в body.version | Adapter, не отправлять старый payload напрямую |
-| versionNumber / planVersionId | PlanInput.version integer, PlanResult.version | Версию сравнивать по versionNumber; хранить UUID и receipt локально |
-| name | title | Явное переименование на wire |
-| start/finish | startDate/dueDate | ISO date, не UTC timestamp |
-| EPIC/FEATURE logicalItemId | epics[].externalId / tasks[].externalId | EPIC → epic; FEATURE → planned TASK — кандидат, требует согласия о владении |
-| Allocation.employeeId = employees/... | assigneeId | Не передавать HR resource name как Keycloak sub; определить account_user_id и несколько назначений |
-| Статус применения APPLIED | status applied/already-applied/retired/already-retired | applied/already-applied → receipt; retired не означает активацию |
-| sourceRevision / absolute actualHours | facts WorkItem.version / actualHours | Проверить монотонность версии факта и событие TimeLogged |
-| remainingHours = согласованный ETC | remainingHours может быть отрицательным арифметическим остатком | Хранить в sourceRemainingHours; ETC не выводить автоматически |
-| isDeleted/tombstone | Отсутствие задачи в следующем plan не удаляет её | Нужен явный протокол удаления/сверки |
-| snapshot/cursor PS | facts page/pageSize <=500 | Страницы TT не общий snapshot; нужны watermark/повторная сверка |
-| Task* envelope PS | task-tracker.events.v1, aggregateId/eventId | Сопоставить фактические eventType/payload/версии; не объявлять совместимость автоматически |
+| Проект | PS projectId UUID -> PUT /api/v1/planning/projects/{externalId}; TT хранит binding к своему UUID | Подтверждено TT 29.11; live PUT/receipt проверен владельцем |
+| Плановый эпик | logicalItemId сохраняется между версиями; epics[].externalId -> проекция TT EPIC | Владение PS, операционное состояние TT |
+| Версия | Plan.versionNumber -> body.version; planVersionId хранится в PS, не подменяет номер | TT отвергает старую/конфликтующую версию; повтор applied/already-applied |
+| Задачи | FEATURE может публиковаться как плановая TASK; assigneeId должен быть account subject, а не employees/{id} | worker не подставляет HR resource name; подтверждено: без явно выбранного ответственного assigneeId опускается; в полной новой публикации это очищает прежнего исполнителя |
+| Удаление | PS архивирует, не удаляет историю. TT DELETE /{externalId}?version=N retire-ит публикацию; отсутствие элемента в PUT не означает удаления задачи | TT подтвердил applied/already-applied, история сохраняется. Реализация retire на стороне PS пока не включена; hard delete запрещено |
+| Факт | TT GET /{externalId}/facts отдаёт WorkItem.version / actualHours; PS принимает абсолютный срез с sourceRevision и tombstone | С #205 externalId сопоставляет FEATURE, id остаётся UUID TT. Для PS нужны адаптер, правило собственной ревизии и сверка полных страниц |
+| Событие | TT публикует eventId/eventType/aggregateId/occurredAt/actor/payload. TimeLogged содержит добавленное время, не абсолютную сумму и не sourceRevision | Не совпадает с нашим абсолютным TaskFacts-контрактом. Нельзя суммировать событие повторно; требуется перечитать facts и применить монотонную версию |
+| Удаление задачи | WorkItemHardDeleted TT и PS tombstone имеют разные envelope/поля | TT подтвердил отсутствие общей sourceRevision для дерева: version карточки начинается с 0, агрегат родителя меняется без её роста. PS должен определить собственный водяной знак и mapping tombstone |
 
-Пути PUT /planning/projects/{externalId}, facts и /reports/iterations выше
-взяты из документированного предложения TT. В runtime текущей ветки main
-обработчиков приёма плана и facts в backend нет; спецификация не доказывает их реализацию. До ответа #145 и проверки
-реального обработчика нельзя включать adapter, объявлять чтение итераций
-работающим или выдавать mock receipt за квитанцию TT. Источник итераций и
-привязка к RELEASE согласуются с QA. Датированное принятие mapping и успешный
-T-INT-03 являются отдельными условиями.
+Контракт приёма PS — [130](130.api-contracts.md), схемы [140](140.event-schema.md).
+Это контракт получателя, не обещание, что текущий Outbox TT уже выдаёт тот же wire.
+Ответ TT по прямому REST принят. `TT_MAPPING_APPROVED=false` остаётся безопасным
+значением конфигурации по умолчанию; для прямой публикации оператор задаёт true
+после выдачи клиента и URL. Это не включает обратный Kafka/facts adapter.
+Никакие настройки этой поставки не включают несовместимый Kafka consumer.
 
 ## Reference Manager D-02/D-03
 
-Основание — [ответ pErfEcto2 от 04.11.2026](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/143#issuecomment-6632199921),
-[RM 130](../../reference-manager/documents/130.api-contracts.md), ADR-022.
-Приняты поля и правила поставщика, вместо прежнего предложения PS с
-resource name/state/etag:
+Приняты [ответ 04.11](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/143#issuecomment-6632199921),
+[перечень ролей и грейдов](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/143#issuecomment-7115356391)
+и [исправление неизменяемости code](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/143#issuecomment-7126448504).
+Согласны с перечнем первой версии и правилами пополнения из
+[RM 160, раздел 5](../../reference-manager/documents/160.integration-plan.md).
 
-- Коллекции employees, org_units, positions, assignments, salaries, absences,
-  project_roles, grades, currencies по `/v1/`; `pageSize` не более 100,
-  `pageToken`, `allowDeleted`, `filter`, `order_by`. Ответ содержит массив
-  по имени коллекции и необязательный `nextPageToken`.
-- Стабильный внешний ключ сотрудника — числовой `id`; `personnel_number` является
-  отдельным атрибутом. Изменения определяются по `revision`/`updated_at`,
-  удаления — по `is_deleted`; `state`/`etag` отсутствуют. В ответе от 04.11 объявлен переход 1.0.0 → 1.1.0;
-  в текущем main уже есть readTime 1.1.0. Клиент PS использует его для единого среза.
-- Rename сохраняет `id`, `username` и `account_user_id`. Увольнение означает
-  `employment_state=DISMISSED`, `account_state=DISABLED` и закрытие периодов,
-  а не удаление. Для новых назначений нужен неудалённый EMPLOYED сотрудник;
-  отключённая учётная запись не становится допустимым назначением автоматически.
-- Календарь, нормы и почасовые ставки ведёт PS. Месячный оклад не пересчитывается
-  без принятой методики D-07. Событий RM нет: повторное чтение не реже раза в час.
-  Даты — YYYY-MM-DD, timestamps — RFC 3339 UTC.
-- Fixture RM — [demo.sql](../../reference-manager/deployments/seed/demo.sql),
-  сотрудники 1…8 и связанные справочники. Локальный адрес стенда модуля —
-  `http://localhost:8083/v1/`, клиент `planning-service`, роль
-  `reference-hr-reader`; секрет передаётся вне Git. На общем стенде клиента
-  выдаёт Infra, запрос RM [#163](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/163).
-
-Следующий T-INT-02 ведёт PS: прочитать все страницы, сопоставить HR id и
-account_user_id, повторить rename/увольнение/удаление и недоступность источника,
-проверить запрет новых назначений и сохранность утверждённого baseline.
-Контрактный ответ RM закрывает вопрос о формате, но запуск на модульном и общем
-стендах ещё требует самостоятельного протокола. Внесение текущего кэша не должно
-переписывать employee IDs и значения в исторических планах.
+- Владелец project_roles/grades — RM; изменения вносит reference-admin.
+  PS читает employees, assignments, positions, org_units, absences, project_roles,
+  grades по REST /v1, pageSize<=100, allowDeleted=true, общий readTime, nextPageToken.
+- Ключ RM — числовой id; стабильный code ролей/грейдов неизменяем по BR-RM-18,
+  ADR-027. В PS roleCode/gradeCode ссылаются на этот code. Название может меняться.
+  Удалённые записи остаются в кэше для истории, но не предлагаются новым потребностям.
+- PS не создаёт свои значения в реальном режиме: отсутствующее значение требует
+  запроса администратору RM. Локальные учебные значения повторяют перечень RM.
+- salaries/currencies **не входят в текущий reader**: денежная методика D-07 не
+  принята. Наличие этих REST-коллекций у RM не означает чтения их PS.
+- Календарь, нормы, доступность и часовые ставки ведёт PS; RM не поставляет календарь
+  и события. Обновление — каждые 15 минут (не реже часа). При 403/ошибке старый
+  снимок сохраняется, но сразу получает STALE и запрещает новые назначения.
+- profiles читаются отдельно: у /v1/profiles нет readTime. Возможен временной разрыв
+  с кадровым snapshot; это не единая транзакция двух источников. Учётные записи не
+  сопоставляются по ФИО; используется account_user_id/userId и стабильный HR id.
+- `employees/{id}` — внутреннее строковое представление PS числового ключа RM,
+  а не resource name, возвращаемое RM. Переименование не создаёт нового сотрудника.
+- Нужен planning-service с reference-hr-reader в client roles reference-manager.
+  Конфигурация уже есть у Infra, но старый том требует применения convergence.
+  Пароли/секреты не размещаются в протоколах GitHub.
 
 ## QA D-09
 
-Попросить принять PS getReleaseContext версии 1.1.0 с qa.read:
-без planVersionId возвращается активный план, явный ID выбирает историческую
-утверждённую версию. Оба варианта проверены серверными тестами. Принять контракт с
-логическим ID релиза, APPROVED/ACTIVE/историческими версиями, null/PARTIAL
-итераций. Зафиксировать один источник итераций: прямой TT или подтверждённая
-проекция PS. Новое замечание «нет ссылки на контракт у QA» уже не актуально:
-[QA 160](../../qa/docs/160.integration-plan.md) содержит I-03 и Q-03/Q-04.
+PS отдаёт release-context 1.1.0: без planVersionId — ACTIVE, с явным ID — историческую
+утверждённую версию. Мастер итераций — TT, PS предоставляет только подтверждённую
+проекцию/ссылку. В отсутствие данных — null/PARTIAL, не выдуманная итерация.
+Работающий API проверен в test_application; межкомандная приёмка требует ответа
+QA в [#146](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/146).
 
 ## Reports D-05
 
-Основание — [ответ DarkMast001 от 25.10.2026](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/147#issuecomment-6395930440).
-Reports принял schemaVersion 1.0.0, TTL 24 часа и ежедневную полную партию в
-02:00 Europe/Moscow. Владелец расписания — Reports; CronJob Infra и клиент S-06
-ещё требуют выдачи/настройки. Внеочередной запуск — не чаще раза в час после
-PlanActivated/RemainingForecastChanged/BudgetAdjustmentChanged; пока событий
-на общем стенде нет, доступны ежедневный и ручной запуски.
+Партии **schemaVersion 1.0.0, TTL 24 ч, ежедневная полная партия в 02:00
+Europe/Moscow и внеочередная по сигналу; владелец расписания — Reports**.
+Общий CronJob исполняет Infra. Формулировка совпадает с
+[Reports 130, раздел 5](../../reports/docs/130.api-contracts.md) и
+[Reports 020](../../reports/docs/020.system-context.md).
 
-### Ответ Planning System по оставшимся пунктам
+Экспорт — полный срез разрешённого portfolioId; project_ids его не сужает.
+Включаются ACTIVE/APPROVED/SUPERSEDED планы неархивных проектов. DRAFT/ON_REVIEW,
+ARCHIVED и данные архивных проектов в новую партию не входят. Исчезновение записи
+закрывает текущее состояние DWH только после полной READY-партии; история остаётся.
+Вложенные plan.data.demands/allocations дублируют отдельные строки и не суммируются.
+Reports берёт текущий план ACTIVE, allocation без CANCELLED, availability CONFIRMED.
+Без cost.read денежные поля отсутствуют, null при наличии права не равен нулю.
+Повтор POST сохраняет batch/TTL; после EXPIRED нужен новый ключ. Idempotency-Key
+хранится минимум 24 часа (в PS автоматического удаления request_results нет).
 
-PS сформулировал уточнения 29.10.2026; [Reports принял все четыре пункта
-в тот же день](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/147#issuecomment-6505753939)
-(DarkMast001, база main e4ee17e, потребитель 81417e5). Это датированное
-принятие контракта, отдельное от приёмки общего стенда.
+Reports 28.11 уже подтвердил живой API/ETL, counts, повторы и свежесть 0,8 с в #203.
+Оставшиеся требования проверяются командой
+`python planning-system/scripts/check-reports.py --compose-project planning-ci`.
 
-1. Партия S-06 — полный срез **экспортируемых данных** указанного портфеля,
-   разрешённого portfolio_ids. project_ids токена её не сужает. Черновики и
-   версии ON_REVIEW не экспортируются: plan имеет статус ACTIVE/APPROVED/SUPERSEDED.
-2. Уточнение вместо прежней фразы «явные ARCHIVED/tombstone»: ARCHIVED-версии
-   и данные архивированного проекта (его планы, demand/allocation/forecast)
-   отсутствуют в новой партии. Availability остаётся срезом всего портфеля.
-   Исчезновение строки из следующей **полностью загруженной READY-партии**
-   того же портфеля закрывает запись в DWH с сохранением истории. Это правило
-   относится только к batch ETL, не к событиям задач и не к отдельной странице.
-3. Результат Idempotency-Key хранится в request_results без автоматического
-   удаления, то есть не менее 24 часов. Повтор с тем же subject/operation/key
-   возвращает исходную партию; после её EXPIRED нужен новый ключ, повтор не
-   продлевает TTL. Чтение существующей партии после 24 ч возвращает BATCH_EXPIRED.
-4. Вложенные plan.data.demands/allocations дублируют строки верхнего уровня.
-   Reports читает только отдельные entityType demand/allocation, связывает их
-   с планом через planItemId/demandId, считает текущими только данные ACTIVE.
-   Денежные поля без cost.read отсутствуют, null при наличии права неизвестен.
+Fixture создаётся только командой `python -m server.manage reports-fixture`
+при APP_ENV=development и AUTH_MODE=demo, в отдельном портфеле
+`10000000-0000-4000-8000-000000000147`. Команда возвращает counts, projectId и
+expiredBatchId; повтор не очищает базу. `--advance` создаёт следующую ACTIVE-версию,
+прежняя становится SUPERSEDED. Прочие портфели не изменяются.
 
-Формальные уточнения — [130](130.api-contracts.md), [140](140.event-schema.md),
-[162](162.integration-spec.md). Регрессия проверяет полный срез нескольких
-проектов, неизменяемость старой партии, архивирование и повтор POST/страниц.
-
-T-INT-08 ведёт Reports; PS предоставляет стенд, fixture и S-06. Согласованный
-срок до 02.11.2026 прошёл без опубликованного протокола общего прогона в #147.
-Для нового слота сохраняются критерии: не менее трёх страниц pageSize=2, counts, повтор POST
-и страницы, EXPIRED, два токена с cost.read и без, перепланирование без двойного
-учёта. Локальный прогон Reports от 25.10 — доказательство потребителя; текущая
-локальная проверка API/ETL не подменяет общий прогон с OIDC и CronJob. Выдача
-S-06 и CronJob Infra запрошены Reports в [#158](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/158);
-методика стоимости D-07 остаётся открытой.
-
-## Infra
-
-Инфраструктура из [PR #128](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/pull/128)
-уже в main. По #142 ожидаются web/API clients, redirect URI, audience/JWKS, отдельные service accounts,
-S3 bucket/ACL, broker/topics/DLQ, schedule/TZ, эталонные fixture IDs и адрес/протокол
-коллектора. Секреты передаются вне Git; в ответе фиксируются только факт выдачи
-и несекретные идентификаторы. Запрос не равен выданным доступам.
-
-В общем realm уже описаны клиенты planning-system/planning-service, но это
-не означает готовность claims для PS: требуются бизнес-роли R-01…R-06 и
-portfolio_ids/project_ids/employee_ids, сервису Reports — audience PS и
-reports.read/reports.export, QA — qa.read. Локальный realm /planning из
-compose.oidc.yaml изолирован и не подтверждает общий вход. Root Compose
-также не запускает все приложения одной командой; это совместная поставка
-Infra и команд модулей.
-
-## Форма ответа и фактической приёмки
-
-Для каждой строки добавить: дата; команда/представитель; ссылка на комментарий/PR;
-контракт version/hash; решения по открытым полям; адрес стенда без секрета;
-критерии и владелец следующего теста. После ответа pending → agreed, после
-реального T-INT с commit/image digest, входами, expected/actual, логами и verdict
-→ tested. Отсутствующий сервис = blocked, не passed.
+Учебные токены: `demo-S-06` без стоимости и `demo-S-06-cost` с cost.read.
+В OIDC они не принимаются. Истёкшая партия доступна по возвращённому expiredBatchId
+и даёт 409 BATCH_EXPIRED без ожидания 24 часов; runtime TTL не сокращён, URL для
+изменения произвольной партии не добавлен. Результат — reports-live-report.json.
+Клиент S-06 и расписание на общем стенде остаются за Infra (#204/#158).

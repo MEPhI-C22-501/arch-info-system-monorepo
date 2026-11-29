@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "mode": "isolated development HTTP fixture, not shared OIDC/CronJob acceptance",
+  "checkedAt": "2026-11-29T21:48:24.353493+00:00",
+  "commit": "2a4bbfb88a55ab6c385959a779519e93a57c0ac4",
+  "checks": {
+    "unauthenticated401": true,
+    "counts": true,
+    "pagesAtSize2": 12,
+    "postReplay": true,
+    "pageReplay": true,
+    "noDuplicateRows": true,
+    "bothCostScopes": true,
+    "expired409": true,
+    "replanningWithoutDoubleCount": true,
+    "frozenBatchUnchanged": true
+  },
+  "fixture": {
+    "portfolioId": "10000000-0000-4000-8000-000000000147",
+    "initialCounts": {
+      "plan": 2,
+      "demand": 4,
+      "availability": 10,
+      "allocation": 6,
+      "forecast": 2
+    },
+    "currentVersion": 3
+  }
+}

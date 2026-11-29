@@ -1,0 +1,78 @@
+{
+  "commit": "2a4bbfb88a55ab6c385959a779519e93a57c0ac4",
+  "inputTreeSha256": "0b42ca63f7950ea33019e97afa5f5f6e310055ba513c10c0cf1afb31231c178c",
+  "checkedAt": "2026-11-29T21:50:26.483424+00:00",
+  "dirty": true,
+  "stages": [
+    {
+      "name": "lint",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "planning-system/artifacts/verify-lint.log",
+      "seconds": 0.102
+    },
+    {
+      "name": "javascript",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "planning-system/artifacts/verify-javascript.log",
+      "seconds": 0.24
+    },
+    {
+      "name": "documents",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "planning-system/artifacts/verify-documents.log",
+      "seconds": 1.638
+    },
+    {
+      "name": "tests",
+      "status": "passed",
+      "exitCode": 0,
+      "log": "planning-system/artifacts/verify-tests.log",
+      "seconds": 6.325
+    },
+    {
+      "name": "app-browser",
+      "status": "skipped",
+      "reason": "Pass --browser with Playwright and an isolated demo stand"
+    },
+    {
+      "name": "workflows-browser",
+      "status": "skipped",
+      "reason": "Pass --browser with Playwright and an isolated demo stand"
+    },
+    {
+      "name": "reports-http",
+      "status": "skipped",
+      "reason": "No isolated demo Compose project provided"
+    },
+    {
+      "name": "postgres-restore",
+      "status": "skipped",
+      "reason": "No isolated demo Compose project provided"
+    },
+    {
+      "name": "hr-live",
+      "status": "skipped",
+      "reason": "RM endpoint/client not configured; mocked protocol/failure tests are in pytest"
+    },
+    {
+      "name": "kubernetes",
+      "status": "skipped",
+      "reason": "No explicitly selected Kubernetes context"
+    },
+    {
+      "name": "oidc",
+      "status": "skipped",
+      "reason": "Separate OIDC stand: run verify.py --oidc; demo success is not OIDC acceptance"
+    }
+  ],
+  "tests": {
+    "tests": 113,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "passed": true
+}

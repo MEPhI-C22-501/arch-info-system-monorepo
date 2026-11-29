@@ -1,5 +1,5 @@
 {
-  "app": "http://127.0.0.1:8082",
+  "app": "http://127.0.0.1:8086",
   "checks": [
     "project cards and filters",
     "project XLSX download",

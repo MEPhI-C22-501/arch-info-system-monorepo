@@ -5,9 +5,9 @@
     "sameSnapshotsAuditAndRequests": true,
     "baselineTriggerRestored": true
   },
-  "backupSeconds": 0.151,
-  "restoreSeconds": 0.16,
-  "backupSha256": "7a4d86f0a683209301956666ba0e1d71639424f2bd4d04b49f0a5061686f9243",
-  "backupBytes": 15243,
+  "backupSeconds": 0.111,
+  "restoreSeconds": 0.095,
+  "backupSha256": "5feb13d8efa296d97af1bd5585c420539246fd11f529874ab94d75d782493449",
+  "backupBytes": 23489,
   "errors": []
 }
