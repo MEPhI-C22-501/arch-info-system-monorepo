@@ -82,6 +82,19 @@ class PlanningControllerTest {
         var facts=(Map<?,?>)controller.facts("external-project",Map.of());
         assertEquals(3,((List<?>)facts.get("items")).size());
     }
+    @Test void factsReturnPublicationIdsForBoundItemsAndNullForLocalItems() {
+        publish(plan(1));
+        UUID epic = db.queryForObject("SELECT work_item_id FROM planning_binding WHERE external_id='epic-1'", UUID.class);
+        var local = tx.execute(s -> items.createAs(Map.of("type", "TASK", "title", "Task", "parentId", epic), "lead", null));
+        var facts = (Map<?,?>)controller.facts("external-project", Map.of("type", "TASK"));
+        var rows = (List<?>)facts.get("items");
+        assertEquals(2, rows.size());
+        for (var entry : rows) {
+            var row = (Map<?,?>)entry;
+            assertTrue(row.containsKey("externalId"));
+            assertEquals(local.get("id").equals(row.get("id")) ? null : "task-1", row.get("externalId"));
+        }
+    }
     @Test void onlyPlanningServiceCanPublishOrRetire() {
         when(access.clientRole("planning-service")).thenReturn(false);
         assertThrows(ApiException.class,()->publish(plan(1)));

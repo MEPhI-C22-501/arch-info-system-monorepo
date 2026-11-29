@@ -5728,7 +5728,8 @@ paths:
         minLength: 1
         pattern: ^[^:]+$
     get:
-      summary: Факт исполнения проекта для Planning System (draft)
+      summary: Факт исполнения проекта для Planning System
+      description: Каждая строка содержит локальный id и externalId из публикации. У локальной карточки без привязки externalId равен null.
       responses:
         '200':
           description: Facts
@@ -6417,6 +6418,11 @@ components:
     ReportWorkItem:
       type: object
       properties:
+        externalId:
+          description: Возвращается в planning facts. Идентификатор элемента из публикации или null для локальной карточки.
+          type:
+          - string
+          - 'null'
         id:
           type: string
           format: uuid

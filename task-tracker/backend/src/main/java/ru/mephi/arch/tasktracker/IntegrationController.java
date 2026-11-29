@@ -34,14 +34,23 @@ public class IntegrationController {
     @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     @GetMapping("/reports/work-items") public Object reportItems(@RequestParam Map<String,String> filters){
         access.reports();
-        return workItemPage(filters);
+        return workItemPage(filters, null);
     }
-    Object workItemPage(Map<String,String> filters) {
+    Object workItemPage(Map<String,String> filters, String planningProject) {
         int page=page(filters.get("page"),1),size=Math.min(500,page(filters.get("pageSize"),100));
         LocalDate from=Values.date(filters.get("periodFrom"),"periodFrom"),to=Values.date(filters.get("periodTo"),"periodTo");
         if(from!=null&&to!=null&&to.isBefore(from))throw ApiException.invalid("periodTo","before_periodFrom");
         List<Map<String,Object>> output=new ArrayList<>();
-        for(UUID id:db.queryForList("SELECT id FROM work_item ORDER BY id",UUID.class)){
+        var candidates = planningProject == null
+            ? db.queryForList("SELECT id FROM work_item ORDER BY id")
+            : db.queryForList("""
+                SELECT w.id, b.external_id
+                FROM work_item w LEFT JOIN planning_binding b
+                  ON b.work_item_id = w.id AND b.project_external_id = ?
+                ORDER BY w.id
+                """, planningProject);
+        for (var candidate : candidates) {
+            UUID id = (UUID)candidate.get("id");
             var item=items.view(id);UUID project=projectId(id);var raw=items.raw(id);
             UUID iteration=reportIterationId(id);
             if(!match(filters,"projectId",project)||!iterationMatches(filters.get("iterationId"),id)||!match(filters,"type",item.get("type"))||!match(filters,"assigneeId",item.get("assigneeId")))continue;
@@ -49,7 +58,9 @@ public class IntegrationController {
             if(filters.get("status")!=null&&!filters.get("status").equals(status.get("name"))&&!filters.get("status").equals(item.get("statusId").toString()))continue;
             LocalDate changed=((java.sql.Timestamp)raw.get("updated_at")).toLocalDateTime().toLocalDate();
             if(from!=null&&changed.isBefore(from)||to!=null&&changed.isAfter(to))continue;
-            Map<String,Object> row=new LinkedHashMap<>();for(String key:List.of("id","type","title","description","statusId","version","assigneeId","dueDate","plannedHours","actualHours","remainingHours","iterationId","parentId","priorityId","severity","children"))row.put(key,item.get(key));
+            Map<String,Object> row=new LinkedHashMap<>();for(String key:List.of("id","type","title","description","statusId","version","assigneeId","plannedHours","actualHours","remainingHours","iterationId","parentId","priorityId","severity","children"))row.put(key,item.get(key));
+            row.put("dueDate", Objects.toString(item.get("dueDate"), null));
+            if (planningProject != null) row.put("externalId", candidate.get("external_id"));
             row.put("projectId",project);row.put("iterationId",iteration);row.put("status",status.get("name"));row.put("updatedAt",item.get("updatedAt"));output.add(row);
         }
         return slice(output,page,size);
