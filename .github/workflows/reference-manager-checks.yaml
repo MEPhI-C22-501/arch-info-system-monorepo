@@ -119,3 +119,38 @@ jobs:
       # a clean environment on every run: PostgreSQL with all migrations, Keycloak with the realm, the collector
       - name: Run integration tests
         run: task tests:integration
+
+  # security check of the module (documents/security-check.md): known vulnerabilities of the dependencies and secrets
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # the secret scan reads the commits of the pull request
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: reference-manager/backend/go.mod
+          cache-dependency-path: reference-manager/backend/go.sum
+
+      - name: Install scanners
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      # vulnerabilities of the Go modules and the standard library that the code of the service can reach
+      - name: Dependencies (govulncheck)
+        working-directory: reference-manager/backend
+        run: govulncheck ./...
+
+      # secrets in the files of the module and in the commits of the pull request, the values are never printed
+      - name: Secrets (gitleaks)
+        run: |
+          gitleaks dir reference-manager --config reference-manager/.gitleaks.toml --redact --no-banner
+          gitleaks git . --log-opts="origin/${{ github.base_ref }}..HEAD -- reference-manager" --config reference-manager/.gitleaks.toml --redact --no-banner

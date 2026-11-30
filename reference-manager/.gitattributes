@@ -1,0 +1,8 @@
+# every text file of the module keeps LF line endings in the checkout, also on Windows with core.autocrlf=true:
+# the shell scripts of the stand (import-realm.sh, 10-app-role.sh) fail in their containers on a CRLF line end
+* text=auto eol=lf
+
+# binary files are never converted
+*.xlsx binary
+*.png binary
+*.ico binary
