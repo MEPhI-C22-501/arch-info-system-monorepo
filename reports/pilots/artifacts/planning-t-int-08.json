@@ -1,0 +1,193 @@
+{
+  "checked_at_utc": "2026-11-30T06:30:28.628604+00:00",
+  "test": "T-INT-08",
+  "issue": 147,
+  "mode": "Reports ETL against Planning's development fixture (AUTH_MODE=demo), not the shared OIDC stand",
+  "commit": "e202068e90daa7d7c6773fcfc63e10bf07c6623b",
+  "planning_commit": "788cad789acb04ca88f11b039f53a5c965c7be98",
+  "planning_api_image": "43c004428e10d6e670581aa7abb9d057a1d41ca8eb9828f2039f10b2025615f8",
+  "portfolio": "10000000-0000-4000-8000-000000000147",
+  "page_size": 2,
+  "tokens": [
+    "demo-S-06",
+    "demo-S-06-cost"
+  ],
+  "passed": true,
+  "checks": [
+    {
+      "source": "planning",
+      "check": "t-int-08 no token",
+      "expected": 401,
+      "actual": 401,
+      "passed": true
+    },
+    {
+      "source": "planning",
+      "check": "t-int-08 pages at pageSize=2",
+      "expected_pages_per_load": 12,
+      "actual_pages_over_two_loads": 24,
+      "passed": true
+    },
+    {
+      "source": "planning",
+      "check": "t-int-08 counts",
+      "expected": {
+        "plan": 2,
+        "demand": 4,
+        "allocation": 6,
+        "availability": 10,
+        "forecast": 2
+      },
+      "actual": {
+        "allocation": 6,
+        "availability": 10,
+        "demand": 4,
+        "forecast": 2,
+        "plan": 2
+      },
+      "rows_per_load": [
+        24,
+        24
+      ],
+      "passed": true
+    },
+    {
+      "source": "planning",
+      "check": "t-int-08 repeated POST and page give the same batch",
+      "batches": 1,
+      "posts_asked_twice": 2,
+      "pages_asked_twice": 24,
+      "passed": true
+    },
+    {
+      "source": "planning",
+      "check": "t-int-08 repeated load does not double hours",
+      "expected": {
+        "demand": 6.0,
+        "allocation": 6.0
+      },
+      "actual": {
+        "engine": {
+          "demand": 6.0,
+          "allocation": 6.0
+        },
+        "star": {
+          "demand": 6.0,
+          "allocation": 6.0
+        },
+        "all_versions_summed": {
+          "demand": 12.0,
+          "allocation": 14.0
+        }
+      },
+      "passed": true
+    },
+    {
+      "source": "planning",
+      "check": "t-int-08 without cost.read money is absent",
+      "money_fields_in_rows": false,
+      "estimated_total_cost": [
+        null,
+        null
+      ],
+      "passed": true
+    },
+    {
+      "source": "planning",
+      "check": "t-int-08 with cost.read money is present",
+      "estimated_total_cost_by_quality": {
+        "COMPLETE": 20000.0,
+        "PARTIAL": null
+      },
+      "counts": {
+        "allocation": 6,
+        "availability": 10,
+        "demand": 4,
+        "forecast": 2,
+        "plan": 2
+      },
+      "passed": true
+    },
+    {
+      "source": "planning",
+      "check": "t-int-08 expired batch",
+      "expected": "HTTP 409 BATCH_EXPIRED, batch REJECTED, store unchanged",
+      "actual": {
+        "code": "BATCH_EXPIRED",
+        "journal": [
+          "REJECTED",
+          "BATCH_EXPIRED"
+        ],
+        "counts": {
+          "allocation": 6,
+          "availability": 10,
+          "demand": 4,
+          "forecast": 2,
+          "plan": 2
+        }
+      },
+      "reason": "Партия Planning System просрочена: владелец хранит её 24 ч. Следующий такт запросит новую партию. Данные этого источника в отчётах остаются прежними и помечаются устаревшими.",
+      "passed": true
+    },
+    {
+      "source": "planning",
+      "check": "t-int-08 replanning without double count",
+      "expected": {
+        "current": {
+          "demand": 6.0,
+          "allocation": 6.0
+        },
+        "counts": {
+          "plan": 3,
+          "demand": 6,
+          "allocation": 9,
+          "availability": 10,
+          "forecast": 2
+        }
+      },
+      "actual": {
+        "hours": {
+          "engine": {
+            "demand": 6.0,
+            "allocation": 6.0
+          },
+          "star": {
+            "demand": 6.0,
+            "allocation": 6.0
+          },
+          "all_versions_summed": {
+            "demand": 18.0,
+            "allocation": 21.0
+          }
+        },
+        "counts": {
+          "allocation": 9,
+          "availability": 10,
+          "demand": 6,
+          "forecast": 2,
+          "plan": 3
+        },
+        "plan_statuses": [
+          "ACTIVE",
+          "SUPERSEDED",
+          "SUPERSEDED"
+        ],
+        "active_version": 3
+      },
+      "passed": true
+    },
+    {
+      "source": "planning",
+      "check": "t-int-08 old batch unchanged",
+      "batch": "d4534f03-6b10-4c47-b69c-b0537c5bda47",
+      "passed": true
+    }
+  ],
+  "source_sha256": {
+    "reports/pilots/check_live_sources.py": "6f0a02c970b03a63658602e2d2bb97e98986f24d8b5de2f34c398471733cded1",
+    "reports/pilots/adapters.py": "7aacfb65af97c34008296debdd50b32d61e4c76f001001c35923ae6cdc38dce8",
+    "reports/pilots/etl.py": "4c6eebb6b252e231f41f51c3852e6ef51c081bd6b2c2509523e316448a562778",
+    "reports/pilots/star.py": "8bd151170c5eb6e9cf129767657a5b50fac719ea18ec2770e6c5f886211161cd",
+    "reports/pilots/report_engine.py": "aa61f13411e68a00902fa85cfb29b3d0cb9a0185ccfe48ef27d95d2aa3695f80"
+  }
+}
