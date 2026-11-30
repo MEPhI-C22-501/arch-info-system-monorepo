@@ -1,0 +1,13 @@
+# secret scan of the module (security check S-2): the default rules of gitleaks plus the known false positives,
+# each with its reason, a new finding fails the Security job of CI
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "oapi-codegen embeds the OpenAPI spec of every resource as gzipped base64 in the generated server"
+paths = ['''reference-manager/backend/pkg/api/v1/[a-z_]+/server\.gen\.go''']
+
+[[allowlists]]
+description = "negative token fixtures of the integration tests: a signature that is base64 of the word signature, an unsigned token with alg none"
+regexTarget = "line"
+regexes = ['''\.c2lnbmF0dXJl\s''', '''eyJhbGciOiJub25lIn0\.''']

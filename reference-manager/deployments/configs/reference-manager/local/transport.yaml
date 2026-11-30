@@ -13,3 +13,5 @@ transport:
     requests_per_second: 10
     burst: 100
     request_timeout: 1s
+    # a longer request body is refused with 413 (NFR-RM-15)
+    max_body_bytes: 1048576

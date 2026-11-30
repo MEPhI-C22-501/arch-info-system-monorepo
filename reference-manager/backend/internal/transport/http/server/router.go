@@ -14,6 +14,8 @@ import (
 	currencyv1 "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/api/v1/currency"
 	healthv1 "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/api/v1/health"
 	authmw "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/http/middleware/auth"
+	bodylimitmw "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/http/middleware/bodylimit"
+	headersmw "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/http/middleware/headers"
 	logmw "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/http/middleware/log"
 	ratelimitmw "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/http/middleware/ratelimit"
 	recoverymw "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/http/middleware/recovery"
@@ -31,6 +33,8 @@ type Limits struct {
 	Burst             int     `yaml:"burst" env-default:"100"`
 	// RequestTimeout cancels the context of a request that runs longer.
 	RequestTimeout time.Duration `yaml:"request_timeout" env-default:"1s"`
+	// MaxBodyBytes caps the size of a request body (NFR-RM-15), zero turns the check off.
+	MaxBodyBytes int64 `yaml:"max_body_bytes" env-default:"1048576"`
 }
 
 func NewRouter(
@@ -48,8 +52,11 @@ func NewRouter(
 		telemetrymw.NewMiddleware("reference-manager", "/v1/health"),
 		logmw.NewMiddleware(log),
 		recoverymw.NewMiddleware(log),
+		// before the limits, so the refusals 429 and 413 carry the headers too
+		headersmw.NewMiddleware(),
 		ratelimitmw.NewMiddleware(rate.Limit(limits.RequestsPerSecond), limits.Burst),
 		timeoutmw.NewMiddleware(limits.RequestTimeout),
+		bodylimitmw.NewMiddleware(limits.MaxBodyBytes),
 	)
 
 	// health endpoints are called by the infrastructure without a token

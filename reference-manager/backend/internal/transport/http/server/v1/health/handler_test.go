@@ -42,6 +42,11 @@ func TestReadinessReportsTheDatabaseDown(t *testing.T) {
 	if len(body.FailedDependencies) != 1 || body.FailedDependencies[0].Name != "postgres" {
 		t.Fatalf("expected the failed dependency postgres, got %+v", body.FailedDependencies)
 	}
+
+	// the internal error text stays in the log, the answer does not disclose it (security check S-4, finding З-4)
+	if body.FailedDependencies[0].Error != "unavailable" {
+		t.Fatalf("expected the generic error text, got %q", body.FailedDependencies[0].Error)
+	}
 }
 
 func TestReadinessWhenTheDatabaseAnswers(t *testing.T) {

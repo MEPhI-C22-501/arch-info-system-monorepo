@@ -96,6 +96,9 @@ Request limits of the router are defined under `transport.limits`.
 | `requests_per_second` | `float`    | Sustained rate of accepted requests, `10` by default          |
 | `burst`               | `int`      | Size of the token bucket, `100` by default                    |
 | `request_timeout`     | `duration` | Timeout of one request, the context is cancelled after it, `1s` by default |
+| `max_body_bytes`      | `int`      | Largest request body, `1048576` (1 MiB) by default: a longer declared body gets `413`, a longer streamed body fails to decode, `0` turns the check off |
+
+Every answer carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`, because an answer can hold salaries and absences.
 
 ### Service endpoints
 
@@ -104,7 +107,7 @@ The service endpoints need no token and are not published outside the cluster on
 | Endpoint | Answer |
 | --- | --- |
 | `GET /v1/health/livez` | `200` without a body while the process runs (FR-RM-30) |
-| `GET /v1/health/readyz` | `200` `{"ready": true}` when the database answers, otherwise `503` `{"ready": false, "failedDependencies": [{"name": "postgres", "error": "..."}]}` (FR-RM-31). The schema version is not checked yet (K-02, issue #46) |
+| `GET /v1/health/readyz` | `200` `{"ready": true}` when the database answers, otherwise `503` `{"ready": false, "failedDependencies": [{"name": "postgres", "error": "unavailable"}]}` (FR-RM-31). The answer names the failed check only, the error text goes to the log. The schema version is not checked yet (K-02, issue #46) |
 
 ### Logging
 
