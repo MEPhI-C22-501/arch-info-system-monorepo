@@ -132,10 +132,13 @@ jobs:
           # the secret scan reads the commits of the pull request
           fetch-depth: 0
 
+      # the newest patch of Go 1.27, as in the builder image golang:1.27-alpine of the released binaries: the
+      # standard library is scanned in the version that ships, the go directive 1.27.0 of go.mod is only the minimum
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: reference-manager/backend/go.mod
+          go-version: "1.27"
+          check-latest: true
           cache-dependency-path: reference-manager/backend/go.sum
 
       - name: Install scanners
