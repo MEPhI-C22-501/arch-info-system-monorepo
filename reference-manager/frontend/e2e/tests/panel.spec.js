@@ -162,6 +162,35 @@ test('a hire with the login of a foreign Keycloak account opens the stored PENDI
   }
 });
 
+test('a value with markup is shown as text and never runs (security check X-1)', async ({ page }) => {
+  const code = `xss-${Date.now() % 1e9}`;
+  const markup = '<img src=x onerror="window.__xss = 1">';
+  await login(page, 'hr-admin', '/admin/positions/new');
+  await page.getByLabel(/^Код/).fill(code);
+  await page.getByLabel(/^Наименование/).fill(markup);
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  try {
+    await expect(page.getByRole('heading', { name: new RegExp(code) })).toBeVisible();
+    await expect(page.locator('main')).toContainText(markup);
+    expect(await page.locator('main img').count()).toBe(0);
+    expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  } finally {
+    if (/\/admin\/positions\/\d+$/.test(page.url())) {
+      await page.getByRole('button', { name: 'Удалить', exact: true }).click();
+      await page.locator('#confirmYes').click();
+      await page.getByRole('button', { name: 'Удалить окончательно' }).click();
+      await page.locator('#confirmYes').click();
+      await expect(page).toHaveURL(/\/admin\/positions$/);
+    }
+  }
+});
+
+test('a return link to another site in the address is ignored (security check X-5)', async ({ page }) => {
+  await login(page, 'hr-admin', '/admin/positions/new?back=https://evil.example/admin/');
+  await expect(page.getByRole('heading', { name: /Новая запись: Должности/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Назад' })).toHaveAttribute('href', '/admin/positions');
+});
+
 test('a slice at a moment before the demonstration data is empty and narrows the export', async ({ page }) => {
   await login(page, 'reader', '/admin/positions');
   await page.getByLabel('На момент').fill('2020-01-01T12:00');

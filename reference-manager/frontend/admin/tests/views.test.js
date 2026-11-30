@@ -119,3 +119,11 @@ test('the selection is described for the table caption and the export', () => {
   assert.equal(views.selectionText({}), 'все активные записи в порядке создания');
   assert.equal(views.selectionText({ filter: 'kind = "TEAM"', orderBy: 'name', allowDeleted: true }), 'фильтр kind = "TEAM", сортировка name, с удалёнными записями');
 });
+
+test('a return path from the query stays inside the panel (security check X-5)', () => {
+  assert.equal(views.localPath('/admin/employees/3?tab=salaries'), '/admin/employees/3?tab=salaries');
+  assert.equal(views.localPath('/admin'), '/admin');
+  for (const crafted of ['https://evil.example/admin/', '//evil.example/admin/', 'javascript:alert(1)', '/admin\\@evil.example', '/other/', 'admin/', '', null, undefined]) {
+    assert.equal(views.localPath(crafted), null, String(crafted));
+  }
+});

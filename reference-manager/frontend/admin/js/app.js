@@ -737,7 +737,7 @@
           forgetLabels(collection);
           const note = collection === 'employees' ? ` Учётная запись в Keycloak: ${created.account_state}.` : '';
           flash('ok', `Создана запись #${created.id} (${recordLabel(collection, created)}), ревизия 1.${note}`);
-          go(query && query.get('back') ? query.get('back') : recordHref(collection, created.id));
+          go((query && views.localPath(query.get('back'))) || recordHref(collection, created.id));
         } else {
           const mask = updateMask(collection, rec, values);
           if (!mask.length) { replace(formBanner, banner('warn', 'Изменений нет: updateMask пуст, запрос не отправлен.')); busy(false); return; }
@@ -861,8 +861,9 @@
     const cat = CATALOGS[collection];
     const isNew = id === null;
     const rec = isNew ? null : await api.get(collection, id, true);
-    let backTo = query.get('back') || href(`/${collection}`);
-    if (!query.get('back') && rec && cat.dated && rec.employee_id) backTo = recordHref('employees', rec.employee_id, { tab: collection });
+    const back = views.localPath(query.get('back'));
+    let backTo = back || href(`/${collection}`);
+    if (!back && rec && cat.dated && rec.employee_id) backTo = recordHref('employees', rec.employee_id, { tab: collection });
     crumbs([['Справочники', href('/')], [cat.title, href(`/${collection}`)], [isNew ? 'Новая запись' : `#${rec.id}`, null]]);
     const panel = buildFormPanel(collection, rec, query, backTo);
     if (isNew) return el('div', { class: 'layout' }, panel, el('div', {}, el('div', { class: 'card' }, el('h3', {}, 'Сведения'), el('p', { class: 'muted' }, 'Идентификатор назначит сервис, первая ревизия появится после сохранения.'))));

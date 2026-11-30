@@ -73,6 +73,7 @@ func (s *Steps) Register(sc *godog.ScenarioContext) {
 	sc.Step(`^the HTTP request is sent to "([^"]*)"$`, s.requestIsSentTo)
 	sc.Step(`^an HTTP response is received with status (\d+)$`, s.responseIsReceivedWithStatus)
 	sc.Step(`^the HTTP response contains headers$`, s.responseContainsHeaders)
+	sc.Step(`^the HTTP response has no header "([^"]*)"$`, s.responseHasNoHeader)
 	sc.Step(`^the HTTP response contains a body$`, s.responseContainsBody)
 	sc.Step(`^the HTTP response contains a body from file "([^"]*)"$`, s.responseContainsBodyFromFile)
 	sc.Step(`^the HTTP response contains a value at "([^"]*)"$`, s.responseContainsValueAt)
@@ -289,6 +290,19 @@ func (s *Steps) responseIsReceivedWithStatus(status int) error {
 
 	if s.response.StatusCode != status {
 		return fmt.Errorf("expected status %d, got %d, body: %s", status, s.response.StatusCode, s.responseBody)
+	}
+
+	return nil
+}
+
+// responseHasNoHeader checks that the answer leaves a header out, for example no CORS permission for another origin.
+func (s *Steps) responseHasNoHeader(name string) error {
+	if s.response == nil {
+		return fmt.Errorf("HTTP request was not sent")
+	}
+
+	if values, ok := s.response.Header[http.CanonicalHeaderKey(name)]; ok {
+		return fmt.Errorf("response header %q is present: %q", name, values)
 	}
 
 	return nil

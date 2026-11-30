@@ -147,5 +147,12 @@
     return CATALOGS[collection] ? CATALOGS[collection].title : collection;
   }
 
-  return { hasSelection, emptyState, errorState, formModel, cell, selectionText, title };
+  // a return path taken from the query (?back=): only a path of the panel on this origin is accepted, never a scheme,
+  // another host or a backslash, so a crafted link cannot send the user to another site (security check, X-5)
+  function localPath(value) {
+    const text = value == null ? '' : String(value);
+    return /^\/admin(\/[^\\]*)?$/.test(text) && !text.startsWith('//') ? text : null;
+  }
+
+  return { hasSelection, emptyState, errorState, formModel, cell, selectionText, title, localPath };
 });
