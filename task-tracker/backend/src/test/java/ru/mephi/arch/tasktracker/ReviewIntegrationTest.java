@@ -62,7 +62,7 @@ class ReviewIntegrationTest {
         assertCurrentSchema(db);
     }
     private static void assertCurrentSchema(JdbcTemplate database) {
-        assertEquals(5, database.queryForObject("SELECT count(*) FROM databasechangelog", Integer.class));
+        assertEquals(6, database.queryForObject("SELECT count(*) FROM databasechangelog", Integer.class));
         assertTrue(database.queryForObject("SELECT to_regclass('planning_binding') IS NOT NULL", Boolean.class));
         assertTrue(database.queryForObject("SELECT to_regclass('local_access') IS NULL", Boolean.class));
     }

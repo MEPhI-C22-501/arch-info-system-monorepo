@@ -62,7 +62,12 @@ test('confetti follows a confirmed completion and respects reduced motion', asyn
   expect(await count()).toBe(2);
 
   if (testInfo.project.name === 'desktop') {
-    await card.dragTo(doneColumn.locator('.column-head'), { sourcePosition: { x: 12, y: 12 }, steps: 12 });
+    await card.scrollIntoViewIfNeeded();
+    const [source, target] = await Promise.all([card.boundingBox(), doneColumn.boundingBox()]);
+    if (!source || !target) throw new Error('Board drag targets must be visible');
+    // Drop beside the card even when earlier runs have filled the column above it.
+    const y = Math.max(2, Math.min(target.height - 2, source.y - target.y + 12));
+    await card.dragTo(doneColumn, { sourcePosition: { x: 12, y: 12 }, targetPosition: { x: 6, y }, steps: 12 });
   } else {
     await menu.selectOption({ label: done });
   }

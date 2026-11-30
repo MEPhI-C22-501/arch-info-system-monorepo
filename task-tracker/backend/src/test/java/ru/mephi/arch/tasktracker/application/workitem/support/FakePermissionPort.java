@@ -1,5 +1,7 @@
 package ru.mephi.arch.tasktracker.application.workitem.support;
 
+import ru.mephi.arch.tasktracker.domain.workitem.WorkItem;
+
 import ru.mephi.arch.tasktracker.ApiException;
 import ru.mephi.arch.tasktracker.application.port.PermissionPort;
 
@@ -23,8 +25,9 @@ public class FakePermissionPort implements PermissionPort {
         if ("MEMBER".equals(role) && !Objects.equals(subject, assigneeExternalId)) throw new ApiException(403, "item", "forbidden");
     }
 
-    @Override public void requireItemReadableOrQa(String assigneeExternalId) {
-        requireItemReadable(assigneeExternalId);
+    @Override public boolean requireItemReadableOrQa(WorkItem item) {
+        requireItemReadable(item.assigneeId);
+        return false;
     }
 
     @Override public void requireItemWritable(String assigneeExternalId) {

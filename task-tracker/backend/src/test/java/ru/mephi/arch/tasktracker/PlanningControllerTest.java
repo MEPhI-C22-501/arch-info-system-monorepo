@@ -28,7 +28,7 @@ class PlanningControllerTest {
         var source=new DriverManagerDataSource(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());
         db=new JdbcTemplate(source);tx=new TransactionTemplate(new DataSourceTransactionManager(source));
         try(var connection=source.getConnection();var statement=connection.createStatement()) {
-            for(String file:List.of("001-initial.sql","002-review.sql","003-planning.sql")) statement.execute(new ClassPathResource("db/changelog/"+file).getContentAsString(StandardCharsets.UTF_8));
+            for(String file:List.of("001-initial.sql","002-review.sql","003-planning.sql", "004-review.sql", "005-qa-feedback.sql")) statement.execute(new ClassPathResource("db/changelog/"+file).getContentAsString(StandardCharsets.UTF_8));
         }
     }
     @BeforeEach void setup() {
@@ -80,7 +80,12 @@ class PlanningControllerTest {
         assertEquals(1,db.queryForObject("SELECT count(*) FROM time_log_entry",Integer.class));
         assertEquals(receipt.get("id"),db.queryForObject("SELECT work_item_id FROM planning_publication",UUID.class));
         var facts=(Map<?,?>)controller.facts("external-project",Map.of());
-        assertEquals(3,((List<?>)facts.get("items")).size());
+        var rows = (List<?>) facts.get("items");
+        assertEquals(3, rows.size());
+        var reportedTask = rows.stream().map(row -> (Map<?,?>) row)
+            .filter(row -> "task-1".equals(row.get("externalId"))).findFirst().orElseThrow();
+        assertEquals(task, reportedTask.get("id"));
+        assertEquals(0, new java.math.BigDecimal("2").compareTo((java.math.BigDecimal) reportedTask.get("actualHours")));
     }
     @Test void factsReturnPublicationIdsForBoundItemsAndNullForLocalItems() {
         publish(plan(1));

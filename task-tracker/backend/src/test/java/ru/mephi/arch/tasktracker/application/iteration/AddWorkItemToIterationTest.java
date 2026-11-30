@@ -56,6 +56,20 @@ class AddWorkItemToIterationTest {
             0L, OffsetDateTime.now(), OffsetDateTime.now()));
     }
 
+    @Test void memberCannotSeeOtherPeoplesTitlesInIterationRowsWarningsOrSnapshots() {
+        addWorkItemToIteration.execute(iterationA, itemId);
+        var before = metrics.compute(iterationA);
+        assertFalse(((List<?>) before.get("warnings")).isEmpty());
+        iterations.baselineSnapshots.put(iterationA, before);
+        permissions.role = "MEMBER";
+        var memberView = viewIteration.execute(iterationA);
+        assertEquals(List.of(), memberView.get("items"));
+        assertEquals(List.of(), memberView.get("warnings"));
+        var snapshot = (java.util.Map<?, ?>) memberView.get("baseline");
+        assertEquals(List.of(), snapshot.get("items"));
+        assertEquals(List.of(), snapshot.get("warnings"));
+    }
+
     @Test void addingToASecondUnfinishedIterationIsRejected() {
         addWorkItemToIteration.execute(iterationA, itemId);
         var e = assertThrows(ApiException.class, () -> addWorkItemToIteration.execute(iterationB, itemId));

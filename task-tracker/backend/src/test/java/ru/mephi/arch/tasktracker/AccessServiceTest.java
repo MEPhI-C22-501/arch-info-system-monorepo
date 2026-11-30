@@ -42,7 +42,10 @@ class AccessServiceTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
         AccessService access = new AccessService(db);
         var someonesItem = Map.<String,Object>of("assignee_external_id", "someone-else");
-        assertDoesNotThrow(() -> access.itemReadOrQa(someonesItem));
+        var linked = new ru.mephi.arch.tasktracker.domain.workitem.WorkItem(java.util.UUID.randomUUID(),
+            ru.mephi.arch.tasktracker.domain.workitem.WorkItemType.BUG, "Bug", "", null, null, "someone-else",
+            null, null, null, null, "qa-system", "DEF-1", null, null, null, null, 0, null, null);
+        assertTrue(access.itemReadOrQa(linked));
         verifyNoInteractions(db);
         assertEquals(403, assertThrows(ApiException.class, () -> access.itemRead(someonesItem)).status);
     }

@@ -27,7 +27,7 @@ public class InMemoryWorkItemRepository implements WorkItemRepository {
 
     @Override public List<WorkItem.ChildSummary> findChildren(UUID id) {
         return items.values().stream().filter(w -> id.equals(w.parentId))
-            .map(w -> new WorkItem.ChildSummary(w.id, w.type, w.title, w.statusId)).toList();
+            .map(w -> new WorkItem.ChildSummary(w.id, w.type, w.title, w.statusId, w.assigneeId)).toList();
     }
 
     @Override public HoursSummary computeHoursSummary(UUID id) {

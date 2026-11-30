@@ -32,6 +32,19 @@ class GetWorkItemTest {
         assertFalse(get.execute(parent).containsKey("parentLink"));
     }
 
+    @Test void onlyReadableChildrenAppearInBothDetailsAndSearchResults() {
+        UUID parent = add(WorkItemType.TASK, "Parent", permissions.subject, null);
+        UUID own = add(WorkItemType.SUBTASK, "Own", permissions.subject, parent);
+        add(WorkItemType.SUBTASK, "Foreign", "another-member", parent);
+        var expected = java.util.List.of(Map.of("id", own, "type", "SUBTASK", "title", "Own", "statusId", items.getById(own).statusId));
+        assertEquals(expected, get.execute(parent).get("children"));
+        var list = new ListWorkItems(items, permissions, new ViewWorkItem(items));
+        var rows = (java.util.List<?>) list.execute(Map.of("search", "Parent")).get("items");
+        assertEquals(expected, ((Map<?, ?>) rows.getFirst()).get("children"));
+        permissions.role = "LEAD";
+        assertEquals(2, ((java.util.List<?>) get.execute(parent).get("children")).size());
+    }
+
     private UUID add(WorkItemType type, String title, String assignee, UUID parent) {
         UUID id = UUID.randomUUID();
         var now = OffsetDateTime.now();

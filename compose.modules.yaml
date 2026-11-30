@@ -16,6 +16,12 @@ services:
       retries: 20
   task-tracker-backend:
     profiles: ["modules"]
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; head -1 <&3 | grep -q ' 200 '"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
     build: ./task-tracker/backend
     environment:
       DATABASE_URL: jdbc:postgresql://task-tracker-db:5432/task_tracker
@@ -37,11 +43,22 @@ services:
       reference-manager:
         condition: service_healthy
     networks: [edge, data]
+  task-tracker-seed:
+    profiles: ["modules"]
+    image: postgres:18.6
+    environment:
+      PGPASSWORD: task_tracker_dev
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "task-tracker-db", "-U", "task_tracker", "-d", "task_tracker", "-f", "/seed/demo.sql"]
+    volumes: ["./task-tracker/dev/demo.sql:/seed/demo.sql:ro"]
+    depends_on:
+      task-tracker-backend: {condition: service_healthy}
+    networks: [data]
   task-tracker-frontend:
     profiles: ["modules"]
     build: ./task-tracker/frontend
     ports: ["127.0.0.1:3000:80"]
-    depends_on: [task-tracker-backend]
+    depends_on:
+      task-tracker-seed: {condition: service_completed_successfully}
     networks: [edge]
   reference-manager-db:
     profiles: ["modules"]
@@ -319,6 +336,20 @@ services:
         condition: service_started
       qa-api:
         condition: service_healthy
+    networks: [edge, data]
+
+  reports-load-tracker:
+    profiles: ["modules"]
+    image: reports-modules:local
+    pull_policy: never
+    command: ["python", "etl.py", "--source", "tracker", "--url", "http://task-tracker-backend:8080", "--allow-http", "--every", "900"]
+    environment:
+      <<: *reports-load-runtime
+      REPORTS_TRACKER_CONTRACT: /contracts/openapi.yaml
+    volumes: ["./api/openapi/task-tracker/v1:/contracts:ro"]
+    depends_on:
+      reports-api: {condition: service_started}
+      task-tracker-seed: {condition: service_completed_successfully}
     networks: [edge, data]
 
   reports-load-profiles:

@@ -16,7 +16,7 @@ import java.util.UUID;
 public class JdbcCommentRepository implements CommentRepository {
     private static final RowMapper<Comment> ROW_MAPPER = (rs, i) -> new Comment(
         (UUID) rs.getObject("id"), (UUID) rs.getObject("work_item_id"), rs.getString("author_external_id"),
-        rs.getString("body"), rs.getObject("created_at", OffsetDateTime.class));
+        rs.getString("body"), rs.getObject("created_at", OffsetDateTime.class), rs.getString("external_comment_id"));
 
     private final JdbcTemplate db;
     public JdbcCommentRepository(JdbcTemplate db) { this.db = db; }

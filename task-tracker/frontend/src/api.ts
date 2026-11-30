@@ -4,6 +4,8 @@ import { errorMessage } from './errorMessages';
 export type Json = Record<string, unknown>;
 export type Item = {
   planningManaged?: boolean;
+  externalDefectId?: string | null;
+  qaStatus?: string;
   id: string; type: string; title: string; description: string; statusId: string; priorityId: string;
   assigneeId: string | null; startDate: string | null; dueDate: string | null;
   plannedHours: number; actualHours: number; remainingHours: number; unestimatedLeaves: number;

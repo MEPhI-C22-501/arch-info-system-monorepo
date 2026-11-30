@@ -29,6 +29,7 @@ public final class WorkItem {
     public final String environment;
     public final String testRunUrl;
     public final String testCaseUrl;
+    public String qaStatus;
     public long version;
     public final OffsetDateTime createdAt;
     public OffsetDateTime updatedAt;
@@ -56,5 +57,5 @@ public final class WorkItem {
     /** Bumps version/updatedAt without changing any field — used on a parent when a child is added/removed/re-estimated. */
     public void touch(OffsetDateTime now) { this.updatedAt = now; this.version++; }
 
-    public record ChildSummary(UUID id, WorkItemType type, String title, UUID statusId) {}
+    public record ChildSummary(UUID id, WorkItemType type, String title, UUID statusId, String assigneeId) {}
 }

@@ -19,6 +19,9 @@ import type { Context } from '../../context';
 
 const iso = (value: unknown) => (value ? String(value).slice(0, 10) : '');
 const getError = (e: unknown): string => (e instanceof Error ? e.message : 'Неизвестная ошибка');
+const qaStatusNames: Record<string, string> = {
+  NEW: 'Новый', READY_FOR_TEST: 'Готов к проверке', CLOSED: 'Закрыт', REOPENED: 'Открыт повторно',
+};
 const tabs = [['details', 'Основное'], ['discussion', 'Комментарии'], ['time', 'Трудозатраты'], ['files', 'Вложения'], ['history', 'История']] as const;
 type ItemTab = typeof tabs[number][0];
 
@@ -206,7 +209,8 @@ export function ItemDialog({ id, context, close, open, refresh }:
             <aside className="item-properties" aria-label="Свойства задачи">
               <h3>Свойства</h3>
               <div className="form-grid property-fields">
-                <label>Статус<select value={String(form.statusId ?? '')} onChange={e => set('statusId', e.target.value)} disabled={planningFrame || !can(context, 'item.update') || !can(context, 'item.status')}>
+                {item.externalDefectId && <div>Статус тестирования <strong>{item.qaStatus ? qaStatusNames[item.qaStatus] || item.qaStatus : 'Ещё не получен'}</strong></div>}
+                <label>{item.externalDefectId ? "Статус разработки" : "Статус"}<select value={String(form.statusId ?? '')} onChange={e => set('statusId', e.target.value)} disabled={planningFrame || !can(context, 'item.update') || !can(context, 'item.status')}>
                   {context.statuses.filter(s => s.active || s.id === item.statusId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select></label>
                 <label>Исполнитель<select value={String(form.assigneeId ?? '')} onChange={e => set('assigneeId', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')}>
@@ -248,9 +252,9 @@ export function ItemDialog({ id, context, close, open, refresh }:
         </div>
         {tab === 'discussion' && <div className="tab-body"><div className="stack">
           {comments.length ? comments.map(c => <div className="activity" key={String(c.id)}>
-            <div className="activity-meta"><strong>{selectPerson(context.users, String(c.authorId))}</strong><small>{dateTime(c.createdAt)}</small></div>
+            <div className="activity-meta"><strong>{selectPerson(context.users, String(c.authorId))}</strong><small>{c.source === "QA" && "Из QA · "}{dateTime(c.createdAt)}</small></div>
             <p>{String(c.body)}</p>
-            {(c.authorId === context.userId || can(context, 'comment.manage')) && <div className="inline-actions"><button onClick={() => void editComment(c)}>Изменить</button><button onClick={() => void removeComment(c)}>Удалить</button></div>}
+            {c.source !== "QA" && (c.authorId === context.userId || can(context, 'comment.manage')) && <div className="inline-actions"><button onClick={() => void editComment(c)}>Изменить</button><button onClick={() => void removeComment(c)}>Удалить</button></div>}
           </div>) : <Empty text="Комментариев пока нет" />}
         </div>{can(context, 'comment.create') && <div className="composer"><textarea placeholder="Написать комментарий" value={comment} onChange={e => setComment(e.target.value)} /><button className="button primary" onClick={() => void sendComment()}>Отправить</button></div>}</div>}
         {tab === 'time' && <div className="tab-body"><div className="stack">

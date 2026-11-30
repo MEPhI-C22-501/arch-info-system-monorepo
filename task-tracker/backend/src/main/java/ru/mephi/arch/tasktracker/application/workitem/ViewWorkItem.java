@@ -16,7 +16,9 @@ public class ViewWorkItem {
     private final WorkItemRepository workItems;
     public ViewWorkItem(WorkItemRepository workItems) { this.workItems = workItems; }
 
-    public Map<String, Object> execute(UUID id) {
+    public Map<String, Object> execute(UUID id) { return execute(id, null); }
+
+    public Map<String, Object> execute(UUID id, String visibleAssignee) {
         WorkItem item = workItems.getById(id);
         HoursSummary hours = workItems.computeHoursSummary(id);
         UUID iterationId = workItems.findCurrentUnfinishedIterationId(id).orElse(null);
@@ -32,10 +34,12 @@ public class ViewWorkItem {
         out.put("parentId", item.parentId); out.put("version", item.version);
         out.put("createdAt", item.createdAt); out.put("updatedAt", item.updatedAt);
         out.put("externalSource", item.externalSource); out.put("externalDefectId", item.externalDefectId);
+        if (item.qaStatus != null) out.put("qaStatus", item.qaStatus);
         out.put("severity", item.severity); out.put("environment", item.environment);
         out.put("testRunUrl", item.testRunUrl); out.put("testCaseUrl", item.testCaseUrl);
         out.put("iterationId", iterationId);
         out.put("children", children.stream()
+            .filter(c -> visibleAssignee == null || visibleAssignee.equals(c.assigneeId()))
             .map(c -> Map.of("id", c.id(), "type", c.type().name(), "title", c.title(), "statusId", c.statusId()))
             .toList());
         return out;

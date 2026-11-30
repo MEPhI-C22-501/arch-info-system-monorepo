@@ -20,12 +20,18 @@ public class GetWorkItem {
 
     public Map<String, Object> execute(UUID id) {
         WorkItem item = workItems.getById(id);
-        permissions.requireItemReadableOrQa(item.assigneeId);
-        var result = view.execute(id);
+        boolean qaReader = permissions.requireItemReadableOrQa(item);
+        String assignee = !qaReader && permissions.ownOnly("item.read") ? permissions.currentSubject() : null;
+        var result = view.execute(id, assignee);
+        if (qaReader) {
+            result.put("children", java.util.List.of());
+            result.put("parentId", null);
+            return result;
+        }
         if (item.parentId != null) {
             workItems.findById(item.parentId).ifPresent(parent -> {
                 try {
-                    permissions.requireItemReadableOrQa(parent.assigneeId);
+                    permissions.requireItemReadable(parent.assigneeId);
                 } catch (ApiException e) {
                     if (e.status == 403) return;
                     throw e;
