@@ -99,7 +99,7 @@
   "source_integrations_verified": false,
   "source_sha256": {
     "reports/pilots/check_semantics.py": "b0714871df54884ee048b024fe76e8b1fe93a8c27d0392664e92ee846f9d4f8a",
-    "reports/pilots/star.py": "85e4772e03a1d3da345af5df865156dc5e0c30e5b5a202b1fc519e5883be9aa7",
+    "reports/pilots/star.py": "8bd151170c5eb6e9cf129767657a5b50fac719ea18ec2770e6c5f886211161cd",
     "reports/pilots/cube/access.js": "f1ba40ba518a0b714839205303caa37702bdfafc52fed368fc86581692e051fc",
     "reports/pilots/cube/cube.js": "c9d20bcba08121138907fc2fa41cae7949a11b2a11adc73876a188a8b8d0d701",
     "reports/pilots/cube/model/DefectFlow.js": "1faa900e04992fd12d2a7c9f1faa8e70a1225876e42a922d1881d1c6c1e062a6",

@@ -249,5 +249,74 @@ class IdempotentHttpRetry(unittest.TestCase):
             server.server_close()
 
 
+class JointRun(unittest.TestCase):
+    """What the joint T-INT-08 run with Planning relies on (issue #147)."""
+
+    def setUp(self):
+        self.db = Database('sqlite::memory:')
+        self.db.initialize()
+        self.owner = Owner()
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_small_page_size_reads_every_page_and_rejects_an_oversized_one(self):
+        """T-INT-08 reads the fixture batch with pageSize=2 across several cursor pages."""
+        owner, asked = self.owner, []
+        whole = owner.request
+
+        def paged(path, params=None, body=None, idempotency_key=None):
+            result = whole(path, params, body, idempotency_key)
+            if path.endswith('/rows'):
+                size, start = params['pageSize'], int(params.get('cursor') or 0)
+                asked.append(size)
+                more = start + size < len(result['items'])
+                result = dict(result, items=result['items'][start:start + (size if size > 1 else 3)],
+                              nextCursor=str(start + size) if more else None)
+            return result
+        owner.request = paged
+        entities = planning_extract(owner, 'A', '2026-10-25T02', page_size=2)[0]
+        self.assertEqual(asked, [2, 2, 2])  # A has 5 rows: plan, two demands, two allocations
+        self.assertEqual(sum(map(len, entities.values())), 5)
+        with self.assertRaisesRegex(Rejected, 'INVALID_BATCH_PAGE'):
+            planning(owner, 'A', '2026-10-25T02', page_size=1)
+        with self.assertRaises(ValueError):
+            planning(owner, 'A', '2026-10-25T02', page_size=201)
+
+    def test_expired_batch_is_named_and_explained(self):
+        """Planning answers 409 with message BATCH_EXPIRED; any other 409 stays an HTTP code."""
+        bodies = {'/api/v1/exports/old': {'code': 'CONFLICT', 'message': 'BATCH_EXPIRED'},
+                  '/api/v1/exports/busy': {'code': 'CONFLICT', 'message': 'Код проекта занят'}}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                raw = json.dumps(bodies[self.path]).encode()
+                self.send_response(409)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            client = Client('http://127.0.0.1:%d' % server.server_port, allow_http=True, interval=0)
+            with self.assertRaisesRegex(Rejected, '^BATCH_EXPIRED$'):
+                load(self.db, 'planning', lambda: (client.request('/api/v1/exports/old'), None, None, None), scope='A')
+            with self.assertRaisesRegex(Rejected, '^SOURCE_HTTP_409$'):
+                client.request('/api/v1/exports/busy')
+        finally:
+            server.shutdown()
+            server.server_close()
+        status, code = self.db.execute("SELECT status, error_code FROM etl.batch WHERE source='planning'").fetchone()
+        self.assertEqual((status, code), ('REJECTED', 'BATCH_EXPIRED'))
+        from reasons import explain
+        self.assertIn('просрочена', explain(code, 'planning'))
+        self.assertIn('Planning System', explain(code, 'planning'))
+
+
 if __name__ == '__main__':
     unittest.main()

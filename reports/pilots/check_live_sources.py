@@ -9,6 +9,7 @@ service has its own demo data. Service credentials come only from
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
 import tempfile
 import uuid
@@ -22,6 +23,7 @@ from adapters import Client, Rejected
 from contracts import tracker_validator
 from db import Database
 from etl import load, planning_extract, tracker_extract
+from reasons import explain
 from report_engine import AN, Engine
 
 SERVICES = {'tracker': 'task-tracker/compose.yaml, its own Keycloak realm arch-info-system',
@@ -273,6 +275,149 @@ def planning(args, db, checks):
                    'rows_per_load': [r['rows'] for r in results], 'same_batch_replayed': len(batches) == 1, 'passed': True})
 
 
+FIXTURE_PORTFOLIO = '10000000-0000-4000-8000-000000000147'
+MONEY = {'baselineBudget', 'currencyCode', 'estimatedTotalCost', 'budgetAdjustment', 'rate'}
+
+
+def has_money(value):
+    if isinstance(value, dict): return bool(MONEY & value.keys()) or any(has_money(v) for v in value.values())
+    if isinstance(value, list): return any(has_money(v) for v in value)
+    return False
+
+
+class Replaying:
+    """Our ETL client, but every POST and every page is asked twice: the owner must answer the same."""
+
+    def __init__(self, client):
+        self.client, self.pages, self.posts = client, 0, 0
+
+    def request(self, path, params=None, body=None, *, idempotency_key=None):
+        first = self.client.request(path, params, body, idempotency_key=idempotency_key)
+        if body is not None or path.endswith('/rows'):
+            again = self.client.request(path, params, body, idempotency_key=idempotency_key)
+            if again != first: raise SystemExit(f'Planning answered differently to a repeated {"POST" if body is not None else "page"}')
+            if body is not None: self.posts += 1
+            else: self.pages += 1
+        return first
+
+
+def planning_fixture(args, advance=False):
+    """Planning's own development fixture (issue #147); it never changes other portfolios."""
+    command = ['docker', 'compose', '-p', args.planning_compose_project, '-f', 'planning-system/compose.yaml',
+               'exec', '-T', 'api', 'python', '-m', 'server.manage', 'reports-fixture']+(['--advance'] if advance else [])
+    result = subprocess.run(command, cwd=Path(__file__).resolve().parents[2], check=True, capture_output=True, text=True, timeout=120)
+    return json.loads(result.stdout)
+
+
+def current_hours(db):
+    """Planned and allocated hours as reports count them: only the ACTIVE plan version, without CANCELLED."""
+    engine = Engine(db)
+    demand = [r for r in engine.planning_rows('demand') if r.get('planStatus') in (None, 'ACTIVE')]
+    allocation = [r for r in engine.planning_rows('allocation') if r.get('planStatus') in (None, 'ACTIVE') and r.get('status') != 'CANCELLED']
+    active = "EXISTS(SELECT 1 FROM dwh.plan_version v WHERE v.id=f.plan_version_id AND v.status='ACTIVE')"
+    star = {'demand': db.execute(f'SELECT COALESCE(SUM(required_hours),0) FROM dwh.fact_demand f WHERE {active}').fetchone()[0],
+            'allocation': db.execute(f"SELECT COALESCE(SUM(allocated_hours),0) FROM dwh.fact_allocation f WHERE {active} "
+                                     "AND (f.status IS NULL OR f.status<>'CANCELLED')").fetchone()[0]}
+    every = {name: db.execute(f'SELECT COALESCE(SUM({column}),0) FROM dwh.fact_{name}').fetchone()[0]
+             for name, column in [('demand', 'required_hours'), ('allocation', 'allocated_hours')]}
+    return {'engine': {'demand': sum(float(r['hours']) for r in demand), 'allocation': sum(float(r['hours']) for r in allocation)},
+            'star': {k: float(v) for k, v in star.items()}, 'all_versions_summed': {k: float(v) for k, v in every.items()}}
+
+
+def planning_t_int_08(args, db, checks):
+    """T-INT-08 with our ETL against Planning's fixture portfolio: pages, counts, repeats, EXPIRED, both cost rights, replanning."""
+    def check(name, passed, **facts):
+        checks.append({'source': 'planning', 'check': 't-int-08 '+name, **facts, 'passed': bool(passed)})
+        if not passed: raise SystemExit(f'T-INT-08 {name} failed: {json.dumps(facts, ensure_ascii=False)}')
+    portfolio = FIXTURE_PORTFOLIO
+    fixture = planning_fixture(args)
+    denied = status_without_token(args.planning_url+'/api/v1/exports', 'POST')
+    check('no token', denied == 401, expected=401, actual=denied)
+    stored = lambda: {e: n for e, n in db.execute("SELECT entity, COUNT(*) FROM dwh.source_record WHERE source='planning' GROUP BY entity")}
+    payloads = lambda: [json.loads(p) for (p,) in db.execute("SELECT payload FROM dwh.source_record WHERE source='planning'")]
+    slot = lambda name: f'tint08-{name}-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%f')
+
+    def batch(token, name):
+        client = Replaying(Client(args.planning_url, token, allow_http=True))
+        key, batches = slot(name), []
+
+        def extract():
+            entities, batch_id, data_as_of, facts = planning_extract(client, portfolio, key, page_size=2)
+            batches.append(batch_id)
+            return entities, batch_id, data_as_of, facts
+        results = [load(db, 'planning', extract, scope=portfolio) for _ in (1, 2)]
+        return client, results, batches
+
+    # 1. Pages, counts and repeats, without cost.read.
+    client, results, batches = batch('demo-S-06', 'plain')
+    expected_rows = sum(fixture['counts'].values())
+    pages = -(-expected_rows//2)
+    check('pages at pageSize=2', pages >= 3 and client.pages == 2*pages,
+          expected_pages_per_load=pages, actual_pages_over_two_loads=client.pages)
+    check('counts', stored() == fixture['counts'] and [r['rows'] for r in results] == [expected_rows]*2,
+          expected=fixture['counts'], actual=stored(), rows_per_load=[r['rows'] for r in results])
+    check('repeated POST and page give the same batch', len(set(batches)) == 1 and client.posts == 2,
+          batches=len(set(batches)), posts_asked_twice=client.posts, pages_asked_twice=client.pages)
+    hours = current_hours(db)
+    check('repeated load does not double hours', hours['engine'] == hours['star'] == {'demand': 6.0, 'allocation': 6.0},
+          expected={'demand': 6.0, 'allocation': 6.0}, actual=hours)
+    first_batch = batches[0]
+    first_manifest = Client(args.planning_url, 'demo-S-06', allow_http=True).request('/api/v1/exports/'+first_batch)
+    # 2. Without cost.read money is absent, not zero.
+    forecast_cost = [r[0] for r in db.execute('SELECT estimated_total_cost FROM dwh.fact_forecast')]
+    check('without cost.read money is absent', not has_money(payloads()) and forecast_cost and all(v is None for v in forecast_cost),
+          money_fields_in_rows=has_money(payloads()), estimated_total_cost=forecast_cost)
+    # 3. With cost.read money arrives; a PARTIAL forecast stays without cost, not 0.
+    _, results, _ = batch('demo-S-06-cost', 'cost')
+    by_quality = {q: c for q, c in db.execute('SELECT quality, estimated_total_cost FROM dwh.fact_forecast')}
+    check('with cost.read money is present', has_money(payloads()) and float(by_quality.get('COMPLETE') or 0) == 20000
+          and by_quality.get('PARTIAL') is None and stored() == fixture['counts'],
+          estimated_total_cost_by_quality={k: None if v is None else float(v) for k, v in by_quality.items()}, counts=stored())
+    # 4. An expired batch is rejected as a whole; the store keeps the last batch.
+    before = stored()
+    expired = Client(args.planning_url, 'demo-S-06', allow_http=True)
+    try:
+        load(db, 'planning', lambda: (expired.request('/api/v1/exports/'+fixture['expiredBatchId']), None, None, None), scope=portfolio)
+        code = None
+    except Rejected as error:
+        code = str(error)
+    journal = db.execute("SELECT status, error_code FROM etl.batch WHERE source='planning' ORDER BY started_at DESC LIMIT 1").fetchone()
+    check('expired batch', code == 'BATCH_EXPIRED' and tuple(journal) == ('REJECTED', 'BATCH_EXPIRED') and stored() == before,
+          expected='HTTP 409 BATCH_EXPIRED, batch REJECTED, store unchanged', actual={'code': code, 'journal': list(journal), 'counts': stored()},
+          reason=explain(code, 'planning'))
+    # 5. Replanning: a new ACTIVE version, the old one SUPERSEDED; current hours stay 6, history is kept.
+    advanced = planning_fixture(args, advance=True)
+    batch('demo-S-06', 'replanned')
+    hours = current_hours(db)
+    statuses = sorted(p.get('data', {}).get('status') for p in payloads() if 'versionNumber' in p.get('data', {}))
+    check('replanning without double count', hours['engine'] == hours['star'] == {'demand': 6.0, 'allocation': 6.0}
+          and stored() == advanced['counts'] and statuses.count('ACTIVE') == 1,
+          expected={'current': {'demand': 6.0, 'allocation': 6.0}, 'counts': advanced['counts']},
+          actual={'hours': hours, 'counts': stored(), 'plan_statuses': statuses, 'active_version': advanced['activeVersion']})
+    again = Client(args.planning_url, 'demo-S-06', allow_http=True).request('/api/v1/exports/'+first_batch)
+    check('old batch unchanged', again == first_manifest, batch=first_batch)
+
+
+
+def record_t_int_08(args, checks):
+    """The T-INT-08 protocol in Planning's form: commit and image, inputs, expected/actual, verdict."""
+    root = Path(__file__).resolve().parents[2]
+    git = lambda *a: subprocess.run(['git', *a], cwd=root, capture_output=True, text=True).stdout.strip()
+    image = subprocess.run(['docker', 'compose', '-p', args.planning_compose_project, '-f', 'planning-system/compose.yaml', 'images', '-q', 'api'],
+                           cwd=root, capture_output=True, text=True).stdout.strip()
+    output = {'checked_at_utc': datetime.now(timezone.utc).isoformat(), 'test': 'T-INT-08', 'issue': 147,
+              'mode': "Reports ETL against Planning's development fixture (AUTH_MODE=demo), not the shared OIDC stand",
+              'commit': git('rev-parse', 'HEAD'), 'planning_commit': git('log', '-1', '--format=%H', '--', 'planning-system'),
+              'planning_api_image': image or None, 'portfolio': FIXTURE_PORTFOLIO, 'page_size': 2,
+              'tokens': ['demo-S-06', 'demo-S-06-cost'], 'passed': all(c['passed'] for c in checks), 'checks': checks,
+              'source_sha256': {f'reports/pilots/{n}': hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest()
+                                for n in ['check_live_sources.py', 'adapters.py', 'etl.py', 'star.py', 'report_engine.py']}}
+    if args.record:
+        Path(__file__).with_name('artifacts').joinpath('planning-t-int-08.json').write_text(
+            json.dumps(output, ensure_ascii=False, indent=2)+'\n', encoding='utf-8', newline='\n')
+    print(json.dumps(output, ensure_ascii=False))
+    return 0 if output['passed'] else 1
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--source', choices=['tracker', 'planning', 'reference', 'qa'], action='append',
@@ -286,6 +431,10 @@ def main():
     parser.add_argument('--planning-portfolio', default='10000000-0000-4000-8000-000000000001')
     parser.add_argument('--planning-activate-demo-plan', action='store_true',
                         help='Local demo stand only: approve and activate the seeded plan through the Planning API first')
+    parser.add_argument('--planning-t-int-08', action='store_true',
+                        help="Joint T-INT-08 run on Planning's development fixture (issue #147) instead of the demo portfolio")
+    parser.add_argument('--planning-compose-project', default='planning-ci',
+                        help="Compose project of Planning's separate demo stand; its fixture command runs there")
     parser.add_argument('--record', action='store_true')
     args = parser.parse_args()
     sources = args.source or ['tracker']
@@ -295,9 +444,11 @@ def main():
         db = Database('sqlite:'+str(Path(tmp)/'live.sqlite')); db.initialize()
         try:
             for source in sources:
-                {'tracker': lambda: tracker(args, values, db, checks), 'planning': lambda: planning(args, db, checks),
+                {'tracker': lambda: tracker(args, values, db, checks), 'planning': lambda: (planning_t_int_08 if args.planning_t_int_08 else planning)(args, db, checks),
                  'reference': lambda: reference(args, values, db, checks), 'qa': lambda: qa(args, db, checks)}[source]()
         finally: db.close()
+    if args.planning_t_int_08:
+        return record_t_int_08(args, checks)
     target = Path(__file__).with_name('artifacts')/'live-sources-verification.json'
     # Each run replaces the records of its own sources, so services can be checked one after another.
     previous = json.loads(target.read_text(encoding='utf-8')) if args.record and target.is_file() else {}

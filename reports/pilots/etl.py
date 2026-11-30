@@ -233,8 +233,8 @@ def tracker_extract(client):
             'history': history, 'statuses': statuses}, started, started, facts
 
 
-def planning_extract(client, portfolio_id, slot=None):
-    manifest, rows = planning(client, portfolio_id, slot)
+def planning_extract(client, portfolio_id, slot=None, page_size=200):
+    manifest, rows = planning(client, portfolio_id, slot, page_size)
     # Only top-level rows are used. Arrays nested in plan.data (demands,
     # allocations) repeat the same entities and are never counted again.
     entities = {kind: [] for kind in PLANNING_TABLES}

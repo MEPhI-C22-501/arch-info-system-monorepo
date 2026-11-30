@@ -30,6 +30,8 @@ def explain(code, source=None):
         return f'Загрузка {name} уже идёт; эту выполнит следующий такт.'
     if code == 'OUT_OF_ORDER_BATCH':
         return f'Партия {name} старше уже загруженной и не применяется, чтобы не откатить данные назад.'
+    if code == 'BATCH_EXPIRED':
+        return (f'Партия {name} просрочена: владелец хранит её 24 ч. Следующий такт запросит новую партию. {KEEP}')
     if code == 'LOAD_FAILED':
         return f'Ошибка записи в хранилище при загрузке {name}; изменения отменены. {KEEP}'
     return f'Загрузка {name} отклонена ({code}). {KEEP}'

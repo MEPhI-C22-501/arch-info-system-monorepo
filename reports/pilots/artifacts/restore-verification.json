@@ -1,5 +1,5 @@
 {
-  "checked_at_utc": "2026-11-28T09:50:29.696486+00:00",
+  "checked_at_utc": "2026-11-30T06:36:35.092727+00:00",
   "passed": true,
   "scope": "Isolated synthetic Reports database; no shared stand or Keycloak backup",
   "checks": [
@@ -15,7 +15,7 @@
   "source_sha256": {
     "reports/pilots/tests/test_restore.py": "7733f77cb802e7476099d1e386fd3d380229ded9411d5a5769d74141d49cfebd",
     "reports/pilots/db.py": "69cfc3f6fcb4943d178722a9e58da43fb08da702d59794267ee11f906c2d83b0",
-    "reports/pilots/etl.py": "814721d1ac4d37104b14477d98c44189d36cf6606764812b00c6adbff22e7d06",
+    "reports/pilots/etl.py": "4c6eebb6b252e231f41f51c3852e6ef51c081bd6b2c2509523e316448a562778",
     "reports/pilots/demo.py": "73d95bdc5cb0335de4db5a6ef15d688e96e84c30ded0346679666a6bbe28e9b6"
   }
 }

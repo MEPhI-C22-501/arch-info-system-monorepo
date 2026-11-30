@@ -62,6 +62,9 @@ class Client:
                     raise Rejected("RESPONSE_TOO_LARGE")
                 return json.loads(raw)
             except urllib.error.HTTPError as error:
+                if error.code == 409 and owner_code(error) == "BATCH_EXPIRED":
+                    # Planning keeps a batch 24 h; reading it later is not a failure of the source.
+                    raise Rejected("BATCH_EXPIRED") from None
                 if error.code not in (429, 500, 502, 503, 504) or attempt == attempts - 1:
                     raise Rejected(f"SOURCE_HTTP_{error.code}") from None
             except (urllib.error.URLError, TimeoutError):
@@ -70,6 +73,17 @@ class Client:
             except (json.JSONDecodeError, UnicodeDecodeError):
                 raise Rejected("INVALID_JSON") from None
             time.sleep(2 ** (attempt + 1))
+
+
+def owner_code(error):
+    """The owner's error code: Planning sends {"code": "CONFLICT", "message": "BATCH_EXPIRED"}."""
+    try:
+        body = json.loads(error.read(64 * 1024) or b"{}")
+    except (ValueError, OSError):
+        return None
+    if not isinstance(body, dict):
+        return None
+    return "BATCH_EXPIRED" if "BATCH_EXPIRED" in (body.get("code"), body.get("message")) else body.get("code")
 
 
 def unique(rows, field="id"):
@@ -192,7 +206,13 @@ def export_key(portfolio_id, slot):
     return str(uuid.uuid5(EXPORT_KEY_NAMESPACE, f"reports:planning-export:v1:{portfolio_id}:{slot}"))
 
 
-def planning(client, portfolio_id, slot=None):
+def planning(client, portfolio_id, slot=None, page_size=200):
+    """One READY batch of a portfolio, read page by page with the owner's cursor.
+
+    page_size is the owner's pageSize (1..200); a small one is used by the joint
+    T-INT-08 run to read the fixture batch across many pages."""
+    if not isinstance(page_size, int) or not 1 <= page_size <= 200:
+        raise ValueError("pageSize must be 1..200")
     created = client.request("/api/v1/exports", body={"portfolioId": portfolio_id},
                              idempotency_key=export_key(portfolio_id, slot or export_slot()))
     batch_id = created.get("batchId")
@@ -207,14 +227,14 @@ def planning(client, portfolio_id, slot=None):
         raise Rejected("FOREIGN_BATCH")
     rows, cursors, cursor = [], set(), None
     for _ in range(10000):
-        params = {"pageSize": 200}
+        params = {"pageSize": page_size}
         if cursor:
             params["cursor"] = cursor
         page = client.request(path + "/rows", params)
         if page.get("batchId") != batch_id or page.get("dataAsOf") != manifest["dataAsOf"]:
             raise Rejected("BATCH_MISMATCH")
         items = page.get("items")
-        if not isinstance(items, list) or len(items) > 200:
+        if not isinstance(items, list) or len(items) > page_size:
             raise Rejected("INVALID_BATCH_PAGE")
         rows.extend(items)
         cursor = page.get("nextCursor")

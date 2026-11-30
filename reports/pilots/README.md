@@ -287,6 +287,15 @@ p95 3,9656 с при 20 клиентах, до включения кэша гр�
 занимают порт 8080, поэтому проверяются по очереди; `--record` дописывает результат
 в [протокол](artifacts/live-sources-verification.json). Результаты — [конвейер ETL](../docs/etl-pipeline.md), раздел 1.
 
+Общий прогон T-INT-08 с Planning (#147) — `--source planning --planning-t-int-08` на их
+отдельном demo-стенде `docker compose -p planning-ci -f planning-system/compose.yaml up -d`.
+Сценарий сам вызывает их fixture `reports-fixture` (портфель `…000000000147`) и
+`reports-fixture --advance`, читает партию нашим ETL при `pageSize=2` и проверяет
+страницы, counts, повтор POST и страницы, `409 BATCH_EXPIRED`, токены `demo-S-06` и
+`demo-S-06-cost`, перепланирование без двойного учёта и неизменность старой партии.
+`--record` пишет [протокол](artifacts/planning-t-int-08.json). На свежей fixture: стенд
+пересоздать с `down -v`.
+
 После выдачи отдельной тестовой БД и минимального токена потребителя добавить
 их в `~/secrets.env` как `REPORTS_DATABASE_URL` и `REPORTS_SOURCE_TOKEN`.
 Не использовать собственную БД соседней команды. Например, только чтение
