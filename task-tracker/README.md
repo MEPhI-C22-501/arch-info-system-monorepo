@@ -12,17 +12,12 @@
 
 ### Данные для демонстрации
 
-После запуска загрузите вымышленные карточки и трудозатраты на выделенном демостенде. Повторный запуск сохраняет существующие записи с теми же ID.
+После миграций Compose запускает одноразовый посев из `dev/demo.sql`. На локальном стенде его выполняет сервис `seed`, на общем — `task-tracker-seed`. Повторный запуск сохраняет существующие записи с теми же ID.
+
+На общем стенде команда из корня запускает трекер и его загрузчик Reports вместе с зависимостями:
 
 ```sh
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U task_tracker -d task_tracker < dev/demo.sql
-```
-
-Для общего Compose выполните из корня репозитория после готовности Task Tracker.
-
-```sh
-docker compose -f compose.yaml -f compose.modules.yaml --profile modules exec -T task-tracker-db \
-  psql -v ON_ERROR_STOP=1 -U task_tracker -d task_tracker < task-tracker/dev/demo.sql
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.modules.yaml --profile modules up -d --build task-tracker-frontend reports-load-tracker
 ```
 
 На доске появятся две задачи с оценками 8 и 4 часа, а в отчётном API — запись на 2 часа. В бэклоге доступны их проект и эпик, а на вкладке «Итерации» — демо-итерация. Фикстура заполняет БД для демонстрации REST и интерфейса. Для проверки отправки Kafka создайте или измените задачу через приложение.
@@ -61,3 +56,7 @@ Keycloak принят как единый IdP проекта. Владение �
 ## Для команды инфраструктуры
 
 [166 — Настройка S3 и Kafka для Task Tracker](docs/block-i-integration-and-deployment/166.infrastructure-s3-kafka.md) описывает ресурсы, ACL, секреты и параметры подключения.
+
+## Приёмка по PR №208
+
+[Протокол от 30.11.2026](docs/review-2026-11-30.md) содержит результаты для QA, Planning, Reports, справочника и восстановления Kafka, а также команды для повторного прогона.

@@ -24,8 +24,8 @@ class IterationMetricsCalculatorTest {
         when(iterations.getById(iteration)).thenReturn(new Iteration(iteration, "Sprint", "", day, day, IterationState.ACTIVE, OffsetDateTime.now()));
         when(iterations.findActiveMemberIds(iteration)).thenReturn(List.of(parent, child));
         when(iterations.findCapacity(iteration)).thenReturn(List.of());
-        when(views.execute(parent)).thenReturn(Map.of("id", parent, "statusId", status));
-        when(views.execute(child)).thenReturn(Map.of("id", child, "statusId", status));
+        when(views.execute(parent, null)).thenReturn(Map.of("id", parent, "statusId", status));
+        when(views.execute(child, null)).thenReturn(Map.of("id", child, "statusId", status));
         when(statuses.findSummary(status)).thenReturn(new StatusRepository.StatusSummary("Open", "OPEN"));
         when(items.findLeafDescendantIds(parent)).thenReturn(List.of(child));
         when(items.findLeafDescendantIds(child)).thenReturn(List.of(child));

@@ -46,6 +46,8 @@ public class CreateWorkItem {
 
     @Transactional
     public Map<String, Object> execute(Map<String, Object> input, String actor, String source) {
+        if (source == null && (input.get("externalSource") != null || input.get("externalDefectId") != null))
+            throw ApiException.invalid("externalSource", "reserved_for_testing_service");
         WorkItemType type = WorkItemType.from(Values.str(input, "type", true));
         if (!typeSettings.isEnabled(type)) throw ApiException.invalid("type", "disabled");
         String title = Values.str(input, "title", true);

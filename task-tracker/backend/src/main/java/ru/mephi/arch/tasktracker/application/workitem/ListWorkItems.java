@@ -28,7 +28,7 @@ public class ListWorkItems {
             filters.get("search"), filters.get("sort"), restrictToAssigneeId, page, size);
         var result = workItems.search(filter);
         long totalPages = (result.total() + size - 1) / size;
-        return Map.of("items", result.items().stream().map(w -> view.execute(w.id)).toList(),
+        return Map.of("items", result.items().stream().map(w -> view.execute(w.id, restrictToAssigneeId)).toList(),
             "page", page, "pageSize", size, "totalPages", totalPages, "total", result.total());
     }
 

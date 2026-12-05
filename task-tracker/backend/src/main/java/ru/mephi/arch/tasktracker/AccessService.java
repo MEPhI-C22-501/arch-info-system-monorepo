@@ -1,5 +1,7 @@
 package ru.mephi.arch.tasktracker;
 
+import ru.mephi.arch.tasktracker.domain.workitem.WorkItem;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -67,9 +69,11 @@ public class AccessService {
     }
     /** QA's read-only account (Q-09): single-item + comment reads only, never list/search or
      * write — those still go through {@link #itemRead}/{@link #require} unmodified. */
-    public void itemReadOrQa(Map<String,Object> item) {
-        if (clientRole("qa-tracker-reader")) return;
-        itemRead(item);
+    public boolean itemReadOrQa(WorkItem item) {
+        if (clientRole("qa-tracker-reader") && item.type == ru.mephi.arch.tasktracker.domain.workitem.WorkItemType.BUG
+            && item.externalSource != null && item.externalDefectId != null) return true;
+        itemRead(java.util.Collections.singletonMap("assignee_external_id", item.assigneeId));
+        return false;
     }
     public void itemWrite(Map<String,Object> item) {
         require("item.update");

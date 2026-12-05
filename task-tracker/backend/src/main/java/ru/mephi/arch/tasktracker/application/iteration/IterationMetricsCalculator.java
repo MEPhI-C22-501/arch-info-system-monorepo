@@ -31,7 +31,9 @@ public class IterationMetricsCalculator {
         this.statuses = statuses; this.viewWorkItem = viewWorkItem;
     }
 
-    public Map<String, Object> compute(UUID iterationId) {
+    public Map<String, Object> compute(UUID iterationId) { return compute(iterationId, null); }
+
+    public Map<String, Object> compute(UUID iterationId, String visibleAssignee) {
         Iteration iteration = iterations.getById(iterationId);
         List<UUID> selected = iterations.findActiveMemberIds(iterationId);
         Set<UUID> leafIds = new LinkedHashSet<>();
@@ -42,13 +44,14 @@ public class IterationMetricsCalculator {
         List<String> warnings = new ArrayList<>();
 
         for (UUID itemId : selected) {
-            Map<String, Object> view = viewWorkItem.execute(itemId);
-            itemViews.add(view);
+            Map<String, Object> view = viewWorkItem.execute(itemId, visibleAssignee);
+            boolean visible = visibleAssignee == null || visibleAssignee.equals(view.get("assigneeId"));
+            if (visible) itemViews.add(view);
             var status = statuses.findSummary((UUID) view.get("statusId"));
             statusCounts.merge(status.name(), 1, Integer::sum);
             if ("COMPLETED".equals(status.category())) completeCount++;
             Object dueDate = view.get("dueDate");
-            if (dueDate instanceof LocalDate due && (due.isBefore(iteration.startDate) || due.isAfter(iteration.endDate))) {
+            if (visible && dueDate instanceof LocalDate due && (due.isBefore(iteration.startDate) || due.isAfter(iteration.endDate))) {
                 warnings.add("Срок вне итерации: «" + view.get("title") + "»");
             }
             leafIds.addAll(workItems.findLeafDescendantIds(itemId));
@@ -62,10 +65,12 @@ public class IterationMetricsCalculator {
         for (UUID leaf : leafIds) {
             var item = workItems.getById(leaf);
             BigDecimal hours = item.plannedHours;
-            if (hours == null) warnings.add("Нет оценки: «" + item.title + "»"); else planned = planned.add(hours);
+            boolean visible = visibleAssignee == null || visibleAssignee.equals(item.assigneeId);
+            if (hours != null) planned = planned.add(hours);
+            else if (visible) warnings.add("Нет оценки: «" + item.title + "»");
             String assignee = item.assigneeId;
-            if (assignee == null) warnings.add("Нет исполнителя: «" + item.title + "»");
-            else load.merge(assignee, hours == null ? BigDecimal.ZERO : hours, BigDecimal::add);
+            if (assignee == null && visible) warnings.add("Нет исполнителя: «" + item.title + "»");
+            if (assignee != null) load.merge(assignee, hours == null ? BigDecimal.ZERO : hours, BigDecimal::add);
         }
         for (UUID itemId : allIds) {
             for (var entry : timeLogs.findByWorkItem(itemId)) {

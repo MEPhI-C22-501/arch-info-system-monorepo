@@ -43,6 +43,7 @@ class JdbcWorkItemRepositoryTest {
             ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/changelog/001-initial.sql"));
             try(var statement=connection.createStatement()) {
                 statement.execute(new ClassPathResource("db/changelog/002-review.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+                statement.execute(new ClassPathResource("db/changelog/005-qa-feedback.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
                 statement.execute(new ClassPathResource("db/changelog/003-planning.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
             }
         }

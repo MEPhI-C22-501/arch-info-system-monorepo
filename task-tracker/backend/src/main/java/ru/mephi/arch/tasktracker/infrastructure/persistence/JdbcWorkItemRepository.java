@@ -21,17 +21,21 @@ import java.util.UUID;
 
 @Repository
 public class JdbcWorkItemRepository implements WorkItemRepository {
-    private static final RowMapper<WorkItem> ROW_MAPPER = (rs, i) -> new WorkItem(
-        (UUID) rs.getObject("id"), WorkItemType.valueOf(rs.getString("type")), rs.getString("title"),
-        rs.getString("description"), (UUID) rs.getObject("status_id"), (UUID) rs.getObject("priority_id"),
-        rs.getString("assignee_external_id"),
-        rs.getDate("start_date") == null ? null : rs.getDate("start_date").toLocalDate(),
-        rs.getDate("due_date") == null ? null : rs.getDate("due_date").toLocalDate(),
-        rs.getBigDecimal("planned_hours"), (UUID) rs.getObject("parent_id"),
-        rs.getString("external_source"), rs.getString("external_defect_id"), rs.getString("severity"),
-        rs.getString("environment"), rs.getString("test_run_url"), rs.getString("test_case_url"),
-        rs.getLong("version"), rs.getObject("created_at", OffsetDateTime.class),
-        rs.getObject("updated_at", OffsetDateTime.class));
+    private static final RowMapper<WorkItem> ROW_MAPPER = (rs, i) -> {
+        var item = new WorkItem(
+            (UUID) rs.getObject("id"), WorkItemType.valueOf(rs.getString("type")), rs.getString("title"),
+            rs.getString("description"), (UUID) rs.getObject("status_id"), (UUID) rs.getObject("priority_id"),
+            rs.getString("assignee_external_id"),
+            rs.getDate("start_date") == null ? null : rs.getDate("start_date").toLocalDate(),
+            rs.getDate("due_date") == null ? null : rs.getDate("due_date").toLocalDate(),
+            rs.getBigDecimal("planned_hours"), (UUID) rs.getObject("parent_id"),
+            rs.getString("external_source"), rs.getString("external_defect_id"), rs.getString("severity"),
+            rs.getString("environment"), rs.getString("test_run_url"), rs.getString("test_case_url"),
+            rs.getLong("version"), rs.getObject("created_at", OffsetDateTime.class),
+            rs.getObject("updated_at", OffsetDateTime.class));
+        item.qaStatus = rs.getString("qa_status");
+        return item;
+    };
 
     private final JdbcTemplate db;
     public JdbcWorkItemRepository(JdbcTemplate db) { this.db = db; }
@@ -72,9 +76,9 @@ public class JdbcWorkItemRepository implements WorkItemRepository {
     }
 
     @Override public List<WorkItem.ChildSummary> findChildren(UUID id) {
-        return db.query("SELECT id,type,title,status_id FROM work_item WHERE parent_id=? ORDER BY created_at",
+        return db.query("SELECT id,type,title,status_id,assignee_external_id FROM work_item WHERE parent_id=? ORDER BY created_at",
             (rs, i) -> new WorkItem.ChildSummary((UUID) rs.getObject("id"), WorkItemType.valueOf(rs.getString("type")),
-                rs.getString("title"), (UUID) rs.getObject("status_id")), id);
+                rs.getString("title"), (UUID) rs.getObject("status_id"), rs.getString("assignee_external_id")), id);
     }
 
     @Override public HoursSummary computeHoursSummary(UUID id) {
@@ -160,7 +164,7 @@ public class JdbcWorkItemRepository implements WorkItemRepository {
     }
 
     @Override public void touch(UUID id) {
-        db.update("UPDATE work_item SET version=version+1,updated_at=? WHERE id=?", OffsetDateTime.now(java.time.ZoneOffset.UTC), id);
+        db.update("UPDATE work_item SET version=version+1,updated_at=GREATEST(clock_timestamp(), updated_at + interval '1 microsecond') WHERE id=?", id);
     }
 
     @Override public void lockForUpdate(UUID id) { db.queryForMap("SELECT id FROM work_item WHERE id=? FOR UPDATE", id); }

@@ -18,7 +18,7 @@ class ExcelServiceTest {
         when(access.subject()).thenReturn("lead");
         var excel = new ExcelService(mock(JdbcTemplate.class), access, items, mock(IterationService.class));
         UUID id = UUID.randomUUID();
-        when(items.createAs(anyMap(), eq("lead"), isNull())).thenReturn(Map.of("id", id));
+        when(items.create(anyMap())).thenReturn(Map.of("id", id));
         when(items.view(id)).thenReturn(Map.of());
         String description = "    code block\n\n  ";
         byte[] input;
@@ -33,8 +33,8 @@ class ExcelServiceTest {
         }
         var report = excel.importFile(new MockMultipartFile("file", "test.xlsx", "application/octet-stream", input));
         assertEquals(1, report.get("created"));
-        verify(items).createAs(argThat(fields -> description.equals(fields.get("description"))
-            && !fields.containsKey("statusId") && !fields.containsKey("priorityId")), eq("lead"), isNull());
+        verify(items).create(argThat(fields -> description.equals(fields.get("description"))
+            && !fields.containsKey("statusId") && !fields.containsKey("priorityId")));
     }
 
     @Test void formulaInImportedWorkbookIsRejectedBeforeAnyItemMutation() throws Exception {

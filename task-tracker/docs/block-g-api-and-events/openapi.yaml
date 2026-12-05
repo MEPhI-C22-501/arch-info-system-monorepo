@@ -4051,6 +4051,134 @@ paths:
       operationId: post_admin_directory_sync
       tags:
       - UI
+  /bugs/{externalSource}/{externalDefectId}/status:
+    put:
+      operationId: putBugQaStatus
+      summary: Apply a newer QA-owned testing status (testing-service)
+      parameters:
+      - name: externalSource
+        in: path
+        required: true
+        schema: {type: string, minLength: 1}
+      - name: externalDefectId
+        in: path
+        required: true
+        schema: {type: string, minLength: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QaStatusUpdate'
+      responses:
+        '200':
+          description: Current persisted result, including replays
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QaStatusUpdate'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown linked bug
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflicting replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bugs/{externalSource}/{externalDefectId}/comments/{externalCommentId}:
+    put:
+      operationId: putBugQaComment
+      summary: Import a QA comment once per external comment ID (testing-service)
+      parameters:
+      - name: externalSource
+        in: path
+        required: true
+        schema: {type: string, minLength: 1}
+      - name: externalDefectId
+        in: path
+        required: true
+        schema: {type: string, minLength: 1}
+      - name: externalCommentId
+        in: path
+        required: true
+        schema: {type: string, minLength: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QaCommentInput'
+      responses:
+        '200':
+          description: Current persisted result, including replays
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QaCommentReceipt'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown linked bug
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflicting replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /bugs:
     post:
       operationId: post_bugs
@@ -6290,6 +6418,7 @@ components:
     WorkItem:
       type: object
       properties:
+        qaStatus: {type: string, enum: [NEW, READY_FOR_TEST, CLOSED, REOPENED]}
         id:
           type: string
           format: uuid
@@ -6655,9 +6784,32 @@ components:
         version:
           type: integer
           minimum: 0
+    QaStatusUpdate:
+      type: object
+      required: [qaStatus, updatedAt]
+      properties:
+        qaStatus:
+          type: string
+          enum: [NEW, READY_FOR_TEST, CLOSED, REOPENED]
+        updatedAt:
+          type: string
+          format: date-time
+          description: Source timestamp compared at microsecond precision.
+    QaCommentInput:
+      type: object
+      required: [authorId, body]
+      properties:
+        authorId: {type: string, minLength: 1}
+        body: {type: string, minLength: 1, maxLength: 10000}
+    QaCommentReceipt:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
     Comment:
       type: object
       properties:
+        source: {type: string, enum: [TRACKER, QA]}
         id:
           type: string
           format: uuid

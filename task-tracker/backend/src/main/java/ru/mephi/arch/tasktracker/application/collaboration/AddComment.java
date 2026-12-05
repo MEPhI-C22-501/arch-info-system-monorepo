@@ -33,7 +33,7 @@ public class AddComment {
         UUID id = UUID.randomUUID();
         String actor = permissions.currentSubject();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        comments.insert(new Comment(id, workItemId, actor, text, now));
+        comments.insert(new Comment(id, workItemId, actor, text, now, null));
         workItems.touch(workItemId);
         events.publish(new CommentChanged(workItemId, actor, null, Map.of("commentAdded", false),
             Map.of("commentAdded", id.toString()), "Добавлен комментарий"));

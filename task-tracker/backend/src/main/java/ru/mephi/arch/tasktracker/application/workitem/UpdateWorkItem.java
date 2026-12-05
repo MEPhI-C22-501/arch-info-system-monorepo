@@ -96,7 +96,8 @@ public class UpdateWorkItem {
         newVals.put("priorityId", priorityId.toString()); newVals.put("assigneeId", assignee);
         newVals.put("startDate", start == null ? null : start.toString()); newVals.put("dueDate", due == null ? null : due.toString());
         newVals.put("plannedHours", planned); newVals.put("parentId", parentId == null ? null : parentId.toString());
-        if (oldVals.equals(newVals)) return view.execute(id);
+        String visibleAssignee = source == null && permissions.ownOnly("item.read") ? actor : null;
+        if (oldVals.equals(newVals)) return view.execute(id, visibleAssignee);
 
         UUID oldParentId = before.parentId;
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
@@ -116,7 +117,7 @@ public class UpdateWorkItem {
             }
         }
         events.publish(new WorkItemFieldsChanged(id, actor, source, oldVals, newVals));
-        return view.execute(id);
+        return view.execute(id, visibleAssignee);
     }
 
     private Map<String, Object> snapshot(WorkItem item) {

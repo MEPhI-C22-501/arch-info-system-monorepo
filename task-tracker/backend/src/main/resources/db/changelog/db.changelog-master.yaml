@@ -33,3 +33,9 @@ databaseChangeLog:
         - sqlFile:
             path: db/changelog/004-review.sql
             splitStatements: false
+  - changeSet:
+      id: 005-qa-feedback
+      author: task-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/005-qa-feedback.sql

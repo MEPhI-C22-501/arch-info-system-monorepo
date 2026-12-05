@@ -27,6 +27,7 @@ public class EditComment {
     public Map<String, Object> execute(UUID workItemId, UUID commentId, Map<String, Object> body) {
         permissions.requireItemReadable(workItems.getById(workItemId).assigneeId);
         Comment original = comments.getByIdAndWorkItem(commentId, workItemId);
+        if (original.externalCommentId != null) throw new ru.mephi.arch.tasktracker.ApiException(403, "comment", "managed_by_qa");
         canManage(original);
         String text = Values.str(body, "body", true);
         if (!text.equals(original.body)) {

@@ -41,12 +41,20 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       keycloak: { condition: service_started }
+  seed:
+    image: postgres:18.6
+    environment:
+      PGPASSWORD: task_tracker_dev
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "task_tracker", "-d", "task_tracker", "-f", "/seed/demo.sql"]
+    volumes: ["./dev/demo.sql:/seed/demo.sql:ro"]
+    depends_on:
+      backend: {condition: service_healthy}
   frontend:
     environment:
       BACKEND_UPSTREAM: backend:8080
     build: ./frontend
     ports: ["127.0.0.1:3000:80"]
     depends_on:
-      backend: { condition: service_healthy }
+      seed: { condition: service_completed_successfully }
 volumes:
   task_tracker_db:

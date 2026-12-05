@@ -26,6 +26,7 @@ public class DeleteComment {
     public void execute(UUID workItemId, UUID commentId) {
         permissions.requireItemReadable(workItems.getById(workItemId).assigneeId);
         Comment original = comments.getByIdAndWorkItem(commentId, workItemId);
+        if (original.externalCommentId != null) throw new ru.mephi.arch.tasktracker.ApiException(403, "comment", "managed_by_qa");
         if (!permissions.currentSubject().equals(original.authorExternalId)) permissions.require("comment.manage");
         comments.delete(commentId);
         workItems.touch(workItemId);

@@ -71,7 +71,8 @@ public class ExcelService {
             try{Values.type(row.get("type"));}catch(ApiException e){errors.add(error(line,"type",e.getMessage()));}
             UUID id=null;
             try{id=Values.uuid(row.get("id"),"id");if(id!=null&&!seen.add(id))errors.add(error(line,"id","duplicate_in_file"));}catch(ApiException e){errors.add(error(line,"id",e.getMessage()));}
-            if(id!=null){var existing=db.queryForList("SELECT type,version FROM work_item WHERE id=?",id);if(!existing.isEmpty()){
+            if(id!=null){var existing=db.queryForList("SELECT type,version,assignee_external_id FROM work_item WHERE id=?",id);if(!existing.isEmpty()){
+                access.itemWrite(existing.getFirst());
                 if(!row.get("type").equals(existing.getFirst().get("type")))errors.add(error(line,"type","immutable"));
                 if(!row.get("version").equals(existing.getFirst().get("version").toString()))errors.add(error(line,"version","stale_work_item"));
             }}
@@ -91,11 +92,11 @@ public class ExcelService {
             try{
                 boolean exists=id!=null&&db.queryForObject("SELECT count(*) FROM work_item WHERE id=?",Integer.class,id)>0;
                 UUID actualId;
-                if(exists){input.remove("type");input.put("version",row.get("version"));items.updateAs(id,input,access.subject(),null);actualId=id;updated++;}
+                if(exists){input.remove("type");input.put("version",row.get("version"));items.update(id,input);actualId=id;updated++;}
                 else{
                     if(input.get("statusId")==null)input.remove("statusId");
                     if(input.get("priorityId")==null)input.remove("priorityId");
-                    actualId=(UUID)items.createAs(input,access.subject(),null).get("id");created++;
+                    actualId=(UUID)items.create(input).get("id");created++;
                 }
                 UUID iterationId=Values.uuid(row.get("iterationId"),"iterationId");
                 var current=items.view(actualId).get("iterationId");

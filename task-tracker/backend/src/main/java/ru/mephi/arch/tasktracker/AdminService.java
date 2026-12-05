@@ -9,7 +9,7 @@ import java.util.*;
 public class AdminService {
     private final JdbcTemplate db;private final AccessService access;
     public AdminService(JdbcTemplate db,AccessService access){this.db=db;this.access=access;}
-    public List<Map<String,Object>> statuses(){access.roles();return db.queryForList("SELECT id,name,board_order AS \"boardOrder\",active,board_visible AS \"boardVisible\",category FROM status ORDER BY board_order,name");}
+    public List<Map<String,Object>> statuses(){if (!access.clientRole("qa-tracker-reader")) access.roles();return db.queryForList("SELECT id,name,board_order AS \"boardOrder\",active,board_visible AS \"boardVisible\",category FROM status ORDER BY board_order,name");}
     public List<Map<String,Object>> priorities(){access.roles();return db.queryForList("SELECT id,name,sort_order AS \"sortOrder\",active,code FROM priority ORDER BY sort_order,name");}
     public List<Map<String,Object>> types(){access.roles();return db.queryForList("SELECT type,enabled FROM type_setting ORDER BY type");}
     public List<Map<String,Object>> users(){access.roles();return db.queryForList("SELECT external_user_id AS \"id\",display_name AS \"name\",team_external_id AS \"teamId\",department_external_id AS \"departmentId\",active FROM user_cache ORDER BY display_name");}

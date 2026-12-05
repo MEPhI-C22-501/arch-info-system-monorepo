@@ -29,7 +29,7 @@ class IntegrationControllerTest {
         var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         db = new JdbcTemplate(source);
         try (var connection = source.getConnection(); var statement = connection.createStatement()) {
-            for (String file : List.of("001-initial.sql", "002-review.sql", "003-planning.sql"))
+            for (String file : List.of("001-initial.sql", "002-review.sql", "003-planning.sql", "004-review.sql", "005-qa-feedback.sql"))
                 statement.execute(new ClassPathResource("db/changelog/" + file).getContentAsString(StandardCharsets.UTF_8));
         }
     }
@@ -90,9 +90,92 @@ class IntegrationControllerTest {
         assertEquals(0, report.get("rejected"));
         assertEquals("Updated from Excel", items.raw(selected).get("title"));
         assertEquals("Other task", items.raw(other).get("title"));
+        authAs("member", "MEMBER");
+        db.update("INSERT INTO role_permission(role,permission,allowed) VALUES('MEMBER','excel.import',true) ON CONFLICT(role,permission) DO UPDATE SET allowed=true");
+        try {
+            var upload = new org.springframework.mock.web.MockMultipartFile("file", edited);
+            assertEquals(403, assertThrows(ApiException.class, () -> excel.importFile(upload)).status);
+        } finally {
+            db.update("DELETE FROM role_permission WHERE role='MEMBER' AND permission='excel.import'");
+            authAs("lead", "LEAD");
+        }
         assertThrows(ApiException.class, () -> excel.export(Map.of("ids", List.of())));
         assertThrows(ApiException.class, () -> excel.export(Map.of("ids", "invalid")));
         assertEquals(404, assertThrows(ApiException.class, () -> excel.export(Map.of("ids", List.of(UUID.randomUUID())))).status);
+    }
+
+    @Test void qaFeedbackIsOrderedAndConcurrentCommentReplaysShareOneReceipt() throws Exception {
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+            new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.getDataSource()));
+        var repo = new JdbcWorkItemRepository(db);
+        var access = new AccessService(db);
+        var feedback = new QaFeedbackController(db, access, repo, event -> {});
+        authAs("testing", "testing-service");
+        var received = controller().bug(Map.of("externalSource", "qa-system", "externalDefectId", "DEF-1",
+            "title", "QA defect", "description", "Expected and actual", "severity", "critical",
+            "environment", "demo", "testCaseUrl", "https://qa/test-cases/1"));
+        UUID id = (UUID) ((Map<?,?>) received.getBody()).get("id");
+        var before = repo.getById(id);
+        assertNull(before.qaStatus);
+        var timestamp = java.time.OffsetDateTime.parse("2026-11-30T08:00:00Z");
+        var closed = new QaFeedbackController.StatusInput("CLOSED", timestamp);
+        tx.execute(s -> feedback.status("qa-system", "DEF-1", closed));
+        var stale = new QaFeedbackController.StatusInput("NEW", timestamp.minusMinutes(1));
+        assertEquals("CLOSED", tx.execute(s -> feedback.status("qa-system", "DEF-1", stale)).qaStatus());
+        assertEquals("CLOSED", tx.execute(s -> feedback.status("qa-system", "DEF-1", closed)).qaStatus());
+        assertEquals(409, assertThrows(ApiException.class, () -> tx.execute(s -> feedback.status("qa-system", "DEF-1",
+            new QaFeedbackController.StatusInput("REOPENED", timestamp)))).status);
+        assertEquals(before.statusId, repo.getById(id).statusId);
+        var pollBeforeComment = repo.getById(id);
+        var input = new QaFeedbackController.CommentInput("Проверено", "tester");
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.Callable<UUID> deliver = () -> {
+            authAs("testing", "testing-service");
+            try {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return tx.execute(s -> feedback.comment("qa-system", "DEF-1", "comment-1", input)).id();
+            } finally { clearAuthentication(); }
+        };
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var results = pool.invokeAll(List.of(deliver, deliver));
+            assertEquals(results.getFirst().get(), results.getLast().get());
+        }
+        assertEquals(409, assertThrows(ApiException.class, () -> tx.execute(s -> feedback.comment("qa-system",
+            "DEF-1", "comment-1", new QaFeedbackController.CommentInput("Other", "tester")))).status);
+        var after = repo.getById(id);
+        assertTrue(after.updatedAt.isAfter(pollBeforeComment.updatedAt));
+        assertEquals(pollBeforeComment.version + 1, after.version);
+        var permissions = new PermissionPortAdapter(access);
+        var get = new ru.mephi.arch.tasktracker.application.workitem.GetWorkItem(repo, permissions, new ViewWorkItem(repo));
+        var comments = new ru.mephi.arch.tasktracker.application.collaboration.ListComments(repo, permissions, new JdbcCommentRepository(db));
+        authAs("reader", "qa-tracker-reader");
+        assertEquals("CLOSED", get.execute(id).get("qaStatus"));
+        assertEquals(List.of("QA"), comments.execute(id).stream().map(row -> row.get("source")).toList());
+        UUID unrelated = seedWorkItem("Local task");
+        assertEquals(403, assertThrows(ApiException.class, () -> get.execute(unrelated)).status);
+        assertEquals(403, assertThrows(ApiException.class, () -> comments.execute(unrelated)).status);
+        assertEquals(403, assertThrows(ApiException.class, () -> feedback.comment("qa-system", "DEF-1", "other", input)).status);
+        assertEquals(403, assertThrows(ApiException.class, () -> feedback.status("qa-system", "DEF-1", closed)).status);
+    }
+
+    @Test void attachmentChecksRunBeforeStorageAndFiltersKeepOwnership() throws Exception {
+        UUID id = seedWorkItem("Quoted ' title");
+        var repo = new JdbcWorkItemRepository(db);
+        var permissions = new PermissionPortAdapter(new AccessService(db));
+        var attachments = org.mockito.Mockito.mock(ru.mephi.arch.tasktracker.application.port.AttachmentRepository.class);
+        var upload = new ru.mephi.arch.tasktracker.application.collaboration.UploadAttachment(repo, permissions,
+            attachments, event -> {}, 3);
+        var download = new ru.mephi.arch.tasktracker.application.collaboration.DownloadAttachment(repo, permissions, attachments);
+        var oversized = new org.springframework.mock.web.MockMultipartFile("file", new byte[4]);
+        authAs("member", "MEMBER");
+        assertEquals(403, assertThrows(ApiException.class, () -> download.execute(id, UUID.randomUUID())).status);
+        assertEquals(403, assertThrows(ApiException.class, () -> upload.execute(id, oversized)).status);
+        var list = new ru.mephi.arch.tasktracker.application.workitem.ListWorkItems(repo, permissions, new ViewWorkItem(repo));
+        assertEquals(0L, list.execute(Map.of("search", "Quoted", "sort", "unknown")).get("total"));
+        db.update("UPDATE work_item SET assignee_external_id='member' WHERE id=?", id);
+        assertEquals(1L, list.execute(Map.of("search", "' title")).get("total"));
+        assertEquals(422, assertThrows(ApiException.class, () -> upload.execute(id, oversized)).status);
+        org.mockito.Mockito.verifyNoInteractions(attachments);
     }
 
     @Test void allDatedReportsRejectReversedPeriods() {
@@ -168,7 +251,7 @@ class IntegrationControllerTest {
         authAs("service-account-testing-client", "testing-service");
         Map<String,Object> body = Map.of("externalSource", "qa-system", "externalDefectId", "DEF-1",
             "title", "Login broken", "description", "Cannot log in", "severity", "high",
-            "environment", "staging", "testRunUrl", "https://qa/run/1");
+            "environment", "staging", "build", "demo-1", "testCaseUrl", "https://qa/test-cases/1");
         var response = controller().bug(body);
         assertEquals(201, response.getStatusCode().value());
         assertEquals(1, db.queryForObject("SELECT count(*) FROM event_outbox", Integer.class));
