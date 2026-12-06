@@ -147,8 +147,7 @@ def create_run(
             raise
         return _run(session, existing), False
     if data.start:
-        _advance(run, RunStatus.IN_PROGRESS)
-        run.started_at = _now()
+        _begin_run(session, run, environment)
     session.commit()
     return _run(session, run), True
 
@@ -254,6 +253,10 @@ def start(session: Session, run: TestRun) -> None:
     if run.suite_id is not None:
         suite = session.get(TestSuite, run.suite_id, with_for_update=True)
         _ensure_not_running(session, suite, environment, True)
+    _begin_run(session, run, environment)
+
+
+def _begin_run(session: Session, run: TestRun, environment: Environment) -> None:
     run.status = RunStatus.IN_PROGRESS
     run.started_at = _now()
     if events.enabled():
