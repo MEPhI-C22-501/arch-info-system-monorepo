@@ -7,10 +7,14 @@ import {fileURLToPath} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const base=process.env.APP_URL||'http://127.0.0.1:8080';
 const out=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../artifacts');fs.mkdirSync(out,{recursive:true});
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined});
 const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
-page.on('console',e=>{if(e.type()==='error')errors.push(e.text())});
+page.on('console',e=>{
+ if(e.type()!=='error')return;
+ if(e.location().url===new URL('/favicon.ico',base).href && e.text().includes('404'))return;
+ errors.push(e.text());
+});
 const wait=()=>page.waitForFunction(()=>document.querySelector('#saved')?.textContent.includes('Сохранено на сервере')&&!document.querySelector('#toast')?.textContent.includes('Ошибка'));
 const go=async id=>{await page.locator('nav a[href="#'+id+'"]').click();await page.waitForFunction(id=>document.querySelector('nav a[aria-current=page]')?.hash==='#'+id,id)};
 const role=async r=>{

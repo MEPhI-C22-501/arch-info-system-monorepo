@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(`${process.env.DEMO_PLAYWRIGHT_ROOT}/package.json`);
@@ -184,6 +185,90 @@ async function verifyQa(page) {
   return { flow, qa: call };
 }
 
+async function verifyPlanning(browser) {
+  const leadPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const adminPage = await browser.newPage();
+  const lead = await authenticatedApi(leadPage, planningUrl, '/api/v1/me', 'lead', true);
+  const admin = await authenticatedApi(adminPage, planningUrl, '/api/v1/me', 'admin', true);
+  const office = await lead('GET', '/api/v1/me');
+  const owner = await admin('GET', '/api/v1/me');
+  const [portfolioId] = office.portfolios;
+  const employeeId = 'employees/1004';
+  const post = (api, method, path, body, status, revision, key = randomUUID()) =>
+    api(method, '/api/v1/' + path, body, status, { 'Idempotency-Key': key, ...(revision ? { 'If-Match': `"${revision}"` } : {}) });
+  const { specialties, grades } = await eventually(async () => {
+    const options = await lead('GET', '/api/v1/planning-options?portfolioId=' + portfolioId);
+    return options.specialties.length && options.grades.length ? options : null;
+  }, 'Справочник Planning недоступен');
+  const project = await post(lead, 'POST', 'projects', { portfolioId, programId: null, code: 'DEMO-' + randomUUID().slice(0, 8),
+    name: 'Планирование нового проекта', goal: 'Сквозная проверка общего Compose', managerSubject: office.subject }, 201);
+  const created = await post(lead, 'POST', `projects/${project.id}/versions`, { baseVersionId: null, kind: 'PLAN', name: 'Первая версия' }, 201);
+  const versionPath = `versions/${created.id}`;
+  const monday = new Date(Date.now() + 7 * 86400000);
+  monday.setUTCDate(monday.getUTCDate() + (8 - monday.getUTCDay()) % 7);
+  const day = monday.toISOString().slice(0, 10);
+  const next = new Date(monday.getTime() + 86400000).toISOString().slice(0, 10);
+  const item = (type, name, parentItemId, start, finish, plannedHours) => ({
+    id: randomUUID(), logicalItemId: randomUUID(), parentItemId, type, name, start, finish, plannedHours,
+  });
+  const release = item('RELEASE', 'Релиз нового проекта', null, day, next, 6);
+  const epic = item('EPIC', 'Подготовка', release.id, day, day, 6);
+  const feature = item('FEATURE', 'Новая задача для Task Tracker', epic.id, day, day, 6);
+  const milestone = item('MILESTONE', 'Приёмка', release.id, next, next, 0);
+  const demand = { id: randomUUID(), planItemId: feature.id, roleCode: specialties[0].id,
+    gradeCode: grades[0].id, periodStart: day, periodEnd: day, hours: 6 };
+  const body = { name: created.name, planningMode: created.planningMode, horizonStart: day, horizonEnd: next,
+    items: [release, epic, feature, milestone], dependencies: [{ id: randomUUID(), type: 'FS',
+      predecessorId: feature.id, successorId: milestone.id, lagWorkingDays: 0 }], demands: [demand], allocations: [] };
+  let version = await post(lead, 'PUT', `${versionPath}/draft`, body, 200, created.revision);
+  const capacity = await post(admin, 'POST', 'availability', { portfolioId, employeeId, date: day,
+    calendarCode: 'compose-demo', timeZone: 'Europe/Moscow', nominalHours: 8, absenceHours: 4, availableHours: 4,
+    status: 'CONFIRMED' }, 201);
+  const allocation = await post(lead, 'POST', `${versionPath}/assignments`, { demandId: demand.id, employeeId, date: day, hours: 6 }, 201, version.revision);
+  await post(admin, 'POST', `${versionPath}/confirm-resources`, {}, 422, allocation.revision);
+  await post(admin, 'PUT', 'availability/' + capacity.data.id,
+    { ...capacity.data, absenceHours: 2, availableHours: 6 }, 200, capacity.revision);
+  version = await lead('GET', '/api/v1/' + versionPath);
+  version = await post(admin, 'POST', `${versionPath}/confirm-resources`, {}, 200, version.revision);
+  version = await post(lead, 'PUT', `${versionPath}/money-baseline`, { baselineBudget: 5000, currencyCode: 'RUB' }, 200, version.revision);
+  version = await post(lead, 'POST', `${versionPath}/submit`, { reviewers: [{ subject: owner.subject, role: 'FINAL_APPROVER', resourceScope: [] }] }, 200, version.revision);
+  version = await post(admin, 'POST', `${versionPath}/decisions`, { reviewRound: version.reviewRound,
+    contentRevision: version.contentRevision, decision: 'APPROVE', comment: null }, 200, version.revision);
+  await post(admin, 'POST', `${versionPath}/activate`, { projectRevision: project.revision }, 200, version.revision);
+  const active = await lead('GET', '/api/v1/' + versionPath);
+  assert.equal(active.status, 'ACTIVE');
+  await post(lead, 'PATCH', `${versionPath}/timeline`, { itemId: feature.id, start: day, finish: day }, 409, active.revision);
+  const scenarioKey = randomUUID();
+  const scenarioBody = { baseVersionId: active.id, kind: 'SCENARIO', name: 'Что если' };
+  const scenario = await post(lead, 'POST', `projects/${project.id}/versions`, scenarioBody, 201, null, scenarioKey);
+  assert.deepEqual(await post(lead, 'POST', `projects/${project.id}/versions`, scenarioBody, 201, null, scenarioKey), scenario);
+  assert.deepEqual(await lead('GET', '/api/v1/' + versionPath), active);
+  await eventually(async () => (await lead('GET', '/api/v1/workspace?projectId=' + project.id)).publication === 'SUCCEEDED',
+    'Task Tracker не подтвердил публикацию нового проекта');
+  await post(lead, 'PUT', `${versionPath}/forecast-inputs`, { etc: 6, rate: 1000, currencyCode: 'RUB' }, 200);
+  const forecast = await eventually(async () => {
+    const operation = await post(lead, 'POST', `${versionPath}/forecasts`, { contentRevision: active.contentRevision }, 202);
+    const result = await lead('GET', '/api/v1/forecasts/' + operation.resultId);
+    return result.quality === 'COMPLETE' ? result : null;
+  }, 'В прогноз нового проекта не поступил факт Task Tracker');
+  assert.equal(forecast.estimatedTotalCost, 6000);
+  assert.equal(forecast.budgetAdjustment, 1000);
+  assert.equal(forecast.forecastFinish, next);
+  if (process.env.DEMO_SCREENSHOTS) {
+    await mkdir(process.env.DEMO_SCREENSHOTS, { recursive: true });
+    await leadPage.evaluate(id => sessionStorage.setItem('planning-project', id), project.id);
+    await leadPage.goto(`${planningUrl}/#gantt`);
+    await leadPage.locator('.gantt-bar').first().waitFor();
+    await leadPage.screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-gantt.png')});
+  }
+  const state = await lead('GET', '/api/v1/projects/' + project.id);
+  await post(admin, 'POST', `projects/${project.id}/archive`, { reason: 'Приёмочная проверка' }, 200, state.revision);
+  await leadPage.close();
+  await adminPage.close();
+  return { projectId: project.id, planVersionId: active.id, logicalItemId: feature.logicalItemId, scenarioId: scenario.id,
+    forecast: { actualHours: forecast.actualHours, forecastFinish: forecast.forecastFinish, budgetAdjustment: forecast.budgetAdjustment } };
+}
+
 async function verifyTrackerLink(page, qa, flow) {
   const tracker = await authenticatedApi(page, trackerUrl, '/api/v1/me', 'lead', true);
   const task = `/api/v1/work-items/${flow.trackerWorkItemId}`;
@@ -360,6 +445,8 @@ try {
   await verifyTrackerAttachment(trackerPage, qaFlow.trackerWorkItemId);
   await qa.close();
   console.log('QA и Task Tracker: вложение, массовый результат, повторный прогон, дефект, статус и комментарий');
+  const planning = await verifyPlanning(browser);
+  console.log('Planning: новый проект, ресурсы, согласование, факт, прогноз и архивирование');
   const reports = await browser.newPage();
   reports.setDefaultTimeout(45_000);
   const reportFlow = await verifyReports(reports, tracker);
@@ -379,7 +466,7 @@ try {
       roles: { ...roleSecurity, 'Reference Manager': { hire: 403, salaries: 403 } },
       trackerAttachment: { preview: true, download: true, cacheControl: 'no-store' },
     };
-    await writeFile(process.env.DEMO_FLOW_OUTPUT, JSON.stringify({ qa: qaFlow, reports: reportFlow, staff, security }, null, 2) + '\n');
+    await writeFile(process.env.DEMO_FLOW_OUTPUT, JSON.stringify({ planning, qa: qaFlow, reports: reportFlow, staff, security }, null, 2) + '\n');
   }
 } finally {
   await browser.close();

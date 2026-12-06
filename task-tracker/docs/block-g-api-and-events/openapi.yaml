@@ -7228,6 +7228,10 @@ components:
         endDate: {type: string, format: date}
         sourceRevision: {type: integer, format: int64, minimum: 1}
         dataAsOf: {type: string, format: date-time}
+        plannedWorkExternalIds:
+          description: ID текущих проекций Planning, которые входят в итерацию.
+          type: array
+          items: {type: string}
     PlanningFactPage:
       allOf:
       - $ref: '#/components/schemas/ReportWorkItemPage'
@@ -7242,6 +7246,9 @@ components:
                 externalId:
                   description: Идентификатор элемента из публикации или null для локальной карточки.
                   type: [string, 'null']
+                planningRetired:
+                  description: Проекция отозвана или удалена из новой публикации. Для локальной карточки null.
+                  type: [boolean, 'null']
     ReportWorkItemPage:
       type: object
       properties:

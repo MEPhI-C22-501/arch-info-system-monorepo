@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ['task-tracker/**', 'api/openapi/task-tracker/**', 'api/out/go/task-tracker/**', 'api/out/java/src/main/java/ru/mephi/arch/api/tasktracker/**', 'api/out/python/task_tracker/**', 'api/out/typescript/src/task-tracker/**', 'compose.modules.yaml', '.github/workflows/task-tracker-checks.yaml']
   push:
-    branches: [main]
+    branches: [main, 'codex/planning-system-*']
     paths: ['task-tracker/**', 'api/openapi/task-tracker/**', 'api/out/go/task-tracker/**', 'api/out/java/src/main/java/ru/mephi/arch/api/tasktracker/**', 'api/out/python/task_tracker/**', 'api/out/typescript/src/task-tracker/**', 'compose.modules.yaml', '.github/workflows/task-tracker-checks.yaml']
   workflow_dispatch:
 

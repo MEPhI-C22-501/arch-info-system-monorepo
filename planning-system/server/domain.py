@@ -73,3 +73,26 @@ def forecast(tasks, etc, rate=None, baseline=None):
             'quality':'PARTIAL' if missing else 'COMPLETE','missingInputs':missing,
             'estimatedTotalCost':float(cost) if cost is not None else None,
             'budgetAdjustment':float(cost-hours(baseline)) if cost is not None and baseline is not None else None}
+
+
+def forecast_finish(plan, etc, as_of, availability, other_allocations):
+    """Estimate using future confirmed slots of an approved schedule."""
+    if etc is None or etc <= 0 or plan['status'] not in {'APPROVED', 'ACTIVE'} or not plan['items']:
+        return None
+    # Checks per-person capacity (including other active projects) and demand coverage.
+    try:
+        check_resources(plan, availability, other_allocations)
+    except HTTPException:
+        return None
+    future = {}
+    for allocation in plan['allocations']:
+        day = allocation['date']
+        if (allocation['status'] == 'CONFIRMED' and day > as_of
+                and date.fromisoformat(day).weekday() < 5):
+            future[day] = future.get(day, Decimal(0)) + hours(allocation['hours'])
+    remaining = hours(etc)
+    for day, capacity in sorted(future.items()):
+        remaining -= capacity
+        if remaining <= 0:
+            return max(day, *(item['finish'] for item in plan['items']))
+    return None

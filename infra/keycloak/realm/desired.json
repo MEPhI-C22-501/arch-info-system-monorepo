@@ -62,7 +62,8 @@
         "S-03",
         "S-06",
         "S-07",
-        "cost.read"
+        "cost.read",
+        "cost.write"
       ],
       "attributeClaims": [
         "portfolio_ids",
@@ -482,7 +483,9 @@
         ],
         "planning-system": [
           "PLANNER",
-          "PROJECT_MANAGER"
+          "PROJECT_MANAGER",
+          "cost.read",
+          "cost.write"
         ],
         "reference-manager": [
           "reference-reader"
@@ -516,7 +519,8 @@
         ],
         "planning-system": [
           "PORTFOLIO_OWNER",
-          "MODULE_ADMIN"
+          "MODULE_ADMIN",
+          "RESOURCE_MANAGER"
         ],
         "reference-manager": [
           "reference-admin",
@@ -536,6 +540,9 @@
         ],
         "project_ids": [
           "10000000-0000-4000-8000-000000000002"
+        ],
+        "employee_ids": [
+          "employees/1004"
         ]
       }
     }

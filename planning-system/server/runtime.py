@@ -64,8 +64,11 @@ def register(app):
                 return {'projectId':pid,'name':p['name'],'goal':p['goal'],'role':'R-05','allocations':allocations,'status':v['status'] if v else 'DRAFT','version':v['versionNumber'] if v else 0,'baseline':None,'attachment':False,'events':[]}
             pubs=[r['data'] for r in db.all_rows(c,'publication',project=pid)]
             if 'R-06' in a.roles and (view == 'exchange' or not main_roles):
+                events=[f"{x['publicationId']} · {x['status']}" for x in pubs]
+                retired=db.find(c,'tracker_retirement',pid)
+                if retired:events.append(f"Отзыв в Task Tracker · {retired['data']['status']}")
                 return {'projectId':pid,'name':'Журнал обмена','role':'R-06','status':'ACTIVE','version':0,'publication':pubs[-1]['status'] if pubs else 'PENDING',
-                        'publicationId':pubs[-1]['id'] if pubs else None,'baseline':{'version':0} if pubs else None,'events':[f"{x['publicationId']} · {x['status']}" for x in pubs],'attachment':False}
+                        'publicationId':pubs[-1]['id'] if pubs else None,'baseline':{'version':0} if pubs else None,'events':events,'attachment':False}
             allowed(a,['R-01','R-02','R-03','R-04'])
             plans=[r['data'] for r in db.all_rows(c,'plan',project=pid)]
             v=max(plans,key=lambda x:x['versionNumber']) if plans else None
@@ -137,6 +140,29 @@ def register(app):
         with db.engine.begin() as c:
             return [{'data':r['data'],'revision':r['revision']} for r in db.all_rows(c,'availability') if r['portfolio_id'] in a.portfolios and r['data']['employeeId'] in a.employees]
 
+    @app.post('/api/v1/availability',status_code=201)
+    async def create_availability(req:Request):
+        from .reference_manager import validate_new_allocations
+
+        a=actor(req);allowed(a,['R-04']);b=await read_json(req)
+        portfolio=b.get('portfolioId')
+        if not isinstance(portfolio,str) or not isinstance(b.get('employeeId'),str) or 'id' in b:
+            fail(422,'Нужны портфель и сотрудник. ID присваивает сервер')
+        if b['employeeId'] not in a.employees:fail(403,'Чужой ресурс')
+        data={**{k:v for k,v in b.items() if k!='portfolioId'},'id':db.uid()}
+        validate(json.loads((ROOT/'docs/contracts/openapi.json').read_text())['components']['schemas']['Availability'],data)
+        if data['nominalHours']>24 or hours(data['nominalHours'])-hours(data['absenceHours'])!=hours(data['availableHours']):
+            fail(422,'Норма до 24 ч минус отсутствие должна быть равна доступности')
+        with command_tx(req,a,b) as (c,cached,complete):
+            if cached:return cached
+            get(c,'portfolio',portfolio,a)
+            validate_new_allocations(c,[{**data,'status':'PROPOSED'}])
+            if any(row['data']['employeeId']==data['employeeId'] and row['data']['date']==data['date']
+                   for row in db.all_rows(c,'availability')):
+                fail(409,'Доступность сотрудника на дату уже задана')
+            db.put(c,'availability',data,portfolio)
+            return complete({'data':data,'revision':1},portfolio,status=201)
+
     @app.post('/api/v1/versions/{versionId}/confirm-resources')
     def confirm_resources(req:Request):
         a=actor(req);allowed(a,['R-04'])
@@ -160,7 +186,7 @@ def register(app):
         if any(not isinstance(b.get(k),(int,float)) or b[k]<0 for k in ['etc']):fail(422,'ETC >= 0')
         validate(json.loads((ROOT/'docs/contracts/runtime.openapi.json').read_text())['paths']['/api/v1/versions/{versionId}/forecast-inputs']['put']['requestBody']['content']['application/json']['schema'],b)
         if {'rate','currencyCode'} & set(b) and 'cost.write' not in a.scopes:fail(403,'Нужен cost.write')
-        if 'rate' in b and (not isinstance(b['rate'],(int,float)) or b['rate']<0 or not b.get('currencyCode')):fail(422,'Ставка >= 0 и валюта обязательны')
+        if ('rate' in b)!=('currencyCode' in b):fail(422,'Ставка и валюта задаются вместе')
         with command_tx(req,a,b) as (c,cached,complete):
             if cached:return cached
             v=version(c,req.path_params['versionId'],a);p=project(c,v['projectId'],a)
@@ -168,6 +194,21 @@ def register(app):
             inputs=old['data'] if old else {}
             save(c,'forecast_input',{**inputs,'id':v['id'],**b,'author':a.subject,'asOf':db.now()},a,p['portfolioId'],p['id'])
             return complete({'status':'saved'},p['portfolioId'],p['id'])
+
+    @app.put('/api/v1/versions/{versionId}/money-baseline')
+    async def money_baseline(req:Request):
+        a=actor(req);roles=('R-02','R-03');allowed(a,roles)
+        if 'cost.write' not in a.scopes:fail(403,'Нужен cost.write')
+        b=await read_json(req)
+        validate(json.loads((ROOT/'docs/contracts/runtime.openapi.json').read_text())['paths'][
+            '/api/v1/versions/{versionId}/money-baseline']['put']['requestBody']['content']['application/json']['schema'],b)
+        with command_tx(req,a,b) as (c,cached,complete):
+            if cached:return cached
+            v=version(c,req.path_params['versionId'],a,roles);p=project(c,v['projectId'],a,roles)
+            if v['status']!='DRAFT' or p['status']=='ARCHIVED':fail(409,'Денежный бюджет меняется только в черновике')
+            v.update(**b,contentRevision=v['contentRevision']+1)
+            changed(c,'plan',v,req,a)
+            return complete({'revision':v['revision'],'contentRevision':v['contentRevision']},p['portfolioId'],p['id'])
 
     @app.post('/api/v1/integrations/task-events')
     async def task_events(req:Request):

@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - infra/**
+      - planning-system/server/**
+      - planning-system/migrations/**
+      - task-tracker/backend/**
       - compose.yaml
       - compose.dev.yaml
       - compose.demo.yaml
@@ -14,9 +17,12 @@ on:
       - .github/workflows/infra-checks.yml
       - .github/workflows/reusable-security.yml
   push:
-    branches: [main]
+    branches: [main, 'codex/planning-system-*']
     paths:
       - infra/**
+      - planning-system/server/**
+      - planning-system/migrations/**
+      - task-tracker/backend/**
       - compose.yaml
       - compose.dev.yaml
       - compose.demo.yaml

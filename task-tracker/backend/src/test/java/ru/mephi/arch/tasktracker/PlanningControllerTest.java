@@ -28,7 +28,7 @@ class PlanningControllerTest {
         var source=new DriverManagerDataSource(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());
         db=new JdbcTemplate(source);tx=new TransactionTemplate(new DataSourceTransactionManager(source));
         try(var connection=source.getConnection();var statement=connection.createStatement()) {
-            for(String file:List.of("001-initial.sql","002-review.sql","003-planning.sql", "004-review.sql", "005-qa-feedback.sql", "006-iteration-projection.sql")) statement.execute(new ClassPathResource("db/changelog/"+file).getContentAsString(StandardCharsets.UTF_8));
+            for(String file:List.of("001-initial.sql","002-review.sql","003-planning.sql", "004-review.sql", "005-qa-feedback.sql", "006-iteration-projection.sql", "007-planning-binding-retirement.sql")) statement.execute(new ClassPathResource("db/changelog/"+file).getContentAsString(StandardCharsets.UTF_8));
         }
     }
     @BeforeEach void setup() {
@@ -85,6 +85,7 @@ class PlanningControllerTest {
         var reportedTask = rows.stream().map(row -> (Map<?,?>) row)
             .filter(row -> "task-1".equals(row.get("externalId"))).findFirst().orElseThrow();
         assertEquals(task, reportedTask.get("id"));
+        assertEquals(true, reportedTask.get("planningRetired"));
         assertEquals(0, new java.math.BigDecimal("2").compareTo((java.math.BigDecimal) reportedTask.get("actualHours")));
     }
     @Test void factsReturnPublicationIdsForBoundItemsAndNullForLocalItems() {
@@ -121,12 +122,19 @@ class PlanningControllerTest {
         db.update("INSERT INTO work_item_iteration(id,iteration_id,work_item_id,added_at) VALUES(?,?,?,now())", UUID.randomUUID(), iteration, task);
         var first = controller.iterations("external-project").getFirst();
         assertEquals(iteration, first.get("id"));
+        assertEquals(List.of("task-1"), first.get("plannedWorkExternalIds"));
         assertEquals(1L, first.get("sourceRevision"));
         assertTrue(controller.iterations("other-project").isEmpty());
         db.update("UPDATE iteration SET name='Renamed' WHERE id=?", iteration);
         var renamed = controller.iterations("external-project").getFirst();
         assertEquals("Renamed", renamed.get("name"));
         assertEquals(2L, renamed.get("sourceRevision"));
+        var reduced = plan(2);
+        reduced.put("epics", List.of(Map.of("externalId", "epic-1", "title", "Epic", "tasks", List.of())));
+        publish(reduced);
+        assertEquals(List.of(), controller.iterations("external-project").getFirst().get("plannedWorkExternalIds"));
+        publish(plan(3));
+        assertEquals(List.of("task-1"), controller.iterations("external-project").getFirst().get("plannedWorkExternalIds"));
         db.update("UPDATE work_item_iteration SET removed_at=now() WHERE iteration_id=?", iteration);
         assertTrue(controller.iterations("external-project").isEmpty());
     }

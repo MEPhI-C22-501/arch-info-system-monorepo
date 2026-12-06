@@ -10,12 +10,12 @@ FastAPI + PostgreSQL, контрактные snapshots, idempotency/ETag, CRUD �
 Фактическая схема БД — migrations/001-schema.sql и 002-baseline-guard.sql,
 нормализованная 24-табличная модель пока целевая, решение — ADR-015.
 
-Локальная поставка не заменяет реальные соседние сервисы. Receipt mock: — заглушка;
-QA iterations=null/PARTIAL до D-09. Расчёт денег не подменяет отсутствующую
-методику и ставку; плановая дата до реализации полного рабочего календаря
-помечается WORKING_CALENDAR_FINISH/PARTIAL. Нагрузочные NFR, централизованная
-телеметрия, Kafka mapping/DLQ и backup/restore общего стенда требуют следующей
-итерации. Локальные PostgreSQL restore и minikube/PVC проверяются отдельно ниже.
+[Сценарий приёмки](docs/integration-demo.md) использует общий Compose с Keycloak,
+Reference Manager, Task Tracker, QA и Reports. Отдельный Compose Planning запускает
+учебный seed, demo-вход и mock TT. Расчёт даты использует подтверждённые слоты
+после текущего дня. При нехватке слотов возвращается `WORKING_CALENDAR_FINISH`.
+Методика денег, уведомления и границы эксплуатационных проверок изложены
+в сценарии приёмки. PostgreSQL restore и minikube/PVC проверяются отдельными командами.
 
 ## Docker Compose
 
@@ -99,7 +99,7 @@ python planning-system/scripts/check-reference-manager.py
 python -m server.manage sync-hr
 ```
 
-Сначала читаются и проверяются все пять коллекций, затем единой транзакцией
+Сначала читаются и проверяются семь коллекций и профили, затем единой транзакцией
 обновляется текущий кэш. При отказе страницы, конфликте/откате revision или
 неоднозначном account_user_id прежний кэш сохраняется. Rename меняет отображаемое
 имя; увольнение/удаление/исчезновение запрещает новые назначения. Исторические
