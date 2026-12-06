@@ -67,8 +67,12 @@ def verify_references(plan: TestPlan) -> bool:
             else:
                 if not os.getenv("TRACKER_BASE_URL"):
                     return False
-                base = endpoint("TRACKER_BASE_URL", {"task-tracker-backend", "localhost", "127.0.0.1"})
-                available = {row["id"] for row in tracker_request(base, "/iterations", access_token)}
+                base = endpoint(
+                    "TRACKER_BASE_URL", {"task-tracker-backend", "localhost", "127.0.0.1"}
+                )
+                available = {
+                    row["id"] for row in tracker_request(base, "/iterations", access_token)
+                }
             if iteration not in available:
                 raise validation_failed([{"field": source_field, "reason": "not_found"}])
     except HTTPError as error:

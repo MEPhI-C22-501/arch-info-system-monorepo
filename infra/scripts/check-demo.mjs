@@ -281,6 +281,8 @@ try {
   const reports = await browser.newPage();
   reports.setDefaultTimeout(45_000);
   const reportFlow = await verifyReports(reports, tracker);
+  await reports.close();
+  await trackerPage.close();
   console.log('Reports: вход, план-факт и скачивание CSV');
   const hr = await authenticatedApi(await browser.newPage(), `${referenceUrl}/admin/employees`, '/v1/employees/', 'admin', true);
   const viewer = await authenticatedApi(await browser.newPage(), `${referenceUrl}/admin/employees`, '/v1/employees/', 'member', true);
