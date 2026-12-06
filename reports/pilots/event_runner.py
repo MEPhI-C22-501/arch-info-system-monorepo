@@ -17,9 +17,13 @@ from product_store import stamp
 
 
 def broker_config():
-    # Shared SASL/TLS is intentionally not guessed; private local broker only.
     address=os.getenv('REPORTS_KAFKA_BOOTSTRAP','kafka:29092')
-    return {'bootstrap.servers':address,'log_level':0}
+    config = {'bootstrap.servers': address, 'log_level': 0}
+    if ca := os.getenv('REPORTS_KAFKA_CA'):
+        config.update({'security.protocol': 'SASL_SSL', 'ssl.ca.location': ca,
+                       'sasl.mechanism': 'PLAIN', 'sasl.username': os.environ['REPORTS_KAFKA_USERNAME'],
+                       'sasl.password': os.environ['REPORTS_KAFKA_PASSWORD']})
+    return config
 
 
 def topics():
@@ -76,7 +80,7 @@ def main():
         finally:db.close()
     stop=threading.Event()
     for sig in (signal.SIGINT,signal.SIGTERM):signal.signal(sig,lambda *_:stop.set())
-    consumer=Consumer(dict(broker_config(),**{'group.id':'reports-local-ingest-v1','enable.auto.commit':False,
+    consumer=Consumer(dict(broker_config(),**{'group.id':os.getenv('REPORTS_KAFKA_GROUP', 'reports-local-ingest-v1'),'enable.auto.commit':False,
         'enable.auto.offset.store':False,'auto.offset.reset':'earliest','max.poll.interval.ms':300000}))
     producer=Producer(dict(broker_config(),**{'enable.idempotence':True,'acks':'all','delivery.timeout.ms':10000,'request.timeout.ms':5000}))
     def assign(client,partitions):
@@ -84,7 +88,8 @@ def main():
             row=db.execute('SELECT next_offset FROM etl.event_checkpoint WHERE topic=? AND partition_id=?',(partition.topic,partition.partition)).fetchone()
             if row:partition.offset=row[0]
         db.connection.commit();client.assign(partitions)
-    consumer.subscribe(list(TOPICS.values()),on_assign=assign);last=0
+    selected = os.getenv('REPORTS_KAFKA_TOPICS')
+    consumer.subscribe(selected.split(',') if selected else list(TOPICS.values()), on_assign=assign);last=0
     try:
         while not stop.is_set():
             message=consumer.poll(1)

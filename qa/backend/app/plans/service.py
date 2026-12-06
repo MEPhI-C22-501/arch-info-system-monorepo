@@ -1,8 +1,7 @@
 """Тест-планы.
 
-Внешние ссылки на релиз, веху и итерацию — строки без проверки: пока кэша release-context нет,
-они вводятся вручную и помечаются непроверенными (ADR-010, ADR-015). Статусная машина — 050,
-раздел 3. Демо-данные используют функции без фиксации транзакции.
+Внешние ссылки проверяются по Planning и Task Tracker, если заданы адреса соседей.
+Демо-данные используют функции без фиксации транзакции.
 """
 
 import uuid
@@ -14,7 +13,6 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.profiles import require_current_owner
 from app.auth import Principal
 from app.cases.schemas import CaseFilter
 from app.cases.service import CURRENT_VERSION, filter_clauses, last_results
@@ -45,6 +43,8 @@ from app.plans.schemas import (
     TestPlan,
     TestPlanInput,
 )
+from app.plans.references import verify_references
+from app.profiles import require_current_owner
 from app.runs.service import UNFINISHED_STATUSES, abort_plan_runs
 from app.schemas import Page, PageParams, paginate_rows
 from app.suites.schemas import SuiteInput
@@ -90,6 +90,7 @@ def read_plan(session: Session, plan_id: uuid.UUID) -> TestPlan:
 def create_plan(session: Session, data: TestPlanInput) -> TestPlan:
     require_current_owner(session, data.owner)
     plan = insert_plan(session, data)
+    plan.refs_verified = verify_references(plan)
     session.commit()
     return _plan(session, plan)
 
@@ -116,8 +117,7 @@ def update_plan(session: Session, plan_id: uuid.UUID, data: TestPlanInput) -> Te
     values = _validated(data)
     for column, value in values.items():
         setattr(plan, column, value)
-    # Ссылки могли измениться: проверка по источнику выполняется заново.
-    plan.refs_verified = False
+    plan.refs_verified = verify_references(plan)
     session.commit()
     return _plan(session, plan)
 

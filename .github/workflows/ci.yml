@@ -6,6 +6,7 @@ on:
       - infra/**
       - compose.yaml
       - compose.dev.yaml
+      - compose.demo.yaml
       - compose.examples.yaml
       - compose.modules.yaml
       - .env.example
@@ -17,6 +18,7 @@ on:
       - infra/**
       - compose.yaml
       - compose.dev.yaml
+      - compose.demo.yaml
       - compose.examples.yaml
       - compose.modules.yaml
       - .env.example

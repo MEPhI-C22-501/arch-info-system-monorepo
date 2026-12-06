@@ -18,6 +18,9 @@ public class PermissionPortAdapter implements PermissionPort {
     @Override public String currentSubject() { return access.subject(); }
     @Override public boolean ownOnly(String permission) { return access.ownOnly(permission); }
     @Override public void require(String permission) { access.require(permission); }
+    @Override public void requireIterationCatalog() {
+        if (!access.clientRole("qa-iteration-reader")) PermissionPort.super.requireIterationCatalog();
+    }
 
     @Override public void requireItemReadable(String assigneeExternalId) {
         access.itemRead(Collections.singletonMap("assignee_external_id", assigneeExternalId));

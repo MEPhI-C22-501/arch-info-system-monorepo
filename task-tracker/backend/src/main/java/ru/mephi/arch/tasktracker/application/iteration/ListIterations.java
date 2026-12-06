@@ -16,7 +16,7 @@ public class ListIterations {
     }
 
     public List<Map<String, Object>> execute() {
-        permissions.require("iteration.read");
+        permissions.requireIterationCatalog();
         return iterations.findAll().stream()
             .<Map<String, Object>>map(it -> Map.of("id", it.id, "name", it.name, "description", it.description,
                 "startDate", it.startDate, "endDate", it.endDate, "state", it.state.name()))

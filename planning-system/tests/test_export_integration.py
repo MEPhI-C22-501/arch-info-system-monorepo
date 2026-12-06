@@ -228,7 +228,7 @@ def test_expired_source_batch_cannot_advance_reports_checkpoint(export_fixture, 
                                                 headers={'Authorization': 'Bearer fixture-reports'})
             assert response.status_code == 409
             assert response.json()['message'] == 'BATCH_EXPIRED'
-        with pytest.raises(reports['adapters'].Rejected, match='SOURCE_HTTP_409'):
+        with pytest.raises(reports['adapters'].Rejected, match='^BATCH_EXPIRED$'):
             reports['etl'].load(warehouse, 'planning',
                 lambda: reports['etl'].planning_extract(source, PORT, '2026-11-07T03'), scope=PORT)
         assert warehouse.execute('SELECT value FROM etl.checkpoint WHERE source=?', ('planning:' + PORT,)).fetchone()[0] == checkpoint

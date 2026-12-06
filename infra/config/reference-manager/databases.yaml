@@ -2,7 +2,7 @@ databases:
   postgres:
     host: reference-manager-db
     port: 5432
-    user: reference_manager
+    user: reference_manager_app
     database: reference_manager
     connect_retry:
       enabled: true

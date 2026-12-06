@@ -34,6 +34,7 @@ from app.defects.schemas import (
     DefectUpdate,
 )
 from app.errors import ApiError, conflict, not_found, validation_failed
+from app.events import defect_changed
 from app.keys import next_key
 from app.models import DefectComment as DefectCommentRow
 from app.models import (
@@ -196,6 +197,7 @@ def create_defect(session: Session, data: DefectInput, principal: Principal) -> 
     session.add(defect)
     session.flush()
     _log(session, defect, principal.subject, ChangeSource.QA, "status", None, DefectStatus.NEW)
+    defect_changed(session, defect, "CREATED", ChangeSource.QA, run=run)
     _enqueue_bug(session, defect, case, run, step)
     if result is not None:
         _link(session, defect, result)
@@ -245,6 +247,8 @@ def update_defect(
         label = HISTORY_LABELS.get(field, to_camel(field))
         _log(session, defect, principal.subject, ChangeSource.QA, label, old, new)
         setattr(defect, field, value)
+    if changes:
+        defect_changed(session, defect, "FIELDS_CHANGED", ChangeSource.QA)
     session.commit()
     return read_defect(session, defect.id)
 
@@ -292,6 +296,17 @@ def transition(
             [{"field": "to", "reason": f"open-auto:{other.key if other else ''}"}],
         )
     _log(session, defect, principal.subject, ChangeSource.QA, "status", previous, target)
+    defect_changed(session, defect, "STATUS_CHANGED", ChangeSource.QA, previous)
+    if get_settings().tracker_sync_enabled and target not in TRACKER_OWNED_STATUSES:
+        _enqueue_tracker_update(
+            session,
+            defect,
+            "status",
+            {
+                "qaStatus": target,
+                "updatedAt": datetime.now(UTC).isoformat(),
+            },
+        )
     if comment:
         _comment(session, defect, comment, principal.subject)
     session.commit()
@@ -397,6 +412,7 @@ def _insert_auto(
     session.add(defect)
     session.flush()
     _log(session, defect, run.started_by, ChangeSource.SYSTEM, "status", None, DefectStatus.NEW)
+    defect_changed(session, defect, "CREATED", ChangeSource.SYSTEM, run=run)
     _enqueue_bug(session, defect, case, run, failed_step)
     return defect
 
@@ -486,7 +502,28 @@ def _comment(session: Session, defect: DefectRow, body: str, author: str) -> Def
     session.add(comment)
     defect.updated_at = datetime.now(UTC)
     session.flush()
+    if get_settings().tracker_sync_enabled:
+        _enqueue_tracker_update(
+            session,
+            defect,
+            f"comments/{comment.id}",
+            {
+                "body": body,
+                "authorId": author,
+            },
+        )
     return comment
+
+
+def _enqueue_tracker_update(session: Session, defect: DefectRow, path: str, body: dict) -> None:
+    session.add(
+        OutboxMessage(
+            kind=OutboxKind.TRACKER_BUG,
+            destination=TRACKER_DESTINATION,
+            partition_key=defect.key,
+            payload={"path": path, "body": body},
+        )
+    )
 
 
 def _log(

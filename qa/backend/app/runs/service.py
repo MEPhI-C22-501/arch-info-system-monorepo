@@ -22,6 +22,7 @@ from app.cases.service import CURRENT_VERSION, filter_clauses
 from app.defects.schemas import DefectLink
 from app.defects.service import links_of_results, register_failure
 from app.errors import ApiError, conflict, not_found, validation_failed
+from app import events
 from app.keys import next_key
 from app.models import RunResult as RunResultRow
 from app.models import (
@@ -44,7 +45,15 @@ from app.models.enums import (
     RunTrigger,
     SuiteStatus,
 )
-from app.runs.schemas import ResultInput, Run, RunInput, RunResult, RunResultStep, RunSummary
+from app.runs.schemas import (
+    BulkStatusInput,
+    ResultInput,
+    Run,
+    RunInput,
+    RunResult,
+    RunResultStep,
+    RunSummary,
+)
 from app.schemas import Page, PageParams, paginate_rows
 
 # 050, раздел 4.
@@ -193,6 +202,36 @@ def delete_run(session: Session, run_id: uuid.UUID, principal: Principal) -> Non
     session.commit()
 
 
+def rerun(session: Session, run_id: uuid.UUID, principal: Principal) -> Run:
+    parent = _get(session, run_id, principal, lock=True)
+    if parent.status not in FINISHED_STATUSES:
+        raise conflict("INVALID_TRANSITION", "Повтор возможен после завершения прогона")
+    composition = (
+        session.execute(
+            select(RunResultRow.test_case_id, RunResultRow.case_version_id).where(
+                RunResultRow.run_id == parent.id,
+                RunResultRow.status.in_([ResultStatus.FAILED, ResultStatus.BLOCKED]),
+            )
+        )
+        .tuples()
+        .all()
+    )
+    if not composition:
+        raise conflict("NOTHING_TO_RERUN", "В прогоне нет проваленных или заблокированных кейсов")
+    run = insert_run(
+        session,
+        plan_id=parent.plan_id,
+        suite_id=parent.suite_id,
+        environment_id=parent.environment_id,
+        trigger=RunTrigger.MANUAL,
+        started_by=principal.subject,
+        composition=list(composition),
+    )
+    run.parent_run_id = parent.id
+    session.commit()
+    return _run(session, run)
+
+
 def plan_composition(session: Session, plan_id: uuid.UUID) -> Composition:
     return _composition(session, _plan_scope(plan_id), False)
 
@@ -211,33 +250,85 @@ def start_run(session: Session, run_id: uuid.UUID, principal: Principal) -> Run:
 
 def start(session: Session, run: TestRun) -> None:
     _ensure_allowed(run, RunStatus.IN_PROGRESS)
+    environment = session.get(Environment, run.environment_id)
     if run.suite_id is not None:
         suite = session.get(TestSuite, run.suite_id, with_for_update=True)
-        environment = session.get(Environment, run.environment_id)
         _ensure_not_running(session, suite, environment, True)
     run.status = RunStatus.IN_PROGRESS
     run.started_at = _now()
+    if events.enabled():
+        events.enqueue(
+            session,
+            events.RUN_TOPIC,
+            "TestRunStarted",
+            run.id,
+            {
+                **_run_event_fields(session, run),
+                "parentRunId": str(run.parent_run_id) if run.parent_run_id else None,
+                "environment": environment.code,
+                "trigger": run.trigger,
+                "caseCount": _summaries(session, [run.id])[run.id].total,
+                "startedAt": run.started_at.isoformat(),
+            },
+            run.started_at,
+        )
 
 
 def complete_run(session: Session, run_id: uuid.UUID, principal: Principal) -> Run:
     run = _get(session, run_id, principal, lock=True)
-    finish(run, RunStatus.COMPLETED)
+    finish(session, run, RunStatus.COMPLETED)
     session.commit()
     return _run(session, run)
 
 
 def abort_run(session: Session, run_id: uuid.UUID, principal: Principal) -> Run:
     run = _get(session, run_id, principal, lock=True)
-    finish(run, RunStatus.ABORTED)
+    finish(session, run, RunStatus.ABORTED)
     session.commit()
     return _run(session, run)
 
 
-def finish(run: TestRun, target: RunStatus) -> None:
+def finish(session: Session, run: TestRun, target: RunStatus) -> None:
     _advance(run, target)
     run.finished_at = _now()
     if run.started_at is not None:
         run.duration_ms = int((run.finished_at - run.started_at).total_seconds() * 1000)
+    if events.enabled():
+        plan = session.get(TestPlan, run.plan_id) if run.plan_id else None
+        suite = session.get(TestSuite, run.suite_id) if run.suite_id else None
+        summary = _summaries(session, [run.id]).get(run.id, RunSummary())
+        events.enqueue(
+            session,
+            events.RUN_TOPIC,
+            "TestRunCompleted",
+            run.id,
+            {
+                **_run_event_fields(session, run),
+                "status": run.status,
+                "counts": summary.model_dump(by_alias=True, exclude={"unverified"}),
+                "planningProjectId": plan.planning_project_id if plan else None,
+                "planningReleaseId": plan.planning_release_id if plan else None,
+                "suitePurpose": suite.purpose if suite else None,
+                "smokeVerdict": _smoke_verdict(run, summary),
+                "verdict": run.verdict,
+                "autotestsCommitSha": run.autotests_commit_sha,
+                "durationMs": run.duration_ms,
+                "finishedAt": run.finished_at.isoformat(),
+            },
+            run.finished_at,
+        )
+
+
+def _run_event_fields(session: Session, run: TestRun) -> dict:
+    plan = session.get(TestPlan, run.plan_id) if run.plan_id else None
+    return {
+        "runId": str(run.id),
+        "runKey": run.key,
+        "planId": str(run.plan_id) if run.plan_id else None,
+        "suiteId": str(run.suite_id) if run.suite_id else None,
+        "trackerIterationId": plan.tracker_iteration_id if plan else None,
+        "planningMilestoneId": plan.planning_milestone_id if plan else None,
+    }
 
 
 def abort_plan_runs(session: Session, plan_id: uuid.UUID) -> None:
@@ -248,7 +339,7 @@ def abort_plan_runs(session: Session, plan_id: uuid.UUID) -> None:
         .with_for_update()
     )
     for run in runs:
-        finish(run, RunStatus.ABORTED)
+        finish(session, run, RunStatus.ABORTED)
 
 
 def list_results(
@@ -284,15 +375,54 @@ def record_result(
     result = session.get(RunResultRow, result_id)
     if result is None or result.run_id != run.id:
         raise not_found("Результат")
-    if result.assignee not in (None, principal.subject) and not principal.has_any(Role.LEAD):
-        raise ApiError(403, "PERMISSION_DENIED", "Кейс назначен другому тестировщику")
-    defect = write_result(session, run, result, data, principal.subject)
+    _require_result_access(result, principal)
+    defect = write_result(
+        session, run, result, data, principal.subject, automated=principal.has_any(Role.CI)
+    )
     session.commit()
     return _results(session, [result], {result.id: defect} if defect else None)[0]
 
 
+def _require_result_access(result: RunResultRow, principal: Principal) -> None:
+    if result.assignee not in (None, principal.subject) and not principal.has_any(Role.LEAD):
+        raise ApiError(403, "PERMISSION_DENIED", "Кейс назначен другому тестировщику")
+
+
+def bulk_status(
+    session: Session, run_id: uuid.UUID, data: BulkStatusInput, principal: Principal
+) -> int:
+    run = _get(session, run_id, principal, lock=True)
+    ids = set(data.result_ids)
+    results = list(
+        session.scalars(
+            select(RunResultRow).where(RunResultRow.run_id == run.id, RunResultRow.id.in_(ids))
+        )
+    )
+    if len(results) != len(ids):
+        raise not_found("Результат")
+    update = ResultInput(
+        status=data.status,
+        comment=data.comment,
+        actual_result=data.comment if data.status == ResultStatus.FAILED else None,
+    )
+    for result in results:
+        _require_result_access(result, principal)
+        write_result(session, run, result, update, principal.subject, complete=False)
+    if not session.scalar(select(_has_unfinished_results(run))):
+        finish(session, run, RunStatus.COMPLETED)
+    session.commit()
+    return len(results)
+
+
 def write_result(
-    session: Session, run: TestRun, result: RunResultRow, data: ResultInput, author: str
+    session: Session,
+    run: TestRun,
+    result: RunResultRow,
+    data: ResultInput,
+    author: str,
+    *,
+    complete: bool = True,
+    automated: bool = False,
 ) -> DefectLink | None:
     """Результат кейса и шагов; при провале — автодефект в той же транзакции (ADR-006)."""
     if run.status in FINISHED_STATUSES:
@@ -317,6 +447,7 @@ def write_result(
 
     finished = data.status != ResultStatus.NOT_RUN
     now = _now()
+    previous_status = result.status
     result.status = data.status
     result.actual_result = _actual_result(data, failed_step)
     result.comment = data.comment
@@ -343,8 +474,32 @@ def write_result(
     if data.status == ResultStatus.FAILED:
         version = session.get(TestCaseVersion, result.case_version_id)
         defect = register_failure(session, run, result, version, failed_step, steps)
-    if not session.scalar(select(_has_unfinished_results(run))):
-        finish(run, RunStatus.COMPLETED)
+    if events.enabled():
+        case = session.get(TestCase, result.test_case_id)
+        version = session.get(TestCaseVersion, result.case_version_id)
+        events.enqueue(
+            session,
+            events.RUN_TOPIC,
+            "TestResultRecorded",
+            run.id,
+            {
+                "runId": str(run.id),
+                "resultId": str(result.id),
+                "testCaseId": str(result.test_case_id),
+                "testCaseKey": case.key,
+                "caseVersion": version.version,
+                "module": case.module,
+                "status": result.status,
+                "previousStatus": previous_status,
+                "automated": automated,
+                "executedBy": result.executed_by,
+                "durationMs": result.duration_ms,
+                "defectId": str(defect.id) if defect else None,
+            },
+            now,
+        )
+    if complete and not session.scalar(select(_has_unfinished_results(run))):
+        finish(session, run, RunStatus.COMPLETED)
     return defect
 
 

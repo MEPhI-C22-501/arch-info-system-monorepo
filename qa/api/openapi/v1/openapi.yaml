@@ -191,7 +191,7 @@ paths:
     post:
       tags: [test-cases]
       operationId: exportTestCases
-      summary: Planned, not implemented yet - export filtered test cases as CSV or XLSX
+      summary: Export filtered test cases as CSV or XLSX
       requestBody:
         required: true
         content:
@@ -214,7 +214,7 @@ paths:
     post:
       tags: [test-cases]
       operationId: importTestCases
-      summary: Planned, not implemented yet - validate and, when apply=true, import a CSV or XLSX file
+      summary: Validate and optionally import new cases from a CSV or XLSX file
       parameters:
         - { name: apply, in: query, schema: { type: boolean, default: false } }
       requestBody:
@@ -233,6 +233,50 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ImportReport' }
         '422': { $ref: '#/components/responses/Error' }
+  /attachments:
+    post:
+      tags: [attachments]
+      operationId: uploadAttachment
+      summary: Store an attachment for an existing QA record
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, ownerKind, ownerId]
+              properties:
+                file: { type: string, format: binary }
+                ownerKind: { type: string, enum: [CASE, STEP, RUN_RESULT, DEFECT] }
+                ownerId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Attachment metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttachmentMetadata' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /attachments/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [attachments]
+      operationId: downloadAttachment
+      summary: Redirect to a short-lived URL for the attachment
+      responses:
+        '302': { description: Download URL in the Location header }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [attachments]
+      operationId: deleteAttachment
+      summary: Mark an attachment uploaded by the caller as deleted
+      responses:
+        '204': { description: Deleted }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /templates:
     get:
       tags: [templates]
@@ -802,7 +846,7 @@ paths:
     post:
       tags: [runs]
       operationId: rerunRun
-      summary: Planned, not implemented yet - create a rerun of failed and blocked cases
+      summary: Create a rerun of failed and blocked cases with their original case versions
       responses:
         '200':
           description: The new run
@@ -867,7 +911,7 @@ paths:
     post:
       tags: [runs]
       operationId: bulkChangeResultStatus
-      summary: Planned, not implemented yet - change the status of several results atomically
+      summary: Change the status of several results atomically
       requestBody:
         required: true
         content:
@@ -1281,6 +1325,18 @@ components:
         page: { type: integer }
         pageSize: { type: integer }
         totalPages: { type: integer }
+    AttachmentMetadata:
+      type: object
+      required: [id, ownerKind, ownerId, fileName, contentType, sizeBytes, checksum, uploadedAt]
+      properties:
+        id: { type: string, format: uuid }
+        ownerKind: { type: string, enum: [CASE, STEP, RUN_RESULT, DEFECT] }
+        ownerId: { type: string, format: uuid }
+        fileName: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer, minimum: 1 }
+        checksum: { type: string }
+        uploadedAt: { type: string, format: date-time }
     ImportReport:
       type: object
       required: [applied, created, updated, rejected, errors]

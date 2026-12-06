@@ -7,7 +7,7 @@ from app.auth import Principal, Role, require_roles
 from app.db import get_session
 from app.models.enums import ResultStatus, RunStatus
 from app.runs import service
-from app.runs.schemas import ResultInput, Run, RunInput, RunResult
+from app.runs.schemas import BulkStatusInput, ResultInput, Run, RunInput, RunResult
 from app.schemas import Page, PageParams
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -94,6 +94,15 @@ def abort_run(
     return service.abort_run(session, id, principal)
 
 
+@router.post("/{id}/rerun", response_model=Run)
+def rerun(
+    id: uuid.UUID,
+    principal: Principal = Depends(recorders),
+    session: Session = Depends(get_session),
+):
+    return service.rerun(session, id, principal)
+
+
 @router.get("/{id}/results", response_model=Page[RunResult])
 def list_run_results(
     id: uuid.UUID,
@@ -104,6 +113,16 @@ def list_run_results(
     session: Session = Depends(get_session),
 ):
     return service.list_results(session, id, principal, status, assignee, params)
+
+
+@router.post("/{id}/results/bulk-status")
+def bulk_status(
+    id: uuid.UUID,
+    data: BulkStatusInput,
+    principal: Principal = Depends(recorders),
+    session: Session = Depends(get_session),
+) -> dict[str, int]:
+    return {"changed": service.bulk_status(session, id, data, principal)}
 
 
 @router.put("/{id}/results/{resultId}", response_model=RunResult)

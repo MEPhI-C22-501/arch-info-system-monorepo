@@ -6,6 +6,7 @@ from fastapi import APIRouter, FastAPI
 
 from app import health
 from app.admin.router import router as admin_router
+from app.attachments import router as attachments_router
 from app.cases.router import router as cases_router
 from app.config import get_settings
 from app.defects.router import router as defects_router
@@ -25,6 +26,7 @@ MODULE_ROUTERS: list[APIRouter] = [
     templates_router,
     suites_router,
     admin_router,
+    attachments_router,
     runs_router,
     defects_router,
     plans_router,

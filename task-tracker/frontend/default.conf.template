@@ -3,7 +3,9 @@ server {
   server_name _;
   root /usr/share/nginx/html;
   index index.html;
-  location /api/ { proxy_pass http://${BACKEND_UPSTREAM}; proxy_set_header Host $host; proxy_set_header X-Correlation-ID $http_x_correlation_id; }
-  location /actuator/ { proxy_pass http://${BACKEND_UPSTREAM}; }
+  resolver 127.0.0.11 valid=5s ipv6=off;
+  set $tracker_upstream http://${BACKEND_UPSTREAM};
+  location /api/ { proxy_pass $tracker_upstream; proxy_set_header Host $host; proxy_set_header X-Correlation-ID $http_x_correlation_id; }
+  location /actuator/ { proxy_pass $tracker_upstream; }
   location / { try_files $uri /index.html; }
 }

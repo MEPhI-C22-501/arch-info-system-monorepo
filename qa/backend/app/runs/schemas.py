@@ -69,6 +69,12 @@ class ResultInput(ApiModel):
     )
 
 
+class BulkStatusInput(ApiModel):
+    result_ids: list[uuid.UUID] = Field(min_length=1)
+    status: ResultStatus
+    comment: str | None = None
+
+
 class RunResultStep(ApiModel):
     """Шаг зафиксированной версии и его результат; без записи — NOT_RUN."""
 

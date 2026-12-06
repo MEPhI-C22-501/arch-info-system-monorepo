@@ -143,7 +143,7 @@ def _query_names(document: dict, operation: dict) -> set[str]:
 
 
 def _success_code(operation: dict) -> str:
-    return next(code for code in operation["responses"] if code.startswith("2"))
+    return next(code for code in operation["responses"] if code.startswith(("2", "3")))
 
 
 def _generated_name(document: dict, name: str) -> str:

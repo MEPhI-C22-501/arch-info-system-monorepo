@@ -1,10 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.auth import Principal, Role, require_roles
 from app.cases import service
+from app.cases.exchange import CaseExport, MAX_SIZE, export_cases, import_cases
 from app.cases.schemas import (
     CaseFilter,
     CaseStatusInput,
@@ -68,6 +69,23 @@ def copy_test_cases(
 ):
     copies = service.copy_cases(session, data.ids, principal)
     return Page[TestCase](items=copies, page=1, page_size=len(copies), total_pages=1)
+
+
+@router.post("/export", dependencies=[Depends(readers)])
+def export_test_cases(data: CaseExport, session: Session = Depends(get_session)) -> Response:
+    return export_cases(session, data)
+
+
+@router.post("/import")
+def import_test_cases(
+    file: UploadFile,
+    apply: bool = False,
+    principal: Principal = Depends(editors),
+    session: Session = Depends(get_session),
+):
+    return import_cases(
+        session, file.filename or "", file.file.read(MAX_SIZE + 1), apply, principal
+    )
 
 
 @router.get("/{id}", response_model=TestCase, dependencies=[Depends(readers)])

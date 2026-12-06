@@ -251,7 +251,7 @@ def _load_run(session: Session, plan: TestPlan, row: dict[str, Any]) -> None:
         )
         write_result(session, run, result, data, SEED_AUTHOR)
     if run.status == RunStatus.IN_PROGRESS:
-        finish(run, RunStatus.COMPLETED)
+        finish(session, run, RunStatus.COMPLETED)
 
 
 def _raise_key_counters(session: Session, keys: list[str]) -> None:
