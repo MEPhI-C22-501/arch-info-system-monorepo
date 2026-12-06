@@ -260,12 +260,16 @@ async function verifyPlanning(browser, tracker) {
     await mkdir(process.env.DEMO_SCREENSHOTS, { recursive: true });
     await leadPage.reload();
     await leadPage.locator(`[data-project="${project.id}"][data-project-screen="gantt"]`).click();
+    await leadPage.waitForFunction(id => !pending && state.projectId === id, project.id);
+    await leadPage.getByRole('heading', { name: 'Бюджет часов', exact: true }).waitFor();
     const gantt = leadPage.locator('.card').filter({ has: leadPage.getByRole('heading', { name: `Сроки работ · ${project.name}` }) });
     await gantt.locator('.gantt-bar').first().waitFor();
-    await gantt.screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-gantt.png')});
+    await gantt.scrollIntoViewIfNeeded();
+    await leadPage.screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-gantt.png')});
     await leadPage.locator('nav a[href="#forecast"]').click();
     await leadPage.locator('#forecast-finish').filter({ hasText: next }).waitFor();
-    await leadPage.locator('#content').screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-forecast.png')});
+    await leadPage.locator('#content').scrollIntoViewIfNeeded();
+    await leadPage.screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-forecast.png')});
   }
   const scenarioKey = randomUUID();
   const scenarioBody = { baseVersionId: active.id, kind: 'SCENARIO', name: 'Что если' };
