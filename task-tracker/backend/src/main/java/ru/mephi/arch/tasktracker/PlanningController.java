@@ -65,6 +65,7 @@ public class PlanningController {
         UUID project=apply(externalId,externalId,"PROJECT",null,body,externalIds);
         if(previous.isEmpty()) db.update("INSERT INTO planning_publication(external_id,work_item_id,version,document) VALUES(?,?,?,CAST(? AS jsonb))",externalId,project,version,document);
         else db.update("UPDATE planning_publication SET version=?,document=CAST(? AS jsonb),retired=false WHERE external_id=?",version,document,externalId);
+        db.update("UPDATE planning_binding SET retired=true WHERE project_external_id=?", externalId);
         bind(externalId,externalId,project);
         for(var epic:children(body,"epics")) {
             String epicId=Values.str(epic,"externalId",true);
@@ -105,7 +106,10 @@ public class PlanningController {
         return id;
     }
     private void bind(String project,String external,UUID local) {
-        db.update("INSERT INTO planning_binding(project_external_id,external_id,work_item_id) VALUES(?,?,?) ON CONFLICT(project_external_id,external_id) DO NOTHING",project,external,local);
+        db.update("""
+            INSERT INTO planning_binding(project_external_id,external_id,work_item_id) VALUES(?,?,?)
+            ON CONFLICT(project_external_id,external_id) DO UPDATE SET retired=false
+            """, project, external, local);
     }
     private Map<String,Object> receipt(String external,Object id,long version,String status) {
         return Map.of("id",id,"externalProjectId",external,"version",version,"status",status);
@@ -119,6 +123,7 @@ public class PlanningController {
         if(version==current && Boolean.TRUE.equals(old.get("retired"))) return receipt(externalId,old.get("work_item_id"),version,"already-applied");
         if(version<=current) throw ApiException.conflict("version","stale_or_conflicting_publication");
         db.update("UPDATE planning_publication SET retired=true,version=? WHERE external_id=?",version,externalId);
+        db.update("UPDATE planning_binding SET retired=true WHERE project_external_id=?", externalId);
         return receipt(externalId,old.get("work_item_id"),version,"applied");
     }
     @GetMapping("/{externalId}/facts")
@@ -143,10 +148,16 @@ public class PlanningController {
                 SELECT ?::uuid UNION ALL
                 SELECT w.id FROM work_item w JOIN project_items p ON p.id = w.parent_id
             )
-            SELECT DISTINCT i.id, i.name, i.start_date, i.end_date, i.source_revision, i.updated_at
+            SELECT i.id, i.name, i.start_date, i.end_date, i.source_revision, i.updated_at,
+                   ARRAY(SELECT DISTINCT b.external_id
+                         FROM work_item_iteration member JOIN planning_binding b ON b.work_item_id = member.work_item_id
+                         WHERE member.iteration_id = i.id AND member.removed_at IS NULL
+                           AND b.project_external_id = ? AND NOT b.retired
+                         ORDER BY b.external_id) AS planned_work
             FROM project_items p JOIN work_item_iteration m ON m.work_item_id = p.id
             JOIN iteration i ON i.id = m.iteration_id
             WHERE m.removed_at IS NULL
+            GROUP BY i.id
             ORDER BY i.start_date, i.id
             """, (row, index) -> Map.of(
                 "id", row.getObject("id", UUID.class),
@@ -154,7 +165,8 @@ public class PlanningController {
                 "startDate", row.getDate("start_date").toLocalDate(),
                 "endDate", row.getDate("end_date").toLocalDate(),
                 "sourceRevision", row.getLong("source_revision"),
-                "dataAsOf", row.getObject("updated_at", OffsetDateTime.class)
-            ), rows.getFirst().get("work_item_id"));
+                "dataAsOf", row.getObject("updated_at", OffsetDateTime.class),
+                "plannedWorkExternalIds", Arrays.asList((String[]) row.getArray("planned_work").getArray())
+            ), rows.getFirst().get("work_item_id"), externalId);
     }
 }

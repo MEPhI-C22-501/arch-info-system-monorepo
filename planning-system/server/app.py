@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 import httpx
 import jwt
@@ -22,7 +23,7 @@ from sqlalchemy.exc import IntegrityError
 
 from . import storage as db
 from .auth import actor, DEMO_PORTFOLIO, DEMO_PROJECT
-from .domain import fail, validate_draft, check_resources, forecast, hours
+from .domain import fail, validate_draft, check_resources, forecast, forecast_finish, hours
 from .hour_budget import budget_cents, comparison, public_budget, recalculate_items, summary_version, summary_versions
 from decimal import Decimal
 from .oidc import endpoint
@@ -204,10 +205,11 @@ def page(values,req,a,binding):
 
 def resource_inputs(c,v):
     availability={(r['data']['employeeId'],r['data']['date']):r['data'] for r in db.all_rows(c,'availability')}
+    archived={row['id'] for row in db.all_rows(c,'project') if row['data']['status']=='ARCHIVED'}
     other=[]
     for row in db.all_rows(c,'plan'):
         p=row['data']
-        if p['status']=='ACTIVE' and p['projectId']!=v['projectId']:other+=p['allocations']
+        if p['status']=='ACTIVE' and p['projectId']!=v['projectId'] and p['projectId'] not in archived:other+=p['allocations']
     return availability,other
 
 def resource_snapshot(c,v):
@@ -285,6 +287,15 @@ def dispatch(c,op,req,a,b):
                     fail(422,'Укажите причину изменения бюджета часов')
         else:
             p['status']='ARCHIVED'
+            publications=[row['data'] for row in db.all_rows(c,'publication',project=p['id'])]
+            attempted=[pub for pub in publications if pub.get('integrationMode')=='real'
+                       or (pub.get('integrationMode') is None and pub['attempts']>0 and os.getenv('INTEGRATION_MODE')=='real')]
+            if attempted:
+                retirement={'id':p['id'],'projectId':p['id'],
+                            'versionNumber':max(pub['plan']['versionNumber'] for pub in attempted)+1,
+                            'hasConfirmedPublication':any(pub['status']=='SUCCEEDED' for pub in attempted),
+                            'status':'PENDING','attempts':0}
+                save(c,'tracker_retirement',retirement,a,p['portfolioId'],p['id'])
         changed(c,'project',p,req,a)
         if previous != p.get('hourBudgetCents'):
             audit_budget(c, a, p, previous, reason)
@@ -354,6 +365,8 @@ def dispatch(c,op,req,a,b):
             if b['decision']=='RETURN':v['status']='DRAFT'
             elif len(v['decisions'])==len(v['reviewers']):v.update(status='APPROVED',dataAsOf=db.now())
         if op=='activatePlan':
+            from .worker import tracker_assignees
+
             allowed(a,['R-01'])
             if v['status']!='APPROVED':fail(409,'Нужна утверждённая версия')
             from .reference_manager import validate_new_allocations
@@ -368,7 +381,8 @@ def dispatch(c,op,req,a,b):
             v.update(status='ACTIVE',dataAsOf=db.now());p.update(status='ACTIVE',activePlanVersionId=v['id'],revision=p['revision']+1)
             save(c,'project',p,a,p['portfolioId'],p['id'])
             pub={'id':db.uid(),'publicationId':None,'projectId':p['id'],'planVersionId':v['id'],'idempotencyKey':p['id']+':'+v['id'],
-                 'plan':plan_public(v),'status':'PENDING','attempts':0,'externalReceipt':None}
+                 'plan':plan_public(v),'status':'PENDING','attempts':0,'externalReceipt':None,
+                 'trackerBindings':tracker_assignees(c,v)}
             pub['publicationId']=pub['id'];save(c,'publication',pub,a,p['portfolioId'],p['id'])
             save(c,'outbox',{'id':db.uid(),'eventType':'PlanActivated','projectId':p['id'],'planVersionId':v['id'],
                  'previousPlanVersionId':previous_version_id,'versionNumber':v['versionNumber'],
@@ -378,11 +392,25 @@ def dispatch(c,op,req,a,b):
             if b['contentRevision']!=v['contentRevision']:fail(409,'Содержимое изменилось')
             inputs=db.find(c,'forecast_input',v['id']);inputs=inputs['data'] if inputs else {}
             tasks=[r['data'] for r in db.all_rows(c,'task',project=p['id'])]
-            result=forecast(tasks,inputs.get('etc'),inputs.get('rate'),v.get('baselineBudget'))
-            result.update(id=db.uid(),planVersionId=v['id'],calculatedAt=db.now(),dataAsOf=db.now(),forecastFinish=None,
-                          currencyCode=inputs.get('currencyCode'),inputSnapshot=inputs)
+            currency=inputs.get('currencyCode')
+            baseline=v.get('baselineBudget') if currency and currency==v.get('currencyCode') else None
+            result=forecast(tasks,inputs.get('etc'),inputs.get('rate'),baseline)
+            today=datetime.now(ZoneInfo('Europe/Moscow')).date().isoformat()
+            finish=forecast_finish(v,inputs.get('etc'),today,*resource_inputs(c,v)) if tasks else None
+            checked_at=db.now()
+            result.update(id=db.uid(),planVersionId=v['id'],calculatedAt=checked_at,dataAsOf=checked_at,forecastFinish=finish,
+                          currencyCode=currency,inputSnapshot=inputs)
             if not tasks:result['missingInputs'].append('TASK_FACTS')
-            result['missingInputs'].append('WORKING_CALENDAR_FINISH');result['quality']='PARTIAL'
+            if os.getenv('TT_FACTS_POLL')=='true':
+                poll=db.find(c,'tracker_poll',p['id'])
+                if poll:
+                    result['dataAsOf']=poll['data']['readAt']
+                    age=datetime.fromisoformat(checked_at)-datetime.fromisoformat(result['dataAsOf'])
+                if not poll or age>timedelta(seconds=90):result['missingInputs'].append('TASK_FACTS_STALE')
+            if baseline is None:
+                result['missingInputs'].append('BASELINE_CURRENCY_MISMATCH' if v.get('baselineBudget') is not None and currency else 'MONEY_BASELINE')
+            if finish is None:result['missingInputs'].append('WORKING_CALENDAR_FINISH')
+            result['quality']='PARTIAL' if result['missingInputs'] else 'COMPLETE'
             save(c,'forecast',result,a,p['portfolioId'],p['id'])
             opdata={'id':db.uid(),'operationId':None,'status':'SUCCEEDED','resultId':result['id'],'errorCode':None}
             opdata['operationId']=opdata['id'];save(c,'operation',opdata,a,p['portfolioId'],p['id']);return opdata
@@ -401,10 +429,12 @@ def dispatch(c,op,req,a,b):
         if v['projectId']!=p['id'] or v['status'] not in {'APPROVED','ACTIVE','SUPERSEDED','ARCHIVED'}:fail(404,'Утверждённая версия не найдена')
         if role=='S-07':
             from .worker import tracker_iterations
-            iterations=tracker_iterations(p['id'])
+            iterations=tracker_iterations(p['id'],v['items'])
+            missing=[]
+            if iterations is None:missing.append('TT_ITERATIONS_UNCONFIRMED')
+            elif any(x['releaseLogicalItemId'] is None for x in iterations):missing.append('TT_RELEASE_MAPPING')
             return {'projectId':p['id'],'planVersionId':vid,'dataAsOf':v['dataAsOf'],
-             'quality':'PARTIAL' if iterations is None else 'COMPLETE',
-             'missingInputs':['TT_ITERATIONS_UNCONFIRMED'] if iterations is None else [],
+             'quality':'PARTIAL' if missing else 'COMPLETE','missingInputs':missing,
              'items':[x for x in v['items'] if x['type'] in {'RELEASE','MILESTONE','EPIC','FEATURE'}],'iterations':iterations}
         forecasts=[r['data'] for r in db.all_rows(c,'forecast',project=p['id']) if r['data']['planVersionId']==vid]
         latest=max(forecasts,key=lambda f:f['calculatedAt']) if forecasts else None

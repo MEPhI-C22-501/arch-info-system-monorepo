@@ -44,7 +44,7 @@ public class IntegrationController {
         var candidates = planningProject == null
             ? db.queryForList("SELECT id FROM work_item ORDER BY id")
             : db.queryForList("""
-                SELECT w.id, b.external_id
+                SELECT w.id, b.external_id, b.retired AS planning_retired
                 FROM work_item w LEFT JOIN planning_binding b
                   ON b.work_item_id = w.id AND b.project_external_id = ?
                 ORDER BY w.id
@@ -60,7 +60,10 @@ public class IntegrationController {
             if(from!=null&&changed.isBefore(from)||to!=null&&changed.isAfter(to))continue;
             Map<String,Object> row=new LinkedHashMap<>();for(String key:List.of("id","type","title","description","statusId","version","assigneeId","plannedHours","actualHours","remainingHours","iterationId","parentId","priorityId","severity","children"))row.put(key,item.get(key));
             row.put("dueDate", Objects.toString(item.get("dueDate"), null));
-            if (planningProject != null) row.put("externalId", candidate.get("external_id"));
+            if (planningProject != null) {
+                row.put("externalId", candidate.get("external_id"));
+                row.put("planningRetired", candidate.get("planning_retired"));
+            }
             row.put("projectId",project);row.put("iterationId",iteration);row.put("status",status.get("name"));row.put("updatedAt",item.get("updatedAt"));output.add(row);
         }
         return slice(output,page,size);

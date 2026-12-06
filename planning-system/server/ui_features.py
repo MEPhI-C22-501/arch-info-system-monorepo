@@ -242,7 +242,8 @@ def register(app, command_tx):
     @app.patch('/api/v1/versions/{versionId}/timeline')
     async def change_timeline(req:Request):
         from .scheduling import reschedule
-        a=actor(req);allowed(a,['R-02','R-03']);b=await read_json(req)
+        roles=('R-02','R-03')
+        a=actor(req);allowed(a,roles);b=await read_json(req)
         if set(b)!={'itemId','start','finish'} or not all(isinstance(x,str) for x in b.values()):
             fail(422,'Нужны работа, начало и окончание')
         try:
@@ -251,8 +252,8 @@ def register(app, command_tx):
         except ValueError:fail(422,'Неверная дата')
         with command_tx(req,a,b) as (c,cached,complete):
             if cached:return cached
-            v=get(c,'plan',req.path_params['versionId'],a,['R-02','R-04'])
-            p=get(c,'project',v['projectId'],a,['R-02','R-04'])
+            v=get(c,'plan',req.path_params['versionId'],a,roles)
+            p=get(c,'project',v['projectId'],a,roles)
             if v['status']!='DRAFT' or p['status']=='ARCHIVED':fail(409,'Сроки изменяются только в черновике действующего проекта')
             previous=copy.deepcopy(v['allocations'])
             try:v,moved=reschedule(v,b['itemId'],b['start'],b['finish'])

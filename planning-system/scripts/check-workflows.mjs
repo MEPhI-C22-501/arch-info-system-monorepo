@@ -9,12 +9,19 @@ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'planning-workflows-'));
 const run=Date.now();
 fs.mkdirSync(out,{recursive:true});
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined});
 const page=await browser.newPage({viewport:{width:1440,height:1000}});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const base=process.env.APP_URL||'http://127.0.0.1:8082';
 const go=async screen=>{await page.locator(`nav a[href="#${screen}"]`).click();await page.locator(`nav a[aria-current=page][href="#${screen}"]`).waitFor()};
-const commit=async (action,path)=>{const result=page.waitForResponse(r=>r.request().method()!=='GET'&&r.url().includes(path));await action();const response=await result;assert.ok(response.ok(),await response.text());await page.waitForResponse(r=>r.url().includes('/workspace')&&r.ok());await page.waitForTimeout(100)};
+const commit=async (action,path)=>{
+ const mutation=page.waitForResponse(r=>r.request().method()!=='GET'&&r.url().includes(path)).then(async response=>{
+  assert.ok(response.ok(),await response.text());
+ });
+ const workspace=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/v1/workspace'&&r.ok());
+ await Promise.all([mutation,workspace,action()]);
+ await page.waitForFunction(()=>!pending);
+};
 try{
  await page.goto(base);await page.locator('.project-card').first().waitFor();
  const ids=[];
@@ -32,8 +39,18 @@ try{
   await commit(()=>page.locator('[data-extra=new-item]').click(),'/draft');
   assert.equal(await page.locator('[data-item][data-field=name]').count(),1);
  }
- // Switch project inside decomposition; changes must remain isolated.
- await page.locator('#working-project').selectOption(ids[0]);await page.waitForFunction(()=>document.querySelector('[data-item][data-field=name]')?.value==='Первый анализ');
+ // Project switching must work while the separate budget request is still in flight.
+ let releaseBudget;
+ const holdBudget=new Promise(resolve=>{releaseBudget=resolve});
+ const delayBudget=async route=>{await holdBudget;await route.continue()};
+ await page.route('**/hour-budget',delayBudget);
+ try{
+  await Promise.all([page.waitForRequest(r=>r.url().endsWith('/hour-budget')),page.reload()]);
+  await page.locator('#working-project').selectOption(ids[0]);
+  await page.waitForFunction(()=>document.querySelector('[data-item][data-field=name]')?.value==='Первый анализ');
+ }finally{
+  releaseBudget();await page.unrouteAll({behavior:'wait'});
+ }
  await page.locator('#new-item-name').fill('Тестирование');await page.locator('#new-item-type').selectOption('FEATURE');
  await page.locator('#new-item-start').fill('2026-10-07');await page.locator('#new-item-finish').fill('2026-10-09');
  await commit(()=>page.locator('[data-extra=new-item]').click(),'/draft');

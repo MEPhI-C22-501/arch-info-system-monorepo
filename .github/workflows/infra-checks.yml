@@ -48,6 +48,7 @@ jobs:
       COMPOSE_PARALLEL_LIMIT: '2'
       DEMO_FLOW_OUTPUT: demo-flow.json
       DEMO_PLAYWRIGHT_ROOT: /tmp/arch-demo-browser
+      DEMO_SCREENSHOTS: demo-screenshots
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -125,7 +126,8 @@ jobs:
           base = endpoint('PLANNING_BASE_URL', {'planning-api'})
           report = tracker_request(base, '/projects/10000000-0000-4000-8000-000000000002/release-context?planVersionId=' + sys.argv[1], access)
           assert report['quality'] == 'COMPLETE', report['missingInputs']
-          assert any(row['externalIterationId'] == sys.argv[2] and row['source'] == 'TaskTracker' for row in report['iterations'])
+          assert any(row['externalIterationId'] == sys.argv[2] and row['source'] == 'TaskTracker'
+                     and row['releaseLogicalItemId'] == '1370b284-f899-5125-92f6-5941c176a164' for row in report['iterations'])
           PY
       - name: Verify the new task fact reached Planning
         run: |
@@ -148,6 +150,39 @@ jobs:
                           sys.exit(0)
               time.sleep(2)
           sys.exit('Task Tracker fact did not reach Planning')
+          PY
+      - name: Verify the new Planning project was retired in Task Tracker
+        run: |
+          project="$(jq -er .planning.projectId "$DEMO_FLOW_OUTPUT")"
+          logical="$(jq -er .planning.logicalItemId "$DEMO_FLOW_OUTPUT")"
+          docker compose -f compose.demo.yaml exec -T planning-api python - "$project" "$logical" <<'PY'
+          import json, os, sys, time
+          import httpx
+          from server import storage as db
+          from server.worker import tracker_token
+
+          project, logical = sys.argv[1:]
+          for _ in range(24):
+              with db.engine.connect() as connection:
+                  retirement = db.find(connection, 'tracker_retirement', project)['data']
+              if retirement['status'] == 'SUCCEEDED':
+                  break
+              time.sleep(2)
+          else:
+              sys.exit('Task Tracker did not confirm retirement')
+          assert retirement['receipt']['externalProjectId'] == project
+          assert retirement['receipt']['version'] == 2
+          with httpx.Client(timeout=5) as client:
+              url = os.environ['TT_BASE_URL'] + '/planning/projects/' + project
+              headers = {'Authorization': 'Bearer ' + tracker_token(client)}
+              response = client.get(url + '/facts', headers=headers)
+              response.raise_for_status()
+              row = next(item for item in response.json()['items'] if item['externalId'] == logical)
+              assert row['planningRetired'] is True
+              assert row['assigneeId'] == '11111111-1111-1111-1111-111111111111'
+              replay = client.delete(url, params={'version': 2}, headers=headers)
+              replay.raise_for_status()
+              assert replay.json()['status'] == 'already-applied'
           PY
       - name: Verify account revocation and idempotent import of a deleted department
         run: |
@@ -187,6 +222,7 @@ jobs:
             demo-release.json
             demo-flow.json
             demo-source-freshness.json
+            demo-screenshots/
       - name: Capture service statuses
         if: failure()
         run: docker compose -f compose.demo.yaml --profile modules ps -a

@@ -8633,6 +8633,15 @@
                       },
                       "description": "Список"
                     },
+                    "actualHours": {
+                      "type": "number",
+                      "minimum": 0,
+                      "multipleOf": 0.01,
+                      "description": "Абсолютные часы TT на момент расчёта",
+                      "examples": [
+                        8
+                      ]
+                    },
                     "remainingHours": {
                       "type": [
                         "number",
@@ -10022,6 +10031,15 @@
                             ]
                           },
                           "description": "Список"
+                        },
+                        "actualHours": {
+                          "type": "number",
+                          "minimum": 0,
+                          "multipleOf": 0.01,
+                          "description": "Абсолютные часы TT на момент расчёта",
+                          "examples": [
+                            8
+                          ]
                         },
                         "remainingHours": {
                           "type": [
@@ -12066,6 +12084,15 @@
                                       ]
                                     },
                                     "description": "Список"
+                                  },
+                                  "actualHours": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "multipleOf": 0.01,
+                                    "description": "Абсолютные часы TT на момент расчёта",
+                                    "examples": [
+                                      8
+                                    ]
                                   },
                                   "remainingHours": {
                                     "type": [
@@ -16916,6 +16943,15 @@
             },
             "description": "Список"
           },
+          "actualHours": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01,
+            "description": "Абсолютные часы TT на момент расчёта",
+            "examples": [
+              8
+            ]
+          },
           "remainingHours": {
             "type": [
               "number",
@@ -18645,6 +18681,15 @@
                       ]
                     },
                     "description": "Список"
+                  },
+                  "actualHours": {
+                    "type": "number",
+                    "minimum": 0,
+                    "multipleOf": 0.01,
+                    "description": "Абсолютные часы TT на момент расчёта",
+                    "examples": [
+                      8
+                    ]
                   },
                   "remainingHours": {
                     "type": [

@@ -34,6 +34,7 @@ def actor(request: Request):
         if (not reports_cost and token != 'demo-' + role) or role not in {*ROLES.values(),'S-03','S-06','S-07'}:
             raise HTTPException(401, 'Нужен демонстрационный токен')
         scopes = {'cost.read'} if reports_cost or role in {'R-01','R-02','R-03'} else set()
+        if role == 'R-02':scopes.add('cost.write')
         scopes |= {'publication.read','publication.ack','facts.write'} if role == 'S-03' else set()
         scopes |= {'reports.read','reports.export'} if role == 'S-06' else set()
         scopes |= {'qa.read'} if role == 'S-07' else set()
@@ -54,6 +55,10 @@ def actor(request: Request):
         scopes = set(claims.get('scope','').split())
         if 'cost.read' not in roles:
             scopes.discard('cost.read')
+        if 'cost.write' in roles:
+            scopes.add('cost.write')
+        else:
+            scopes.discard('cost.write')
         return Actor(claims['sub'], {ROLES[r] for r in roles if r in ROLES} | (roles & SERVICE_ROLES), scopes,
                      set(claims.get('portfolio_ids',[])), set(claims.get('project_ids',[])), set(claims.get('employee_ids',[])))
     except Exception:

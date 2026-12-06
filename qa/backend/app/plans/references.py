@@ -63,7 +63,12 @@ def verify_references(plan: TestPlan) -> bool:
             source_field = "trackerIterationId"
             iteration = identifier(plan.tracker_iteration_id, source_field)
             if project_iterations is not None:
-                available = {row["externalIterationId"] for row in project_iterations}
+                available = {
+                    row["externalIterationId"]
+                    for row in project_iterations
+                    if not plan.planning_release_id
+                    or row.get("releaseLogicalItemId") == plan.planning_release_id
+                }
             else:
                 if not os.getenv("TRACKER_BASE_URL"):
                     return False

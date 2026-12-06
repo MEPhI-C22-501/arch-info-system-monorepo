@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import subprocess
 import sys
 import time
@@ -30,6 +31,11 @@ def main():
     fingerprint=hashlib.sha256()
     for p in sorted(paths):fingerprint.update(str(p.relative_to(ROOT)).encode()+b'\0'+p.read_bytes())
     report={'commit':commit,'inputTreeSha256':fingerprint.hexdigest(),'checkedAt':datetime.now(timezone.utc).isoformat(),'dirty':bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=no'],cwd=ROOT,text=True)),'stages':[]}
+    report['environment']={
+        'platform':platform.system(),'python':platform.python_version(),
+        'testsDatabase':'postgresql' if os.getenv('TEST_DATABASE_URL','').startswith('postgresql') else 'sqlite',
+        'mode':'oidc' if args.oidc else 'demo-compose' if args.integration_project else 'local',
+    }
     before={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in ART.rglob('*') if p.is_file()}
     def run(name,command,reason=None):
         item={'name':name,'status':'skipped' if reason else 'running'}
@@ -70,7 +76,9 @@ def main():
             if old.get('commit')==commit and old.get('inputTreeSha256')==report['inputTreeSha256']:
                 names={x['name'] for x in report['stages']}
                 report['stages']=[x for x in old['stages'] if x['name'] not in names]+report['stages']
-                if 'tests' in old:report['tests']=old['tests']
+                if 'tests' in old:
+                    report['tests']=old['tests']
+                    report['environment']['testsDatabase']=old.get('environment',{}).get('testsDatabase','unknown')
     report['passed']=not any(x['status']=='failed' for x in report['stages']) if not args.finalize else None
     name='oidc-verification.json' if args.oidc else 'current-verification.json'
     if args.finalize:name='artifact-index-run.json'

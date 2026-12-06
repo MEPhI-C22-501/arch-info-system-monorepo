@@ -46,3 +46,9 @@ databaseChangeLog:
         - sqlFile:
             path: db/changelog/006-iteration-projection.sql
             splitStatements: false
+  - changeSet:
+      id: 007-planning-binding-retirement
+      author: task-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/007-planning-binding-retirement.sql

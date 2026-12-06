@@ -98,7 +98,9 @@ function bindFields(){
   $('file-list').innerHTML=(state.attachments||[]).map(x=>`<p>${escape(x.fileName)} · ${x.sizeBytes} байт <button data-download="${escape(x.id)}">Скачать</button></p>`).join('');
  }
  if(screen==='forecast'){
-  $('content').innerHTML=`<div class="grid"><div class="card"><h2>Факт</h2><div class="stat">${state.actualHours??'—'} ч</div></div><div class="card"><h2>Остаток ETC</h2><div class="stat">${state.forecast?.remainingHours??'—'} ч</div></div><div class="card"><h2>Прогноз стоимости</h2><div class="stat">${state.forecast?.estimatedTotalCost??'—'} ${escape(state.forecast?.currencyCode||'')}</div></div></div><div class="card"><h2>${escape(state.forecast?.quality||'Не рассчитан')}</h2><p>${escape((state.forecast?.missingInputs||[]).join(', '))}</p><button data-action="forecast">Пересчитать прогноз</button></div>`;
+  const {forecast:f}=state;
+  const canCalculate=state.versionId&&state.projectStatus!=='ARCHIVED'&&hasRole('R-02','R-03');
+  $('content').innerHTML=`<div class="grid"><div class="card"><h2>Факт</h2><div class="stat">${f?.actualHours??state.actualHours??'—'} ч</div></div><div class="card"><h2>Остаток ETC</h2><div class="stat">${f?.remainingHours??'—'} ч</div></div><div class="card"><h2>Прогноз стоимости</h2><div class="stat">${f?.estimatedTotalCost??'—'} ${escape(f?.currencyCode||'')}</div></div></div><div class="card"><h2>${escape(f?.quality||'Не рассчитан')}</h2><p>Оценка завершения: <strong id="forecast-finish">${escape(f?.forecastFinish||'—')}</strong></p>${f?.budgetAdjustment!=null?`<p>Отклонение от бюджета: ${f.budgetAdjustment} ${escape(f.currencyCode)}</p>`:''}${f?.missingInputs?.length?`<p>${escape(f.missingInputs.join(', '))}</p>`:''}<button data-action="forecast" ${canCalculate?'':'disabled'}>Пересчитать прогноз</button></div>`;
  }
  if(screen==='calendar' && state.role==='R-05')$('content').innerHTML='<div class="card"><h2>Мои назначения</h2>'+(state.allocations||[]).map(x=>`<p>${escape(x.date)} · ${x.hours} ч · ${escape(x.employeeName||x.employeeId)}</p>`).join('')+'</div>';
 }
@@ -184,7 +186,12 @@ bindFields=function(){
   $('content').innerHTML=`<div class="card"><h2>Потребность</h2><p>Выберите листовую работу и задайте роль, грейд и часы.</p><label class="field">Работа<select id="new-demand-item">${plan.items.filter(x=>x.type!=='MILESTONE'&&!plan.items.some(i=>i.parentItemId===x.id)).map(x=>`<option value="${x.id}">${escape(x.name)}</option>`).join('')}</select></label><label class="field">Специализация<select id="new-demand-role" disabled><option>Загрузка…</option></select></label><label class="field">Грейд<select id="new-demand-grade" disabled><option>Загрузка…</option></select></label><label class="field">Часы<input id="new-demand-hours" type="number" min="0" step="0.01" value="6"></label><button data-extra="new-demand">Добавить потребность</button></div>`;
  }
  if(screen==='resources' && plan && !plan.allocations.length)$('content').insertAdjacentHTML('beforeend','<div class="card"><p>Назначить сотрудника на первую потребность</p><label class="field">HR resource name<input id="new-allocation-employee" value="employees/demo-1"></label><button data-extra="new-allocation">Создать назначение</button></div>');
- if(screen==='forecast' && hasRole('R-02','R-03'))$('content').insertAdjacentHTML('beforeend','<div class="card"><label class="field">Оценка до завершения, ч<input id="etc-hours" type="number" min="0" step="0.01" value="8"></label><button data-extra="save-etc">Сохранить оценку</button></div>');
+ if(screen==='forecast'&&state.versionId&&state.projectStatus!=='ARCHIVED'&&hasRole('R-02','R-03')){
+  const inputs=state.forecastInputs||{},canWriteCost=state.identity?.scopes.includes('cost.write');
+  const rate=canWriteCost?`<label class="field">Ставка за час<input id="forecast-rate" type="number" min="0" step="0.01" value="${escape(inputs.rate??'')}"></label><label class="field">Валюта ставки<input id="forecast-currency" maxlength="3" value="${escape(inputs.currencyCode??'')}"></label>`:'';
+  $('content').insertAdjacentHTML('beforeend',`<div class="card"><div class="filter-grid"><label class="field">Оценка до завершения, ч<input id="etc-hours" type="number" min="0" step="0.01" value="${escape(inputs.etc??'')}"></label>${rate}</div><button data-extra="save-etc">Сохранить оценку</button></div>`);
+  if(canWriteCost&&editable())$('content').insertAdjacentHTML('beforeend',`<div class="card"><h2>Денежный бюджет версии</h2><div class="filter-grid"><label class="field">Плановая сумма<input id="money-baseline" type="number" min="0" step="0.01" value="${escape(plan?.baselineBudget??'')}"></label><label class="field">Валюта бюджета<input id="baseline-currency" maxlength="3" value="${escape(plan?.currencyCode??'')}"></label></div><button data-extra="save-money-baseline">Сохранить бюджет</button></div>`);
+ }
 };
 document.addEventListener('click',e=>{
  const selected=e.target.closest('[data-project]');if(selected){projectId=selected.dataset.project;command(()=>Promise.resolve());return}
@@ -216,7 +223,17 @@ document.addEventListener('click',e=>{
    const d=draft(),dem=d.demands[0];if(!dem)throw Error('Сначала создайте потребность');
    d.allocations.push({id:crypto.randomUUID(),demandId:dem.id,employeeId:$('new-allocation-employee').value.trim(),date:dem.periodStart,hours:dem.hours,status:'PROPOSED'});await saveDraft(d);
   }
-  if(extra.dataset.extra==='save-etc')await api('/api/v1/versions/'+state.versionId+'/forecast-inputs','PUT',{etc:Number($('etc-hours').value)});
+  if(extra.dataset.extra==='save-etc'){
+   if(!$('etc-hours').value)throw Error('Введите остаток работы в часах');
+   const data={etc:Number($('etc-hours').value)},rate=$('forecast-rate')?.value,currency=$('forecast-currency')?.value.trim().toUpperCase();
+   if(rate||currency){if(!rate||!currency)throw Error('Укажите ставку и валюту');data.rate=Number(rate);data.currencyCode=currency;}
+   await api('/api/v1/versions/'+state.versionId+'/forecast-inputs','PUT',data);
+  }
+  if(extra.dataset.extra==='save-money-baseline'){
+   const amount=$('money-baseline').value,currencyCode=$('baseline-currency').value.trim().toUpperCase();
+   if(!amount||!currencyCode)throw Error('Укажите плановую сумму и валюту');
+   await api('/api/v1/versions/'+state.versionId+'/money-baseline','PUT',{baselineBudget:Number(amount),currencyCode},state.revision);
+  }
  });
 });
 
@@ -372,6 +389,7 @@ async function projectContext(){
  try{
   const projects=await api('/api/v1/project-cards');if(request!==contextRequest||!target.isConnected)return;
   target.innerHTML=`<div class="card project-switch"><label class="field">Текущий проект<select id="working-project">${projects.items.map(x=>`<option value="${escape(x.id)}" ${x.id===projectId?'selected':''}>${escape(x.code+' · '+x.name)}</option>`).join('')}</select></label><p class="muted">Все работы, потребности и сроки ниже относятся к этому проекту.</p></div>`;
+  $('working-project').onchange=e=>{projectId=e.target.value;selectedWork=null;void command(async()=>{});};
   const budget=plan ? await api('/api/v1/versions/'+plan.id+'/hour-budget') : projects.items.find(p=>p.id===projectId)?.hourBudgetComparison;
   if(request!==contextRequest||!target.isConnected)return;
   if(budget){
@@ -383,7 +401,6 @@ async function projectContext(){
       <label class="field">Причина изменения<input id="hour-budget-reason" required maxlength="500"></label>
       </div><button data-extra="save-hour-budget" class="primary">Сохранить бюджет</button></details>`:''}</section>`);
   }
-  $('working-project').onchange=e=>{projectId=e.target.value;selectedWork=null;void command(async()=>{});};
  }catch(e){toast(e.message)}
 }
 const dayNumber=value=>Math.floor(Date.parse(value+'T00:00:00Z')/86400000);

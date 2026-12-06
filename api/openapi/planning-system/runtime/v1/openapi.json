@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Planning System resource and UI contracts",
-    "version": "1.5.0"
+    "version": "1.6.0"
   },
   "servers": [
     {
@@ -156,6 +156,170 @@
           },
           "403": {
             "description": "Право отклонено"
+          },
+          "409": {
+            "description": "Конфликт"
+          },
+          "422": {
+            "description": "Неверные данные"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAvailability",
+        "summary": "Создать плановую доступность сотрудника на дату",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "employeeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Ключ PS employees/{numeric HR id}; demo-* только учебные данные",
+                    "examples": [
+                      "employees/demo-1"
+                    ]
+                  },
+                  "date": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Включительная календарная дата",
+                    "examples": [
+                      "2026-10-05"
+                    ],
+                    "format": "date"
+                  },
+                  "calendarCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Плановый календарь",
+                    "examples": [
+                      "demo-week"
+                    ]
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "IANA TZ",
+                    "examples": [
+                      "Europe/Moscow"
+                    ]
+                  },
+                  "nominalHours": {
+                    "type": "number",
+                    "minimum": 0,
+                    "multipleOf": 0.01,
+                    "description": "Неотрицательные человеко-часы",
+                    "examples": [
+                      8
+                    ]
+                  },
+                  "absenceHours": {
+                    "type": "number",
+                    "minimum": 0,
+                    "multipleOf": 0.01,
+                    "description": "Неотрицательные человеко-часы",
+                    "examples": [
+                      8
+                    ]
+                  },
+                  "availableHours": {
+                    "type": "number",
+                    "minimum": 0,
+                    "multipleOf": 0.01,
+                    "description": "Неотрицательные человеко-часы",
+                    "examples": [
+                      8
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "CONFIRMED",
+                      "DRAFT",
+                      "SUPERSEDED"
+                    ],
+                    "description": "Состояние",
+                    "examples": [
+                      "CONFIRMED"
+                    ]
+                  },
+                  "portfolioId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Устойчивый UUID",
+                    "examples": [
+                      "10000000-0000-4000-8000-000000000001"
+                    ],
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "employeeId",
+                  "date",
+                  "calendarCode",
+                  "timeZone",
+                  "nominalHours",
+                  "absenceHours",
+                  "availableHours",
+                  "status",
+                  "portfolioId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Результат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Availability"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "revision"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Не указан Idempotency-Key"
+          },
+          "401": {
+            "description": "Токен отклонён"
+          },
+          "403": {
+            "description": "Право отклонено"
+          },
+          "404": {
+            "description": "Объект не найден"
           },
           "409": {
             "description": "Конфликт"
@@ -1488,6 +1652,117 @@
           },
           "403": {
             "description": "Недостаточно прав"
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{versionId}/money-baseline": {
+      "put": {
+        "operationId": "setMoneyBaseline",
+        "summary": "Задать денежный бюджет версии в черновике",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "baselineBudget": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000000000,
+                    "multipleOf": 0.01
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  }
+                },
+                "required": [
+                  "baselineBudget",
+                  "currencyCode"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Результат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "contentRevision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "contentRevision"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Не указан Idempotency-Key"
+          },
+          "401": {
+            "description": "Токен отклонён"
+          },
+          "403": {
+            "description": "Право отклонено"
+          },
+          "404": {
+            "description": "Объект не найден"
+          },
+          "409": {
+            "description": "Конфликт"
+          },
+          "412": {
+            "description": "Редакция устарела"
+          },
+          "422": {
+            "description": "Неверные данные"
           }
         }
       }
@@ -3213,6 +3488,15 @@
               ]
             },
             "description": "Список"
+          },
+          "actualHours": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01,
+            "description": "Абсолютные часы TT на момент расчёта",
+            "examples": [
+              8
+            ]
           },
           "remainingHours": {
             "type": [
@@ -4943,6 +5227,15 @@
                       ]
                     },
                     "description": "Список"
+                  },
+                  "actualHours": {
+                    "type": "number",
+                    "minimum": 0,
+                    "multipleOf": 0.01,
+                    "description": "Абсолютные часы TT на момент расчёта",
+                    "examples": [
+                      8
+                    ]
                   },
                   "remainingHours": {
                     "type": [
