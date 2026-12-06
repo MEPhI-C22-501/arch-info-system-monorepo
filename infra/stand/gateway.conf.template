@@ -1,0 +1,75 @@
+worker_processes auto;
+# Upstream errors can include the original request URI with OIDC codes or file signatures.
+error_log /dev/stderr crit;
+
+events { worker_connections 1024; }
+
+http {
+    log_format stand_access '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent';
+    access_log /dev/stdout stand_access;
+
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    ssl_certificate /tls/fullchain.pem;
+    ssl_certificate_key /tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Port 443;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Prefix '';
+    proxy_set_header Forwarded '';
+
+    map $host $application {
+        default '';
+        tracker.${STAND_DOMAIN} task-tracker-frontend:80;
+        planning.${STAND_DOMAIN} planning-api:8000;
+        qa.${STAND_DOMAIN} qa-frontend:80;
+        reference.${STAND_DOMAIN} reference-manager-ui:8080;
+        reports.${STAND_DOMAIN} reports-api:8081;
+    }
+
+    server {
+        listen 443 ssl default_server;
+        ssl_reject_handshake on;
+        return 404;
+    }
+
+    server {
+        listen 443 ssl;
+        server_name tracker.${STAND_DOMAIN} planning.${STAND_DOMAIN} qa.${STAND_DOMAIN}
+                    reference.${STAND_DOMAIN} reports.${STAND_DOMAIN};
+        client_max_body_size 21m;
+
+        location ^~ /actuator/ { return 404; }
+        location / { proxy_pass http://$application; }
+    }
+
+    server {
+        listen 443 ssl;
+        server_name sso.${STAND_DOMAIN};
+        set $keycloak http://keycloak:8080;
+
+        location ^~ /realms/arch-info-system/ { proxy_pass $keycloak; }
+        location ^~ /resources/ { proxy_pass $keycloak; }
+        location / { return 404; }
+    }
+
+    server {
+        listen 443 ssl;
+        server_name files.${STAND_DOMAIN};
+        location ^~ /arch-dev-qa/attachments/ {
+            limit_except GET { deny all; }
+            add_header Cache-Control no-store always;
+            add_header X-Content-Type-Options nosniff always;
+            add_header Referrer-Policy no-referrer always;
+            proxy_hide_header Access-Control-Allow-Origin;
+            add_header Access-Control-Allow-Origin https://qa.${STAND_DOMAIN} always;
+            set $storage http://minio:9000;
+            proxy_pass $storage;
+        }
+        location / { return 404; }
+    }
+}
