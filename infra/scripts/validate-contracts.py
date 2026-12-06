@@ -18,10 +18,15 @@ def validate_realm() -> None:
     clients = {client["clientId"]: client for client in realm["clients"]}
     if len(clients) != len(realm["clients"]):
         raise SystemExit("повторяются клиенты Keycloak")
+    directory_permissions = {
+        "reference-manager-provisioner": {"manage-users", "query-users", "view-realm", "view-users"},
+        "reports-directory": {"view-clients", "view-users"},
+    }
     for client_id, client in clients.items():
+        if client.get("directAccessGrantsEnabled") or client.get("implicitFlowEnabled"):
+            raise SystemExit(f"{client_id}: включён небезопасный поток входа")
         if client.get("publicClient") and (
             client.get("pkce") != "S256"
-            or client.get("directAccessGrantsEnabled")
             or client.get("serviceAccountsEnabled")
         ):
             raise SystemExit(f"{client_id}: публичный клиент должен использовать PKCE S256")
@@ -31,9 +36,7 @@ def validate_realm() -> None:
             for target, granted in client.get(field, {}).items():
                 if target not in clients or set(granted) - set(clients[target].get("roles", [])):
                     raise SystemExit(f"{client_id}: неизвестное назначение ролей {target}")
-        if set(client.get("realmManagementRoles", [])) - {
-            "manage-users", "query-users", "view-clients", "view-realm", "view-users"
-        }:
+        if set(client.get("realmManagementRoles", [])) - directory_permissions.get(client_id, set()):
             raise SystemExit(f"{client_id}: расширились административные права")
 
 

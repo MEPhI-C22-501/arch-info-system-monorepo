@@ -10,12 +10,45 @@ const qaUrl = process.env.DEMO_QA_URL ?? 'http://localhost:8091';
 const reportsUrl = process.env.DEMO_REPORTS_URL ?? 'http://localhost:8095';
 const trackerUrl = process.env.DEMO_TRACKER_URL ?? 'http://localhost:3000';
 const referenceUrl = process.env.DEMO_REFERENCE_URL ?? 'http://localhost:8084';
+const planningUrl = process.env.DEMO_PLANNING_URL ?? 'http://localhost:8085';
 const projectId = 'dddddddd-0000-0000-0000-000000000001';
 const taskId = 'dddddddd-0000-0000-0000-000000000003';
 const iterationId = 'dddddddd-0000-0000-0000-000000000010';
 const planningProjectId = '10000000-0000-4000-8000-000000000002';
 const releaseId = '1370b284-f899-5125-92f6-5941c176a164';
 const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' });
+
+async function verifyHttpBoundaries(page) {
+  const modules = [
+    ['Task Tracker', trackerUrl, '/', '/api/v1/me', '/api/v1/work-items'],
+    ['Planning', planningUrl, '/', '/api/v1/projects', '/api/v1/projects'],
+    ['QA', qaUrl, '/', '/api/v1/test-cases', '/api/v1/test-cases'],
+    ['Reference Manager', referenceUrl, '/admin/', '/v1/positions/', '/v1/positions/'],
+    ['Reports', reportsUrl, '/ui/', '/api/v1/reports', '/api/v1/exports'],
+  ];
+  const results = {};
+  for (const [module, origin, home, readPath, writePath] of modules) {
+    const shell = await page.request.get(origin + home);
+    assert.equal(shell.status(), 200, `${module}: интерфейс`);
+    const headers = shell.headers();
+    assert.match(headers['content-security-policy'] ?? '', /script-src 'self'/, module);
+    assert.match(headers['content-security-policy'] ?? '', /frame-ancestors 'none'/, module);
+    assert.equal(headers['x-content-type-options'], 'nosniff', module);
+    assert.equal(headers['referrer-policy'], 'no-referrer', module);
+
+    const read = await page.request.get(origin + readPath);
+    assert.equal(read.status(), 401, `${module}: чтение без токена`);
+    const write = await page.request.post(origin + writePath, { data: {}, headers: { Cookie: 'demo_check=present' } });
+    assert.equal(write.status(), 401, `${module}: запись без токена`);
+    const preflight = await page.request.fetch(origin + writePath, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://check.example.invalid', 'Access-Control-Request-Method': 'POST' },
+    });
+    assert.equal(preflight.headers()['access-control-allow-origin'], undefined, `${module}: CORS`);
+    results[module] = { anonymousRead: read.status(), anonymousWrite: write.status(), corsAllowed: false, browserHeaders: true };
+  }
+  return results;
+}
 
 async function login(page, url, user, automatic = false) {
   await page.goto(url);
@@ -92,10 +125,6 @@ async function verifyCaseExchange(page) {
 }
 
 async function verifyQa(page) {
-  const shell = await page.request.get(qaUrl);
-  assert.match(shell.headers()['content-security-policy'] ?? '', /script-src 'self'/);
-  assert.equal(shell.headers()['x-content-type-options'], 'nosniff');
-  assert.equal((await page.request.get(`${qaUrl}/api/v1/test-cases`)).status(), 401);
   const [catalog] = await Promise.all([
     page.waitForRequest(request =>
       request.method() === 'GET' && request.url().split('?')[0] === `${qaUrl}/api/v1/test-cases`,
@@ -156,7 +185,6 @@ async function verifyQa(page) {
 }
 
 async function verifyTrackerLink(page, qa, flow) {
-  assert.equal((await page.request.get(`${trackerUrl}/api/v1/me`)).status(), 401);
   const tracker = await authenticatedApi(page, trackerUrl, '/api/v1/me', 'lead', true);
   const task = `/api/v1/work-items/${flow.trackerWorkItemId}`;
   const defect = `/defects/${flow.defectId}`;
@@ -174,6 +202,33 @@ async function verifyTrackerLink(page, qa, flow) {
   return tracker;
 }
 
+async function verifyTrackerAttachment(page, workItemId) {
+  const name = `demo-${randomUUID()}.txt`;
+  const content = Buffer.from('Task Tracker demo attachment');
+  const endpoint = `${trackerUrl}/api/v1/work-items/${workItemId}/attachments`;
+  await page.goto(`${trackerUrl}/work-items/${workItemId}`);
+  await page.getByRole('tab', { name: 'Вложения', exact: true }).click();
+  const [upload] = await Promise.all([
+    page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST'),
+    page.getByLabel('Прикрепить файл', { exact: false }).setInputFiles({ name, mimeType: 'text/plain', buffer: content }),
+  ]);
+  assert.equal(upload.status(), 201);
+  const { id } = await upload.json();
+  const file = page.locator('.file-row').filter({ hasText: name });
+  const [preview] = await Promise.all([
+    page.waitForResponse(`${endpoint}/${id}`),
+    file.getByRole('button', { name: 'Просмотр' }).click(),
+  ]);
+  assert.equal(preview.status(), 200);
+  assert.equal(preview.headers()['content-type'], 'application/octet-stream');
+  assert.match(preview.headers()['cache-control'] ?? '', /no-store/);
+  assert.match(preview.headers()['content-disposition'] ?? '', /^attachment;/);
+  await page.frameLocator(`iframe[title="${name}"]`).getByText(content.toString(), { exact: true }).waitFor();
+  const [download] = await Promise.all([page.waitForEvent('download'), file.getByRole('button', { name: 'Скачать' }).click()]);
+  assert.equal(download.suggestedFilename(), name);
+  assert.deepEqual(await readFile(await download.path()), content);
+}
+
 async function verifyReference(hr, viewer, tracker) {
   const suffix = randomUUID().slice(0, 8);
   const unitName = `Demo department ${suffix}`;
@@ -182,6 +237,7 @@ async function verifyReference(hr, viewer, tracker) {
     email: `demo-${suffix}@example.invalid`, username: `demo-${suffix}`, hire_date: date.format(),
   };
   await viewer('POST', '/v1/employees/', employee, 403);
+  await viewer('GET', '/v1/salaries/?pageSize=1', undefined, 403);
   const unit = await hr('POST', '/v1/org_units/', { code: `demo-${suffix}`, name: unitName, kind: 'DEPARTMENT' }, 201);
   const hired = await hr('POST', '/v1/employees/', employee, 201);
   const subject = hired.account_user_id;
@@ -213,7 +269,6 @@ async function verifyReference(hr, viewer, tracker) {
 }
 
 async function verifyReports(page, tracker) {
-  assert.equal((await page.request.get(`${reportsUrl}/api/v1/reports`)).status(), 401);
   const today = Date.now();
   const period = `from=${date.format(today - 7 * 86_400_000)}&to=${date.format(today)}`;
   const [response] = await Promise.all([
@@ -265,17 +320,44 @@ async function verifyReports(page, tracker) {
   };
 }
 
+async function verifyMemberBoundaries(browser, trackerWorkItemId, exportId) {
+  const plan = {
+    name: 'Проверка роли QA', scopeKind: 'PROJECT', owner: 'member',
+    startDate: date.format(), endDate: date.format(), planningProjectId,
+  };
+  const checks = [
+    ['Task Tracker', trackerUrl, '/api/v1/me', true, `/api/v1/work-items/${trackerWorkItemId}`, 'GET', 403],
+    ['Planning', planningUrl, '/api/v1/me', true, '/api/v1/projects', 'GET', 403],
+    ['QA', `${qaUrl}/test-cases`, '/api/v1/test-cases', false, '/api/v1/test-plans', 'POST', 403, plan],
+    ['Reports', `${reportsUrl}/ui/`, '/api/v1/reports', false, `/api/v1/exports/${exportId}/file`, 'GET', 404],
+  ];
+  const result = {};
+  for (const [module, url, read, automatic, path, method, status, data] of checks) {
+    const page = await browser.newPage();
+    const api = await authenticatedApi(page, url, read, 'member', automatic);
+    await api('GET', read, undefined, 200);
+    await api(method, path, data, status);
+    result[module] = { method, path, status };
+    await page.close();
+  }
+  return result;
+}
+
 assert.ok(password, 'DEMO_USER_PASSWORD должен соответствовать локальному Keycloak');
 const browser = await chromium.launch({
   executablePath: process.env.DEMO_CHROMIUM || undefined,
   args: ['--no-proxy-server'],
 });
 try {
+  const boundaryPage = await browser.newPage();
+  const httpSecurity = await verifyHttpBoundaries(boundaryPage);
+  await boundaryPage.close();
   const qa = await browser.newPage();
   qa.setDefaultTimeout(45_000);
   const { flow: qaFlow, qa: qaApi } = await verifyQa(qa);
   const trackerPage = await browser.newPage();
   const tracker = await verifyTrackerLink(trackerPage, qaApi, qaFlow);
+  await verifyTrackerAttachment(trackerPage, qaFlow.trackerWorkItemId);
   await qa.close();
   console.log('QA и Task Tracker: вложение, массовый результат, повторный прогон, дефект, статус и комментарий');
   const reports = await browser.newPage();
@@ -289,8 +371,15 @@ try {
   const trackerAdmin = await authenticatedApi(await browser.newPage(), trackerUrl, '/api/v1/me', 'admin', true);
   const staff = await verifyReference(hr, viewer, trackerAdmin);
   console.log('Reference Manager и Task Tracker: приём, переименование, увольнение и удаление подразделения');
+  const roleSecurity = await verifyMemberBoundaries(browser, qaFlow.trackerWorkItemId, reportFlow.exportId);
+  console.log('Проверки безопасности: заголовки, вход, CORS и ограничения пользовательских ролей');
   if (process.env.DEMO_FLOW_OUTPUT) {
-    await writeFile(process.env.DEMO_FLOW_OUTPUT, JSON.stringify({ qa: qaFlow, reports: reportFlow, staff }, null, 2) + '\n');
+    const security = {
+      http: httpSecurity,
+      roles: { ...roleSecurity, 'Reference Manager': { hire: 403, salaries: 403 } },
+      trackerAttachment: { preview: true, download: true, cacheControl: 'no-store' },
+    };
+    await writeFile(process.env.DEMO_FLOW_OUTPUT, JSON.stringify({ qa: qaFlow, reports: reportFlow, staff, security }, null, 2) + '\n');
   }
 } finally {
   await browser.close();

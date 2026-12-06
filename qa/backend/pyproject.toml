@@ -4,16 +4,15 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "alembic==1.16.1",
-    "fastapi==0.115.12",
+    "fastapi==0.165.2",
     "psycopg[binary]==3.2.13",
-    # pydantic 2.12+ несовместим с FastAPI 0.115 (UnsupportedFieldAttributeWarning на телах запросов).
     "pydantic==2.11.10",
-    "pyjwt[crypto]==2.10.1",
+    "pyjwt[crypto]==2.14.0",
     "sqlalchemy==2.0.45",
     "uvicorn==0.34.2",
     "boto3==1.38.0",
     "openpyxl==3.1.5",
-    "python-multipart==0.0.20",
+    "python-multipart==0.0.30",
     "confluent-kafka==2.11.1",
 ]
 

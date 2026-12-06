@@ -185,7 +185,11 @@ def list_attachments(
 )
 def download(id: uuid.UUID, session: Session = Depends(get_session)) -> RedirectResponse:
     attachment = session.get(Attachment, id)
-    if attachment is None or attachment.deleted_at is not None:
+    if (
+        attachment is None
+        or attachment.deleted_at is not None
+        or session.get(OWNERS[attachment.owner_kind], attachment.owner_id) is None
+    ):
         raise not_found("Вложение")
     try:
         endpoint = "S3_PUBLIC_ENDPOINT" if os.getenv("S3_PUBLIC_ENDPOINT") else "S3_ENDPOINT"

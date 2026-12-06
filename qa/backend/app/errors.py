@@ -1,6 +1,7 @@
 """Формат ошибок и X-Request-Id по 130, разделы 2 и 5."""
 
 import logging
+import re
 import uuid
 
 from fastapi import FastAPI, Request
@@ -10,6 +11,7 @@ from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger(__name__)
+access_log = logging.getLogger("uvicorn.error")
 
 REQUEST_ID_HEADER = "X-Request-Id"
 
@@ -69,13 +71,24 @@ def install_error_handling(app: FastAPI) -> None:
     @app.middleware("http")
     async def request_id(request: Request, call_next):
         incoming = request.headers.get(REQUEST_ID_HEADER, "")
-        request.state.request_id = incoming if 0 < len(incoming) <= 128 else str(uuid.uuid4())
+        request.state.request_id = (
+            incoming if re.fullmatch(r"[A-Za-z0-9._-]{1,128}", incoming) else str(uuid.uuid4())
+        )
         try:
             response = await call_next(request)
-        except Exception:
-            log.exception("Необработанная ошибка, request_id=%s", request.state.request_id)
+        except Exception as exc:
+            log.error("Ошибка %s, request_id=%s", type(exc).__name__, request.state.request_id)
             response = error_response(request, 500, "INTERNAL", "Внутренняя ошибка")
         response.headers[REQUEST_ID_HEADER] = request.state.request_id
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        access_log.info(
+            "%s %r %s request_id=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            request.state.request_id,
+        )
         return response
 
     @app.exception_handler(ApiError)
@@ -100,5 +113,5 @@ def install_error_handling(app: FastAPI) -> None:
 
     @app.exception_handler(OperationalError)
     async def database_unavailable(request: Request, exc: OperationalError):
-        log.warning("БД недоступна: %s", exc)
+        log.warning("БД недоступна, request_id=%s", request.state.request_id)
         return error_response(request, 503, "DATABASE_UNAVAILABLE", "База данных недоступна")

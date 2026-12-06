@@ -23,6 +23,10 @@ jobs:
           docker compose -f compose.yaml -f compose.dev.yaml config --quiet
           docker compose -f compose.yaml -f compose.dev.yaml -f compose.examples.yaml config --quiet
           docker compose -f compose.demo.yaml --profile modules config --quiet
+      - name: Keep the local demo on loopback
+        run: |
+          docker compose -f compose.demo.yaml --profile modules config --format json |
+            jq -e '[.services[].ports[]? | .host_ip] | length > 0 and all(. == "127.0.0.1" or . == "::1")' >/dev/null
       - name: Whitespace
         run: git diff --check "origin/${{ github.base_ref || 'main' }}...HEAD"
       - name: Reject placeholder connection passwords
@@ -63,6 +67,17 @@ jobs:
           npm install --prefix "$DEMO_PLAYWRIGHT_ROOT" playwright@1.58.2
           "$DEMO_PLAYWRIGHT_ROOT/node_modules/.bin/playwright" install --with-deps chromium
           node infra/scripts/check-demo.mjs
+      - name: Verify access logs omit query parameters
+        run: |
+          marker="demo-query-check-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          for url in http://localhost:3000/ http://localhost:8084/admin/ http://localhost:8085/ http://localhost:8091/ http://localhost:8095/ui/; do
+            curl --fail --silent --show-error --output /dev/null "${url}?demo_trace=${marker}"
+          done
+          logs="$(docker compose -f compose.demo.yaml logs --no-color task-tracker-frontend reference-manager-ui planning-api qa-api qa-frontend reports-api)"
+          if [[ "$logs" == *"$marker"* ]]; then
+            echo 'An access log contains a query parameter.'
+            exit 1
+          fi
       - name: Confirm the QA flow arrived in Reports
         run: |
           run="$(jq -er .qa.runId "$DEMO_FLOW_OUTPUT")"

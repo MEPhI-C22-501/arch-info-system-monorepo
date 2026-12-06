@@ -3,6 +3,7 @@ import copy
 import hashlib
 import hmac
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -30,6 +31,7 @@ from .reference_manager import active_manager_profiles, hr_required
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = json.loads((ROOT/'docs/contracts/openapi.json').read_text())
 CURSOR_KEY = os.environ.get('CURSOR_SECRET','development-only-cursor-key').encode()
+access_log = logging.getLogger('uvicorn.error')
 
 @asynccontextmanager
 async def lifespan(app):
@@ -82,6 +84,7 @@ async def protections(req, call_next):
     r.headers['Referrer-Policy']='no-referrer'
     r.headers['X-Correlation-Id']=req.state.correlation
     r.headers['Cache-Control']='no-store'
+    access_log.info('%s %r %s correlation_id=%s', req.method, req.url.path, r.status_code, req.state.correlation)
     return r
 
 def error(code,message,req):
