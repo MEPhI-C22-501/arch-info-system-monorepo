@@ -259,7 +259,10 @@ def main() -> None:
     realm_attributes = current_realm.get("attributes") or {}
     demo = os.environ.get("KEYCLOAK_MIGRATE_DEMO_GRANTS") == "true"
     migrate_demo = demo and DEMO_GRANTS_MIGRATION not in realm_attributes
-    request("PUT", base, token, {"accessTokenLifespan": 300}, ok=(204,))
+    realm_settings = {"accessTokenLifespan": 300}
+    if "sslRequired" in spec:
+        realm_settings["sslRequired"] = spec["sslRequired"]
+    request("PUT", base, token, realm_settings, ok=(204,))
     request("PUT", f"{base}/events/config", token, {
         "adminEventsEnabled": True, "adminEventsDetailsEnabled": False,
         "eventsExpiration": 90 * 24 * 3600,

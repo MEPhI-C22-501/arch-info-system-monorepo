@@ -1,0 +1,4 @@
+name: arch-info-stand
+
+include:
+  - path: [compose.yaml, compose.modules.yaml, infra/stand/compose.override.yaml]
