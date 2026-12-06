@@ -12,7 +12,6 @@ x-kafka-credentials: &kafka-credentials
   KAFKA_PLANNING_PASSWORD: ${KAFKA_PLANNING_PASSWORD:-localdemokafkapl}
   KAFKA_REPORTS_PASSWORD: ${KAFKA_REPORTS_PASSWORD:-localdemokafkarep}
   KAFKA_QA_PASSWORD: ${KAFKA_QA_PASSWORD:-localdemokafkaqa}
-  KAFKA_REFERENCE_MANAGER_PASSWORD: ${KAFKA_REFERENCE_MANAGER_PASSWORD:-localdemokafkarm}
   KAFKA_EXAMPLE_PASSWORD: ${KAFKA_EXAMPLE_PASSWORD:-localdemokafkaex}
 
 services:
@@ -184,7 +183,6 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-localdemominiorootpass}
       S3_TASK_TRACKER_SECRET: ${S3_TASK_TRACKER_SECRET:-localdemos3tasktracker}
       S3_PLANNING_SECRET: ${S3_PLANNING_SECRET:-localdemos3planning}
-      S3_REFERENCE_MANAGER_SECRET: ${S3_REFERENCE_MANAGER_SECRET:-localdemos3reference}
       S3_REPORTS_SECRET: ${S3_REPORTS_SECRET:-localdemos3reports}
       S3_QA_SECRET: ${S3_QA_SECRET:-localdemos3qa}
       S3_EXAMPLE_WRITER_SECRET: ${S3_EXAMPLE_WRITER_SECRET:-localdemos3writer}

@@ -208,6 +208,41 @@
     });
   }
 
+  function showTemporaryPassword(record) {
+    if (!record.temporary_password) return;
+
+    const dialog = $('#temporaryPassword');
+    const username = $('#temporaryPasswordUsername');
+    const password = $('#temporaryPasswordValue');
+    username.textContent = record.username;
+    password.textContent = record.temporary_password;
+    delete record.temporary_password;
+
+    function clearPassword() {
+      username.textContent = '';
+      password.textContent = '';
+      if (dialog.open) dialog.close();
+    }
+
+    return new Promise((resolve) => {
+      window.addEventListener('pagehide', clearPassword);
+      window.addEventListener('popstate', clearPassword);
+      dialog.addEventListener('close', () => {
+        clearPassword();
+        window.removeEventListener('pagehide', clearPassword);
+        window.removeEventListener('popstate', clearPassword);
+        resolve();
+      }, { once: true });
+      dialog.showModal();
+    });
+  }
+
+  function passwordResetHint(record) {
+    return record.account_state === 'ENABLED' && !record.temporary_password
+      ? ' Если сотруднику нужен временный пароль, попросите администратора Keycloak сбросить его.'
+      : '';
+  }
+
   // a table with a caption for screen readers, every cell carries its column name for the card layout of a narrow screen
   function table(headers, rows, caption) {
     const body = el('tbody', {}, rows);
@@ -735,8 +770,9 @@
           const created = await api.create(collection, toBody(collection, values));
           storageSet(draftKey, null);
           forgetLabels(collection);
-          const note = collection === 'employees' ? ` Учётная запись в Keycloak: ${created.account_state}.` : '';
+          const note = collection === 'employees' ? ` Учётная запись в Keycloak: ${created.account_state}.${passwordResetHint(created)}` : '';
           flash('ok', `Создана запись #${created.id} (${recordLabel(collection, created)}), ревизия 1.${note}`);
+          if (collection === 'employees') await showTemporaryPassword(created);
           go((query && views.localPath(query.get('back'))) || recordHref(collection, created.id));
         } else {
           const mask = updateMask(collection, rec, values);
@@ -744,8 +780,11 @@
           const updated = await api.update(collection, rec.id, toBody(collection, values), mask.join(','));
           storageSet(draftKey, null);
           forgetLabels(collection);
-          const note = collection === 'employees' && mask.some((n) => (fieldByName(collection, n) || {}).account) ? ` Изменение передано в учётную запись: ${updated.account_state}.` : '';
+          const note = collection === 'employees' && (rec.account_state === 'PENDING' || mask.some((n) => (fieldByName(collection, n) || {}).account))
+            ? ` Учётная запись в Keycloak: ${updated.account_state}.${!rec.account_user_id ? passwordResetHint(updated) : ''}`
+            : '';
           flash('ok', `Сохранено: updateMask = ${mask.join(', ')}, ревизия ${updated.revision}.${note}`);
+          if (collection === 'employees') await showTemporaryPassword(updated);
           render();
         }
       } catch (error) {
@@ -1080,10 +1119,12 @@
           type: 'button',
           id: 'syncAccount',
           on: {
-            click: async () => {
+            click: async (event) => {
+              event.currentTarget.disabled = true;
               try {
                 const synced = await api.syncAccount(rec.id);
-                flash('ok', `Операция с учётной записью завершена: account_state = ${synced.account_state}. Запрос: POST /v1/employees/${rec.id}/syncAccount.`);
+                flash('ok', `Операция с учётной записью завершена: account_state = ${synced.account_state}.${rec.account_user_id ? '' : passwordResetHint(synced)}`);
+                await showTemporaryPassword(synced);
               } catch (error) {
                 flash(error instanceof ApiError && error.status === 503 ? 'warn' : 'error', explain(error));
               }

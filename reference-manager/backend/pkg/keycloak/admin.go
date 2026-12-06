@@ -190,8 +190,8 @@ func (a *Admin) Get(ctx context.Context, id string) (*Account, error) {
 	}
 }
 
-// Create creates a disabled account with a temporary password and the default realm roles and returns its identifier.
-// The account is enabled by Update once the caller has stored the identifier (FR-RM-53).
+// Create creates a disabled account with a temporary password and returns its identifier.
+// The account is enabled by Update (FR-RM-53).
 func (a *Admin) Create(ctx context.Context, account *Account, temporaryPassword string) (string, error) {
 	user := userRepresentation{
 		Username:      account.Username,
@@ -206,7 +206,7 @@ func (a *Admin) Create(ctx context.Context, account *Account, temporaryPassword 
 		RequiredActions: []string{"UPDATE_PASSWORD"},
 	}
 
-	status, headers, body, err := a.call(ctx, http.MethodPost, "/users", nil, user)
+	status, headers, _, err := a.call(ctx, http.MethodPost, "/users", nil, user)
 	if err != nil {
 		return "", err
 	}
@@ -214,7 +214,7 @@ func (a *Admin) Create(ctx context.Context, account *Account, temporaryPassword 
 	switch status {
 	case http.StatusCreated:
 	case http.StatusConflict:
-		return "", fmt.Errorf("%w: %s", ErrAccountConflict, errorMessage(body, "username or email is taken"))
+		return "", fmt.Errorf("%w: username or email is taken", ErrAccountConflict)
 	default:
 		return "", unexpected(http.MethodPost, "/users", status)
 	}

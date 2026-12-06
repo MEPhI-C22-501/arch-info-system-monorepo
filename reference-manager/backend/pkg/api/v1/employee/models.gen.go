@@ -77,6 +77,75 @@ type Employee struct {
 	Username string `json:"username"`
 }
 
+// EmployeeAccountResult defines model for EmployeeAccountResult.
+type EmployeeAccountResult struct {
+	// AccountState State of the Keycloak account: PENDING until the last operation with the account is confirmed, ENABLED while the employee works, DISABLED after the dismissal (FR-RM-55).
+	AccountState AccountState `json:"account_state"`
+
+	// AccountUserId Identifier of the Keycloak account, the sub claim of its tokens. Empty until the account is created, kept after the dismissal. Read-only, set by the service.
+	AccountUserId *string `json:"account_user_id,omitempty"`
+
+	// CreatedAt The date and time when the record was created.
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeletedAt The date and time of the soft deletion, the zero time (0001-01-01T00:00:00Z) if the record has never been deleted.
+	DeletedAt time.Time `json:"deleted_at"`
+
+	// DismissalDate Date of dismissal, set by the dismissal. Read-only, set by the service.
+	DismissalDate *openapi_types.Date `json:"dismissal_date,omitempty"`
+
+	// Email Work email address.
+	Email string `json:"email"`
+
+	// EmploymentState EMPLOYED until the employee is dismissed.
+	EmploymentState EmploymentState `json:"employment_state"`
+
+	// FamilyName Family name.
+	FamilyName string `json:"family_name"`
+
+	// GivenName Given name.
+	GivenName string `json:"given_name"`
+
+	// GradeId Identifier of the grade from the assignment in effect today, empty when that assignment has no grade, filled by migration 000014. Read-only, set by the service.
+	GradeId *int64 `json:"grade_id,omitempty"`
+
+	// HireDate Date of hire.
+	HireDate openapi_types.Date `json:"hire_date"`
+
+	// Id Identifier of the employee, assigned by the service.
+	Id int64 `json:"id"`
+
+	// IsDeleted Indicates whether the record has been soft-deleted.
+	IsDeleted bool `json:"is_deleted"`
+
+	// LastChanger UUID of the user or system component that performed the latest change.
+	LastChanger uuid.UUID `json:"last_changer"`
+
+	// MiddleName Middle name, when present.
+	MiddleName *string `json:"middle_name,omitempty"`
+
+	// OrgUnitId Identifier of the unit from the assignment in effect today, filled by migration 000011. Read-only, set by the service.
+	OrgUnitId *int64 `json:"org_unit_id,omitempty"`
+
+	// PersonnelNumber Personnel number, 1 to 10 digits.
+	PersonnelNumber string `json:"personnel_number"`
+
+	// PositionId Identifier of the position from the assignment in effect today, filled by migration 000011. Read-only, set by the service.
+	PositionId *int64 `json:"position_id,omitempty"`
+
+	// Revision The sequential number of the latest revision applied to this record.
+	Revision int32 `json:"revision"`
+
+	// TemporaryPassword Returned to the HR administrator only when this operation successfully creates a Keycloak account. Display it once and discard it after closing the dialog. Keycloak requires the employee to change it at the first login.
+	TemporaryPassword *string `json:"temporary_password,omitempty"`
+
+	// UpdatedAt The date and time when the record was last changed.
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// Username Login in Keycloak, cannot be changed after creation.
+	Username string `json:"username"`
+}
+
 // EmployeeDismissal defines model for EmployeeDismissal.
 type EmployeeDismissal struct {
 	// DismissalDate Last day of employment, not earlier than the hire date.
@@ -220,6 +289,9 @@ type RevisionNumber = int32
 
 // UpdateMask defines model for UpdateMask.
 type UpdateMask = string
+
+// SuccessWithEmployeeAccount defines model for SuccessWithEmployeeAccount.
+type SuccessWithEmployeeAccount = EmployeeAccountResult
 
 // SuccessWithEmployeeRevision One change of a employee. This model is read-only.
 type SuccessWithEmployeeRevision = EmployeeRevision

@@ -30,6 +30,7 @@ __all__ = [
     "ApiException",
     "AccountState",
     "Employee",
+    "EmployeeAccountResult",
     "EmployeeDismissal",
     "EmployeeRevision",
     "EmploymentState",
@@ -57,6 +58,7 @@ from reference_manager.employee.exceptions import ApiException as ApiException
 # import models into sdk package
 from reference_manager.employee.models.account_state import AccountState as AccountState
 from reference_manager.employee.models.employee import Employee as Employee
+from reference_manager.employee.models.employee_account_result import EmployeeAccountResult as EmployeeAccountResult
 from reference_manager.employee.models.employee_dismissal import EmployeeDismissal as EmployeeDismissal
 from reference_manager.employee.models.employee_revision import EmployeeRevision as EmployeeRevision
 from reference_manager.employee.models.employment_state import EmploymentState as EmploymentState

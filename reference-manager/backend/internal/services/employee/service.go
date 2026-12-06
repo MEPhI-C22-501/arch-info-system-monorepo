@@ -68,7 +68,7 @@ func NewService(
 
 // Create stores the employee with the account PENDING, then creates the account in Keycloak and enables it (FR-RM-53).
 // When Keycloak is unavailable the record stays PENDING and the client repeats the operation with SyncAccount (FR-RM-55).
-func (s *Service) Create(ctx context.Context, fields *employeedmn.Fields) (*record.Expanded[employeedmn.Fields], error) {
+func (s *Service) Create(ctx context.Context, fields *employeedmn.Fields) (*employeedmn.AccountResult, error) {
 	changer, err := s.Authorize(ctx, access.LevelCreate)
 	if err != nil {
 		return nil, err
@@ -84,7 +84,7 @@ func (s *Service) Create(ctx context.Context, fields *employeedmn.Fields) (*reco
 
 // Update changes the fields of the mask. New names or a new email are passed to the account (FR-RM-57),
 // a pending operation with the account is repeated as well.
-func (s *Service) Update(ctx context.Context, request *record.UpdateRequest[employeedmn.Fields]) (*record.Expanded[employeedmn.Fields], error) {
+func (s *Service) Update(ctx context.Context, request *record.UpdateRequest[employeedmn.Fields]) (*employeedmn.AccountResult, error) {
 	changer, err := s.Authorize(ctx, access.LevelUpdate)
 	if err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func (s *Service) Update(ctx context.Context, request *record.UpdateRequest[empl
 	}
 
 	if updated.Fields.AccountState != employeedmn.AccountPending && !touchesAccount(request.UpdateMask) {
-		return updated, nil
+		return &employeedmn.AccountResult{Expanded: updated}, nil
 	}
 
 	return s.provision(ctx, updated, changer)
@@ -164,12 +164,17 @@ func (s *Service) Dismiss(ctx context.Context, id int64, dismissalDate time.Time
 		return nil, err
 	}
 
-	return s.provision(ctx, dismissed, changer)
+	result, err := s.provision(ctx, dismissed, changer)
+	if err != nil {
+		return nil, err
+	}
+
+	return result.Expanded, nil
 }
 
 // SyncAccount repeats the pending operation with the account (FR-RM-56). It is safe for any employee:
 // the account is found by its identifier or username, a second account is never created.
-func (s *Service) SyncAccount(ctx context.Context, id int64) (*record.Expanded[employeedmn.Fields], error) {
+func (s *Service) SyncAccount(ctx context.Context, id int64) (*employeedmn.AccountResult, error) {
 	changer, err := s.Authorize(ctx, access.LevelUpdate)
 	if err != nil {
 		return nil, err
@@ -187,8 +192,8 @@ func (s *Service) SyncAccount(ctx context.Context, id int64) (*record.Expanded[e
 // for every working employee, it is enabled while the employee works and disabled after the dismissal, its names
 // and email follow the record. Any failure of Keycloak leaves the record PENDING and is reported as ErrUnavailable,
 // a username taken by a foreign account as ErrFailedPrecondition (FR-RM-55).
-func (s *Service) provision(ctx context.Context, current *record.Expanded[employeedmn.Fields], changer uuid.UUID) (*record.Expanded[employeedmn.Fields], error) {
-	account, err := s.syncAccount(ctx, &current.Fields)
+func (s *Service) provision(ctx context.Context, current *record.Expanded[employeedmn.Fields], changer uuid.UUID) (*employeedmn.AccountResult, error) {
+	account, password, err := s.syncAccount(ctx, &current.Fields)
 	if err != nil {
 		s.log.WarnContext(ctx, "account operation is pending",
 			slog.Int64("employee_id", current.ID), slog.String("username", current.Fields.Username), slog.String("error", err.Error()))
@@ -223,36 +228,41 @@ func (s *Service) provision(ctx context.Context, current *record.Expanded[employ
 		}
 	}
 
-	if current.Fields.AccountState == state && equalPtr(current.Fields.AccountUserID, accountID) {
-		return current, nil
+	if current.Fields.AccountState != state || !equalPtr(current.Fields.AccountUserID, accountID) {
+		current, err = s.Modify(ctx, current.ID, changer, func(m *record.Record[employeedmn.Fields]) error {
+			m.Fields.AccountState = state
+			m.Fields.AccountUserID = accountID
+
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	return s.Modify(ctx, current.ID, changer, func(m *record.Record[employeedmn.Fields]) error {
-		m.Fields.AccountState = state
-		m.Fields.AccountUserID = accountID
-
-		return nil
-	})
+	return &employeedmn.AccountResult{Expanded: current, TemporaryPassword: password}, nil
 }
 
 // syncAccount finds or creates the account and pushes the record to it. A dismissed employee without an account
 // gets none, there is nothing to block.
-func (s *Service) syncAccount(ctx context.Context, f *employeedmn.Fields) (*keycloak.Account, error) {
+func (s *Service) syncAccount(ctx context.Context, f *employeedmn.Fields) (*keycloak.Account, string, error) {
 	wantEnabled := f.EmploymentState == employeedmn.StateEmployed
 
 	account, err := s.findAccount(ctx, f)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+
+	var password string
 
 	if account == nil {
 		if !wantEnabled {
-			return nil, nil
+			return nil, "", nil
 		}
 
-		password, err := keycloak.TemporaryPassword()
+		password, err = keycloak.TemporaryPassword()
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 
 		// created disabled, enabled by the update below once it exists (FR-RM-53)
@@ -265,7 +275,7 @@ func (s *Service) syncAccount(ctx context.Context, f *employeedmn.Fields) (*keyc
 
 		account.ID, err = s.accounts.Create(ctx, account, password)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
 
@@ -275,10 +285,10 @@ func (s *Service) syncAccount(ctx context.Context, f *employeedmn.Fields) (*keyc
 	account.Enabled = wantEnabled
 
 	if err := s.accounts.Update(ctx, account); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
-	return account, nil
+	return account, password, nil
 }
 
 // findAccount returns the account linked to the record. Without a link (the creation was interrupted before

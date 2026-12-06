@@ -20,6 +20,11 @@ import {
     EmployeeToJSON,
 } from '../models/Employee';
 import {
+    type EmployeeAccountResult,
+    EmployeeAccountResultFromJSON,
+    EmployeeAccountResultToJSON,
+} from '../models/EmployeeAccountResult';
+import {
     type EmployeeDismissal,
     EmployeeDismissalFromJSON,
     EmployeeDismissalToJSON,
@@ -248,18 +253,18 @@ export class DefaultApi extends runtime.BaseAPI {
      * Creates a employee with revision number 1.
      * Create a new employee
      */
-    async createEmployeeRaw(requestParameters: CreateEmployeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ExpandedEmployee>> {
+    async createEmployeeRaw(requestParameters: CreateEmployeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<EmployeeAccountResult>> {
         const requestOptions = await this.createEmployeeRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
-        return new runtime.JSONApiResponse(response, (jsonValue) => ExpandedEmployeeFromJSON(jsonValue));
+        return new runtime.JSONApiResponse(response, (jsonValue) => EmployeeAccountResultFromJSON(jsonValue));
     }
 
     /**
      * Creates a employee with revision number 1.
      * Create a new employee
      */
-    async createEmployee(requestParameters: CreateEmployeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ExpandedEmployee> {
+    async createEmployee(requestParameters: CreateEmployeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<EmployeeAccountResult> {
         const response = await this.createEmployeeRaw(requestParameters, initOverrides);
         return await response.value();
     }
@@ -779,18 +784,18 @@ export class DefaultApi extends runtime.BaseAPI {
      * Brings the Keycloak account in line with the record: creates it when it is missing, enables it while the employee works, disables it after the dismissal and passes the names and the email. Safe to repeat, a second account is never created (FR-RM-56).
      * Repeat the pending operation with the Keycloak account
      */
-    async syncEmployeeAccountRaw(requestParameters: SyncEmployeeAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ExpandedEmployee>> {
+    async syncEmployeeAccountRaw(requestParameters: SyncEmployeeAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<EmployeeAccountResult>> {
         const requestOptions = await this.syncEmployeeAccountRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
-        return new runtime.JSONApiResponse(response, (jsonValue) => ExpandedEmployeeFromJSON(jsonValue));
+        return new runtime.JSONApiResponse(response, (jsonValue) => EmployeeAccountResultFromJSON(jsonValue));
     }
 
     /**
      * Brings the Keycloak account in line with the record: creates it when it is missing, enables it while the employee works, disables it after the dismissal and passes the names and the email. Safe to repeat, a second account is never created (FR-RM-56).
      * Repeat the pending operation with the Keycloak account
      */
-    async syncEmployeeAccount(requestParameters: SyncEmployeeAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ExpandedEmployee> {
+    async syncEmployeeAccount(requestParameters: SyncEmployeeAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<EmployeeAccountResult> {
         const response = await this.syncEmployeeAccountRaw(requestParameters, initOverrides);
         return await response.value();
     }
@@ -850,18 +855,18 @@ export class DefaultApi extends runtime.BaseAPI {
      * Partially updates the employee, only the fields of the update mask change. A new revision records the difference.
      * Update a employee
      */
-    async updateEmployeeRaw(requestParameters: UpdateEmployeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ExpandedEmployee>> {
+    async updateEmployeeRaw(requestParameters: UpdateEmployeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<EmployeeAccountResult>> {
         const requestOptions = await this.updateEmployeeRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
-        return new runtime.JSONApiResponse(response, (jsonValue) => ExpandedEmployeeFromJSON(jsonValue));
+        return new runtime.JSONApiResponse(response, (jsonValue) => EmployeeAccountResultFromJSON(jsonValue));
     }
 
     /**
      * Partially updates the employee, only the fields of the update mask change. A new revision records the difference.
      * Update a employee
      */
-    async updateEmployee(requestParameters: UpdateEmployeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ExpandedEmployee> {
+    async updateEmployee(requestParameters: UpdateEmployeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<EmployeeAccountResult> {
         const response = await this.updateEmployeeRaw(requestParameters, initOverrides);
         return await response.value();
     }
