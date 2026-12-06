@@ -76,7 +76,9 @@ def main():
             if old.get('commit')==commit and old.get('inputTreeSha256')==report['inputTreeSha256']:
                 names={x['name'] for x in report['stages']}
                 report['stages']=[x for x in old['stages'] if x['name'] not in names]+report['stages']
-                if 'tests' in old:report['tests']=old['tests']
+                if 'tests' in old:
+                    report['tests']=old['tests']
+                    report['environment']['testsDatabase']=old.get('environment',{}).get('testsDatabase','unknown')
     report['passed']=not any(x['status']=='failed' for x in report['stages']) if not args.finalize else None
     name='oidc-verification.json' if args.oidc else 'current-verification.json'
     if args.finalize:name='artifact-index-run.json'

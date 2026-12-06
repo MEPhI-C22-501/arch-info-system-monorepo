@@ -39,8 +39,18 @@ try{
   await commit(()=>page.locator('[data-extra=new-item]').click(),'/draft');
   assert.equal(await page.locator('[data-item][data-field=name]').count(),1);
  }
- // Switch project inside decomposition; changes must remain isolated.
- await page.locator('#working-project').selectOption(ids[0]);await page.waitForFunction(()=>document.querySelector('[data-item][data-field=name]')?.value==='Первый анализ');
+ // Project switching must work while the separate budget request is still in flight.
+ let releaseBudget;
+ const holdBudget=new Promise(resolve=>{releaseBudget=resolve});
+ const delayBudget=async route=>{await holdBudget;await route.continue()};
+ await page.route('**/hour-budget',delayBudget);
+ try{
+  await Promise.all([page.waitForRequest(r=>r.url().endsWith('/hour-budget')),page.reload()]);
+  await page.locator('#working-project').selectOption(ids[0]);
+  await page.waitForFunction(()=>document.querySelector('[data-item][data-field=name]')?.value==='Первый анализ');
+ }finally{
+  releaseBudget();await page.unrouteAll({behavior:'wait'});
+ }
  await page.locator('#new-item-name').fill('Тестирование');await page.locator('#new-item-type').selectOption('FEATURE');
  await page.locator('#new-item-start').fill('2026-10-07');await page.locator('#new-item-finish').fill('2026-10-09');
  await commit(()=>page.locator('[data-extra=new-item]').click(),'/draft');

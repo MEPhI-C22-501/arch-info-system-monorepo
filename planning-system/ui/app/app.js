@@ -372,6 +372,7 @@ async function projectContext(){
  try{
   const projects=await api('/api/v1/project-cards');if(request!==contextRequest||!target.isConnected)return;
   target.innerHTML=`<div class="card project-switch"><label class="field">Текущий проект<select id="working-project">${projects.items.map(x=>`<option value="${escape(x.id)}" ${x.id===projectId?'selected':''}>${escape(x.code+' · '+x.name)}</option>`).join('')}</select></label><p class="muted">Все работы, потребности и сроки ниже относятся к этому проекту.</p></div>`;
+  $('working-project').onchange=e=>{projectId=e.target.value;selectedWork=null;void command(async()=>{});};
   const budget=plan ? await api('/api/v1/versions/'+plan.id+'/hour-budget') : projects.items.find(p=>p.id===projectId)?.hourBudgetComparison;
   if(request!==contextRequest||!target.isConnected)return;
   if(budget){
@@ -383,7 +384,6 @@ async function projectContext(){
       <label class="field">Причина изменения<input id="hour-budget-reason" required maxlength="500"></label>
       </div><button data-extra="save-hour-budget" class="primary">Сохранить бюджет</button></details>`:''}</section>`);
   }
-  $('working-project').onchange=e=>{projectId=e.target.value;selectedWork=null;void command(async()=>{});};
  }catch(e){toast(e.message)}
 }
 const dayNumber=value=>Math.floor(Date.parse(value+'T00:00:00Z')/86400000);

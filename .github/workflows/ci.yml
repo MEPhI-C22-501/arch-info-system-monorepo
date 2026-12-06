@@ -6,6 +6,7 @@ on:
       - infra/**
       - planning-system/server/**
       - planning-system/migrations/**
+      - planning-system/ui/app/**
       - task-tracker/backend/**
       - compose.yaml
       - compose.dev.yaml
@@ -22,6 +23,7 @@ on:
       - infra/**
       - planning-system/server/**
       - planning-system/migrations/**
+      - planning-system/ui/app/**
       - task-tracker/backend/**
       - compose.yaml
       - compose.dev.yaml
