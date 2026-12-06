@@ -3,6 +3,7 @@
 /* eslint-disable */
 export * from './AccountState';
 export * from './Employee';
+export * from './EmployeeAccountResult';
 export * from './EmployeeDismissal';
 export * from './EmployeeRevision';
 export * from './EmploymentState';

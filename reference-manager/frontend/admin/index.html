@@ -33,6 +33,15 @@
     <button type="button" id="confirmNo">Отмена</button>
   </div>
 </dialog>
+<dialog id="temporaryPassword" aria-labelledby="temporaryPasswordTitle" aria-describedby="temporaryPasswordHint">
+  <h2 id="temporaryPasswordTitle">Временный пароль сотрудника</h2>
+  <p id="temporaryPasswordHint">Передайте пароль сотруднику. Keycloak попросит сменить его при первом входе. После закрытия окна пароль исчезнет.</p>
+  <p>Логин <code id="temporaryPasswordUsername"></code></p>
+  <p>Пароль <code id="temporaryPasswordValue"></code></p>
+  <form method="dialog" class="toolbar">
+    <button type="submit" autofocus>Закрыть</button>
+  </form>
+</dialog>
 <script src="/admin/js/config.js"></script>
 <script src="/admin/js/dom.js"></script>
 <script src="/admin/js/format.js"></script>

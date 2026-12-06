@@ -1,12 +1,12 @@
 # Переход модулей на назначения Keycloak и профили Reference Manager
 
-В realm `arch-info-system` корневой каталог определяет роли пяти прикладных клиентов, допустимые role scope mappings и audiences. Администраторы Keycloak управляют назначениями после создания учётки. Конвергенция восстанавливает схему клиентов, а назначения тестовым людям и служебным клиентам создаёт только при их первичном создании. Право модуля проверяется по роли его клиента и условиям матрицы модуля.
+В realm `arch-info-system` корневой каталог определяет роли пяти прикладных клиентов, допустимые role scope mappings и audiences. Администраторы Keycloak управляют назначениями после создания учётки. Конвергенция восстанавливает схему клиентов и выдаёт роли новым учёткам по каталогу. Для существующих демо-клиентов действует [разовое дополнение назначений](../docs/runbooks/demo.md). Право модуля проверяется по роли его клиента и условиям матрицы модуля.
 
 | Клиент | Существующее право | Назначение после переноса |
 | --- | --- | --- |
 | Task Tracker | `local_access` с `allowed=true` | `task-tracker`: `MEMBER`, `LEAD`, `ADMIN` |
 | Planning | `R-01`…`R-06` или одноимённая роль Planning из realm | `planning-system`: `PORTFOLIO_OWNER`, `PLANNER`, `PROJECT_MANAGER`, `RESOURCE_MANAGER`, `TEAM_MEMBER`, `MODULE_ADMIN` соответственно |
-| Reference Manager | `reference-reader`, `reference-admin`, `reference-hr-reader`, `reference-hr-admin` из realm | Те же имена в `reference-manager` |
+| Reference Manager | `reference-reader`, `reference-admin`, `reference-hr-reader`, `reference-hr-admin` из realm | Те же имена в `reference-manager`. `reference-profile-reader` определена сразу как роль клиента для чтения профилей. |
 | QA | `qa-viewer`, `qa-tester`, `qa-automation`, `qa-lead`, `qa-admin` по матрице 070 | Те же имена в `qa-system` по согласованным назначениям. Demo-логины не переносятся автоматически. |
 | Reports | `reports-*` из client roles | Существующие назначения сохраняются. Право `cost.read` назначается отдельно после сверки прежних допусков. |
 

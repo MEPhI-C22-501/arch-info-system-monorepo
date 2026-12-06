@@ -1338,11 +1338,16 @@ func (r ListEmployeesResponse) ContentType() string {
 	return ""
 }
 
+// CreateEmployeeResponse201Headers the declared response headers of an HTTP 201 response for CreateEmployee
+type CreateEmployeeResponse201Headers struct {
+	CacheControl string
+}
+
 type CreateEmployeeResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *SuccessWithExpandedEmployee
+	JSON201 *SuccessWithEmployeeAccount
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -1353,10 +1358,12 @@ type CreateEmployeeResponse struct {
 	JSON409 *Error
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateEmployeeResponse201Headers
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r CreateEmployeeResponse) GetJSON201() *SuccessWithExpandedEmployee {
+func (r CreateEmployeeResponse) GetJSON201() *SuccessWithEmployeeAccount {
 	return r.JSON201
 }
 
@@ -1642,11 +1649,16 @@ func (r GetEmployeeResponse) ContentType() string {
 	return ""
 }
 
+// UpdateEmployeeResponse200Headers the declared response headers of an HTTP 200 response for UpdateEmployee
+type UpdateEmployeeResponse200Headers struct {
+	CacheControl string
+}
+
 type UpdateEmployeeResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *SuccessWithExpandedEmployee
+	JSON200 *SuccessWithEmployeeAccount
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -1659,10 +1671,12 @@ type UpdateEmployeeResponse struct {
 	JSON409 *Error
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *UpdateEmployeeResponse200Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r UpdateEmployeeResponse) GetJSON200() *SuccessWithExpandedEmployee {
+func (r UpdateEmployeeResponse) GetJSON200() *SuccessWithEmployeeAccount {
 	return r.JSON200
 }
 
@@ -1960,11 +1974,16 @@ func (r GetEmployeeRevisionResponse) ContentType() string {
 	return ""
 }
 
+// SyncEmployeeAccountResponse200Headers the declared response headers of an HTTP 200 response for SyncEmployeeAccount
+type SyncEmployeeAccountResponse200Headers struct {
+	CacheControl string
+}
+
 type SyncEmployeeAccountResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *SuccessWithExpandedEmployee
+	JSON200 *SuccessWithEmployeeAccount
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -1977,10 +1996,12 @@ type SyncEmployeeAccountResponse struct {
 	JSON409 *Error
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SyncEmployeeAccountResponse200Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r SyncEmployeeAccountResponse) GetJSON200() *SuccessWithExpandedEmployee {
+func (r SyncEmployeeAccountResponse) GetJSON200() *SuccessWithEmployeeAccount {
 	return r.JSON200
 }
 
@@ -2305,7 +2326,7 @@ func ParseCreateEmployeeResponse(rsp *http.Response) (*CreateEmployeeResponse, e
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest SuccessWithExpandedEmployee
+		var dest SuccessWithEmployeeAccount
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2346,6 +2367,19 @@ func ParseCreateEmployeeResponse(rsp *http.Response) (*CreateEmployeeResponse, e
 		}
 		response.JSON500 = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateEmployeeResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = value
+		}
+		response.Headers201 = &headers
 	}
 
 	return response, nil
@@ -2558,7 +2592,7 @@ func ParseUpdateEmployeeResponse(rsp *http.Response) (*UpdateEmployeeResponse, e
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest SuccessWithExpandedEmployee
+		var dest SuccessWithEmployeeAccount
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2606,6 +2640,19 @@ func ParseUpdateEmployeeResponse(rsp *http.Response) (*UpdateEmployeeResponse, e
 		}
 		response.JSON500 = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers UpdateEmployeeResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil
@@ -2816,7 +2863,7 @@ func ParseSyncEmployeeAccountResponse(rsp *http.Response) (*SyncEmployeeAccountR
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest SuccessWithExpandedEmployee
+		var dest SuccessWithEmployeeAccount
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2864,6 +2911,19 @@ func ParseSyncEmployeeAccountResponse(rsp *http.Response) (*SyncEmployeeAccountR
 		}
 		response.JSON500 = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SyncEmployeeAccountResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

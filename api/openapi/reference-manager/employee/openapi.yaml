@@ -25,7 +25,7 @@ paths:
               $ref: '#/components/schemas/Employee'
       responses:
         '201':
-          $ref: '#/components/responses/SuccessWithExpandedEmployee'
+          $ref: '#/components/responses/SuccessWithEmployeeAccount'
         '400':
           description: Bad Request. Invalid input data, validation errors with details per field, or a malformed request body.
           $ref: '#/components/responses/Error'
@@ -142,7 +142,7 @@ paths:
               $ref: '#/components/schemas/Employee'
       responses:
         '200':
-          $ref: '#/components/responses/SuccessWithExpandedEmployee'
+          $ref: '#/components/responses/SuccessWithEmployeeAccount'
         '400':
           description: Bad Request. Invalid input data, validation errors with details per field, or a malformed update mask.
           $ref: '#/components/responses/Error'
@@ -242,7 +242,7 @@ paths:
         - $ref: '#/components/parameters/EmployeeID'
       responses:
         '200':
-          $ref: '#/components/responses/SuccessWithExpandedEmployee'
+          $ref: '#/components/responses/SuccessWithEmployeeAccount'
         '400':
           description: Bad Request. Invalid input data or the operation is not allowed in the current state.
           $ref: '#/components/responses/Error'
@@ -567,6 +567,19 @@ components:
           description: The date and time of the soft deletion, the zero time (0001-01-01T00:00:00Z) if the record has never been deleted.
           example: "0001-01-01T00:00:00Z"
 
+    EmployeeAccountResult:
+      allOf:
+        - $ref: '#/components/schemas/ExpandedEmployee'
+        - type: object
+          properties:
+            temporary_password:
+              type: string
+              readOnly: true
+              description: >-
+                Returned to the HR administrator only when this operation successfully creates a
+                Keycloak account. Display it once and discard it after closing the dialog.
+                Keycloak requires the employee to change it at the first login.
+
     EmployeeRevision:
       type: object
       description: One change of a employee. This model is read-only.
@@ -745,6 +758,19 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+
+    SuccessWithEmployeeAccount:
+      description: Employee record with the temporary password if a new account was created.
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum: [no-store]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/EmployeeAccountResult'
 
     SuccessWithExpandedEmployee:
       description: Successful response with the expanded employee

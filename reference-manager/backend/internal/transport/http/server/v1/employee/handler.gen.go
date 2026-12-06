@@ -21,17 +21,17 @@ const singular = "employee"
 
 //go:generate go tool mockgen -source=handler.gen.go -destination=mocks/service.go -package=mocks
 type Service interface {
-	Create(ctx context.Context, fields *employeedmn.Fields) (*record.Expanded[employeedmn.Fields], error)
+	Create(ctx context.Context, fields *employeedmn.Fields) (*employeedmn.AccountResult, error)
 	Get(ctx context.Context, id int64, allowDeleted bool) (*record.Expanded[employeedmn.Fields], error)
 	List(ctx context.Context, request *record.ListRequest) (*record.ListPage[employeedmn.Fields], error)
 	Export(ctx context.Context, request *record.ExportRequest) ([]*record.Expanded[employeedmn.Fields], error)
-	Update(ctx context.Context, request *record.UpdateRequest[employeedmn.Fields]) (*record.Expanded[employeedmn.Fields], error)
+	Update(ctx context.Context, request *record.UpdateRequest[employeedmn.Fields]) (*employeedmn.AccountResult, error)
 	Delete(ctx context.Context, id int64) (*record.Expanded[employeedmn.Fields], error)
 	Purge(ctx context.Context, id int64) error
 	GetRevision(ctx context.Context, id int64, revisionNumber int32, allowDeleted bool) (*record.Revision, error)
 	ListRevisions(ctx context.Context, request *record.RevisionListRequest) (*record.RevisionListPage, error)
 	Dismiss(ctx context.Context, id int64, dismissalDate time.Time) (*record.Expanded[employeedmn.Fields], error)
-	SyncAccount(ctx context.Context, id int64) (*record.Expanded[employeedmn.Fields], error)
+	SyncAccount(ctx context.Context, id int64) (*employeedmn.AccountResult, error)
 }
 
 type Handler struct {
@@ -56,8 +56,8 @@ func (h *Handler) CreateEmployee(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	render.Status(r, http.StatusCreated)
-	render.JSON(w, r, expandedToAPI(created))
+	renderAccountResult(w, r, http.StatusCreated, created)
+
 }
 
 func (h *Handler) GetEmployee(w http.ResponseWriter, r *http.Request, id employeev1.EmployeeID, params employeev1.GetEmployeeParams) {
@@ -109,8 +109,8 @@ func (h *Handler) UpdateEmployee(w http.ResponseWriter, r *http.Request, id empl
 		return
 	}
 
-	render.Status(r, http.StatusOK)
-	render.JSON(w, r, expandedToAPI(updated))
+	renderAccountResult(w, r, http.StatusOK, updated)
+
 }
 
 // DeleteEmployee soft-deletes a employee and returns it, with force the record is removed permanently without content.

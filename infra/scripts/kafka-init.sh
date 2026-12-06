@@ -15,7 +15,6 @@ CLUSTER_ID=5L6g3nShT-eMCtK--X86sw
 : "${KAFKA_PLANNING_PASSWORD:?}"
 : "${KAFKA_REPORTS_PASSWORD:?}"
 : "${KAFKA_QA_PASSWORD:?}"
-: "${KAFKA_REFERENCE_MANAGER_PASSWORD:?}"
 : "${KAFKA_EXAMPLE_PASSWORD:?}"
 
 mkdir -p "$CERT_DIR" "$DATA_DIR" "$CFG_DIR"
@@ -41,7 +40,7 @@ fi
 
 jaas() {
   cat <<EOF
-org.apache.kafka.common.security.plain.PlainLoginModule required username="admin" password="${KAFKA_ADMIN_PASSWORD}" user_admin="${KAFKA_ADMIN_PASSWORD}" user_task_tracker="${KAFKA_TASK_TRACKER_PASSWORD}" user_planning="${KAFKA_PLANNING_PASSWORD}" user_reports="${KAFKA_REPORTS_PASSWORD}" user_qa="${KAFKA_QA_PASSWORD}" user_reference_manager="${KAFKA_REFERENCE_MANAGER_PASSWORD}" user_example="${KAFKA_EXAMPLE_PASSWORD}";
+org.apache.kafka.common.security.plain.PlainLoginModule required username="admin" password="${KAFKA_ADMIN_PASSWORD}" user_admin="${KAFKA_ADMIN_PASSWORD}" user_task_tracker="${KAFKA_TASK_TRACKER_PASSWORD}" user_planning="${KAFKA_PLANNING_PASSWORD}" user_reports="${KAFKA_REPORTS_PASSWORD}" user_qa="${KAFKA_QA_PASSWORD}" user_example="${KAFKA_EXAMPLE_PASSWORD}";
 EOF
 }
 

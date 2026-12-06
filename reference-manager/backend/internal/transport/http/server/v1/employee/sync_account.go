@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/render"
 
+	employeedmn "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/internal/domains/employee"
 	recordhndl "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/internal/transport/http/server/v1/record"
 	employeev1 "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/api/v1/employee"
 )
@@ -17,6 +18,14 @@ func (h *Handler) SyncEmployeeAccount(w http.ResponseWriter, r *http.Request, id
 		return
 	}
 
-	render.Status(r, http.StatusOK)
-	render.JSON(w, r, expandedToAPI(synced))
+	renderAccountResult(w, r, http.StatusOK, synced)
+}
+
+func renderAccountResult(w http.ResponseWriter, r *http.Request, status int, result *employeedmn.AccountResult) {
+	w.Header().Set("Cache-Control", "no-store")
+	render.Status(r, status)
+	render.JSON(w, r, struct {
+		employeev1.ExpandedEmployee
+		TemporaryPassword string `json:"temporary_password,omitempty"`
+	}{expandedToAPI(result.Expanded), result.TemporaryPassword})
 }

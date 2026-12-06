@@ -20,6 +20,7 @@ from pydantic import Field, StrictBool, StrictBytes, StrictStr, field_validator
 from typing import Optional, Tuple, Union
 from typing_extensions import Annotated
 from reference_manager.employee.models.employee import Employee
+from reference_manager.employee.models.employee_account_result import EmployeeAccountResult
 from reference_manager.employee.models.employee_dismissal import EmployeeDismissal
 from reference_manager.employee.models.employee_revision import EmployeeRevision
 from reference_manager.employee.models.expanded_employee import ExpandedEmployee
@@ -60,7 +61,7 @@ class DefaultApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ExpandedEmployee:
+    ) -> EmployeeAccountResult:
         """Create a new employee
 
         Creates a employee with revision number 1.
@@ -98,7 +99,7 @@ class DefaultApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '201': "ExpandedEmployee",
+            '201': "EmployeeAccountResult",
             '400': "Error",
             '401': "Error",
             '403': "Error",
@@ -132,7 +133,7 @@ class DefaultApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[ExpandedEmployee]:
+    ) -> ApiResponse[EmployeeAccountResult]:
         """Create a new employee
 
         Creates a employee with revision number 1.
@@ -170,7 +171,7 @@ class DefaultApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '201': "ExpandedEmployee",
+            '201': "EmployeeAccountResult",
             '400': "Error",
             '401': "Error",
             '403': "Error",
@@ -242,7 +243,7 @@ class DefaultApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '201': "ExpandedEmployee",
+            '201': "EmployeeAccountResult",
             '400': "Error",
             '401': "Error",
             '403': "Error",
@@ -2610,7 +2611,7 @@ class DefaultApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ExpandedEmployee:
+    ) -> EmployeeAccountResult:
         """Repeat the pending operation with the Keycloak account
 
         Brings the Keycloak account in line with the record: creates it when it is missing, enables it while the employee works, disables it after the dismissal and passes the names and the email. Safe to repeat, a second account is never created (FR-RM-56).
@@ -2648,7 +2649,7 @@ class DefaultApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "ExpandedEmployee",
+            '200': "EmployeeAccountResult",
             '400': "Error",
             '401': "Error",
             '403': "Error",
@@ -2683,7 +2684,7 @@ class DefaultApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[ExpandedEmployee]:
+    ) -> ApiResponse[EmployeeAccountResult]:
         """Repeat the pending operation with the Keycloak account
 
         Brings the Keycloak account in line with the record: creates it when it is missing, enables it while the employee works, disables it after the dismissal and passes the names and the email. Safe to repeat, a second account is never created (FR-RM-56).
@@ -2721,7 +2722,7 @@ class DefaultApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "ExpandedEmployee",
+            '200': "EmployeeAccountResult",
             '400': "Error",
             '401': "Error",
             '403': "Error",
@@ -2794,7 +2795,7 @@ class DefaultApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "ExpandedEmployee",
+            '200': "EmployeeAccountResult",
             '400': "Error",
             '401': "Error",
             '403': "Error",
@@ -2892,7 +2893,7 @@ class DefaultApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ExpandedEmployee:
+    ) -> EmployeeAccountResult:
         """Update a employee
 
         Partially updates the employee, only the fields of the update mask change. A new revision records the difference.
@@ -2936,7 +2937,7 @@ class DefaultApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "ExpandedEmployee",
+            '200': "EmployeeAccountResult",
             '400': "Error",
             '401': "Error",
             '403': "Error",
@@ -2973,7 +2974,7 @@ class DefaultApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[ExpandedEmployee]:
+    ) -> ApiResponse[EmployeeAccountResult]:
         """Update a employee
 
         Partially updates the employee, only the fields of the update mask change. A new revision records the difference.
@@ -3017,7 +3018,7 @@ class DefaultApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "ExpandedEmployee",
+            '200': "EmployeeAccountResult",
             '400': "Error",
             '401': "Error",
             '403': "Error",
@@ -3098,7 +3099,7 @@ class DefaultApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "ExpandedEmployee",
+            '200': "EmployeeAccountResult",
             '400': "Error",
             '401': "Error",
             '403': "Error",

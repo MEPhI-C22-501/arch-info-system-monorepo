@@ -15,6 +15,7 @@
 # import models into model package
 from reference_manager.employee.models.account_state import AccountState
 from reference_manager.employee.models.employee import Employee
+from reference_manager.employee.models.employee_account_result import EmployeeAccountResult
 from reference_manager.employee.models.employee_dismissal import EmployeeDismissal
 from reference_manager.employee.models.employee_revision import EmployeeRevision
 from reference_manager.employee.models.employment_state import EmploymentState

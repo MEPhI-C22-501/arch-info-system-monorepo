@@ -204,7 +204,8 @@ var Catalogs = []Catalog{
 		}, {
 			Path: "syncAccount", OperationID: "syncEmployeeAccount", Summary: "Repeat the pending operation with the Keycloak account",
 			Description:   "Brings the Keycloak account in line with the record: creates it when it is missing, enables it while the employee works, disables it after the dismissal and passes the names and the email. Safe to repeat, a second account is never created (FR-RM-56).",
-			ServiceMethod: "SyncAccount(ctx context.Context, id int64) (*record.Expanded[employeedmn.Fields], error)",
+			ResultSchema:  "EmployeeAccountResult",
+			ServiceMethod: "SyncAccount(ctx context.Context, id int64) (*employeedmn.AccountResult, error)",
 		}},
 	},
 	{

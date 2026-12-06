@@ -1,4 +1,5 @@
-# Команда reference-manager: PostgreSQL с диском, миграция, backend, frontend и Services.
+# Мок reference-manager: PostgreSQL, миграция, backend и frontend.
+# Бакет S3 и пробы /readyz и /livez относятся к образу мока.
 # StatefulSet поддерживает PostgreSQL; volumeClaimTemplates создаёт постоянный диск (PVC).
 apiVersion: apps/v1
 kind: StatefulSet

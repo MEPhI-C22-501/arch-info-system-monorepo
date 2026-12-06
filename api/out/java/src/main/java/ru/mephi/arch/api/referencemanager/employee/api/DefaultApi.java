@@ -19,6 +19,7 @@ import ru.mephi.arch.api.referencemanager.employee.Configuration;
 import ru.mephi.arch.api.referencemanager.employee.Pair;
 
 import ru.mephi.arch.api.referencemanager.employee.model.Employee;
+import ru.mephi.arch.api.referencemanager.employee.model.EmployeeAccountResult;
 import ru.mephi.arch.api.referencemanager.employee.model.EmployeeDismissal;
 import ru.mephi.arch.api.referencemanager.employee.model.EmployeeRevision;
 import ru.mephi.arch.api.referencemanager.employee.model.Error;
@@ -174,10 +175,10 @@ public class DefaultApi {
    * Create a new employee
    * Creates a employee with revision number 1.
    * @param employee  (required)
-   * @return ExpandedEmployee
+   * @return EmployeeAccountResult
    * @throws ApiException if fails to make API call
    */
-  public ExpandedEmployee createEmployee(@jakarta.annotation.Nonnull Employee employee) throws ApiException {
+  public EmployeeAccountResult createEmployee(@jakarta.annotation.Nonnull Employee employee) throws ApiException {
     return createEmployee(employee, null);
   }
 
@@ -186,11 +187,11 @@ public class DefaultApi {
    * Creates a employee with revision number 1.
    * @param employee  (required)
    * @param headers Optional headers to include in the request
-   * @return ExpandedEmployee
+   * @return EmployeeAccountResult
    * @throws ApiException if fails to make API call
    */
-  public ExpandedEmployee createEmployee(@jakarta.annotation.Nonnull Employee employee, Map<String, String> headers) throws ApiException {
-    ApiResponse<ExpandedEmployee> localVarResponse = createEmployeeWithHttpInfo(employee, headers);
+  public EmployeeAccountResult createEmployee(@jakarta.annotation.Nonnull Employee employee, Map<String, String> headers) throws ApiException {
+    ApiResponse<EmployeeAccountResult> localVarResponse = createEmployeeWithHttpInfo(employee, headers);
     return localVarResponse.getData();
   }
 
@@ -198,10 +199,10 @@ public class DefaultApi {
    * Create a new employee
    * Creates a employee with revision number 1.
    * @param employee  (required)
-   * @return ApiResponse&lt;ExpandedEmployee&gt;
+   * @return ApiResponse&lt;EmployeeAccountResult&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<ExpandedEmployee> createEmployeeWithHttpInfo(@jakarta.annotation.Nonnull Employee employee) throws ApiException {
+  public ApiResponse<EmployeeAccountResult> createEmployeeWithHttpInfo(@jakarta.annotation.Nonnull Employee employee) throws ApiException {
     return createEmployeeWithHttpInfo(employee, null);
   }
 
@@ -210,10 +211,10 @@ public class DefaultApi {
    * Creates a employee with revision number 1.
    * @param employee  (required)
    * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;ExpandedEmployee&gt;
+   * @return ApiResponse&lt;EmployeeAccountResult&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<ExpandedEmployee> createEmployeeWithHttpInfo(@jakarta.annotation.Nonnull Employee employee, Map<String, String> headers) throws ApiException {
+  public ApiResponse<EmployeeAccountResult> createEmployeeWithHttpInfo(@jakarta.annotation.Nonnull Employee employee, Map<String, String> headers) throws ApiException {
     HttpRequest.Builder localVarRequestBuilder = createEmployeeRequestBuilder(employee, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
@@ -229,7 +230,7 @@ public class DefaultApi {
         }
         localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
         if (localVarResponseBody == null) {
-          return new ApiResponse<ExpandedEmployee>(
+          return new ApiResponse<EmployeeAccountResult>(
               localVarResponse.statusCode(),
               localVarResponse.headers().map(),
               null
@@ -239,10 +240,10 @@ public class DefaultApi {
 
 
         String responseBody = new String(localVarResponseBody.readAllBytes());
-        ExpandedEmployee responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<ExpandedEmployee>() {});
+        EmployeeAccountResult responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<EmployeeAccountResult>() {});
 
 
-        return new ApiResponse<ExpandedEmployee>(
+        return new ApiResponse<EmployeeAccountResult>(
             localVarResponse.statusCode(),
             localVarResponse.headers().map(),
             responseValue
@@ -1307,10 +1308,10 @@ public class DefaultApi {
    * Repeat the pending operation with the Keycloak account
    * Brings the Keycloak account in line with the record: creates it when it is missing, enables it while the employee works, disables it after the dismissal and passes the names and the email. Safe to repeat, a second account is never created (FR-RM-56).
    * @param employeeID Identifier of the employee, a positive integer. (required)
-   * @return ExpandedEmployee
+   * @return EmployeeAccountResult
    * @throws ApiException if fails to make API call
    */
-  public ExpandedEmployee syncEmployeeAccount(@jakarta.annotation.Nonnull Long employeeID) throws ApiException {
+  public EmployeeAccountResult syncEmployeeAccount(@jakarta.annotation.Nonnull Long employeeID) throws ApiException {
     return syncEmployeeAccount(employeeID, null);
   }
 
@@ -1319,11 +1320,11 @@ public class DefaultApi {
    * Brings the Keycloak account in line with the record: creates it when it is missing, enables it while the employee works, disables it after the dismissal and passes the names and the email. Safe to repeat, a second account is never created (FR-RM-56).
    * @param employeeID Identifier of the employee, a positive integer. (required)
    * @param headers Optional headers to include in the request
-   * @return ExpandedEmployee
+   * @return EmployeeAccountResult
    * @throws ApiException if fails to make API call
    */
-  public ExpandedEmployee syncEmployeeAccount(@jakarta.annotation.Nonnull Long employeeID, Map<String, String> headers) throws ApiException {
-    ApiResponse<ExpandedEmployee> localVarResponse = syncEmployeeAccountWithHttpInfo(employeeID, headers);
+  public EmployeeAccountResult syncEmployeeAccount(@jakarta.annotation.Nonnull Long employeeID, Map<String, String> headers) throws ApiException {
+    ApiResponse<EmployeeAccountResult> localVarResponse = syncEmployeeAccountWithHttpInfo(employeeID, headers);
     return localVarResponse.getData();
   }
 
@@ -1331,10 +1332,10 @@ public class DefaultApi {
    * Repeat the pending operation with the Keycloak account
    * Brings the Keycloak account in line with the record: creates it when it is missing, enables it while the employee works, disables it after the dismissal and passes the names and the email. Safe to repeat, a second account is never created (FR-RM-56).
    * @param employeeID Identifier of the employee, a positive integer. (required)
-   * @return ApiResponse&lt;ExpandedEmployee&gt;
+   * @return ApiResponse&lt;EmployeeAccountResult&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<ExpandedEmployee> syncEmployeeAccountWithHttpInfo(@jakarta.annotation.Nonnull Long employeeID) throws ApiException {
+  public ApiResponse<EmployeeAccountResult> syncEmployeeAccountWithHttpInfo(@jakarta.annotation.Nonnull Long employeeID) throws ApiException {
     return syncEmployeeAccountWithHttpInfo(employeeID, null);
   }
 
@@ -1343,10 +1344,10 @@ public class DefaultApi {
    * Brings the Keycloak account in line with the record: creates it when it is missing, enables it while the employee works, disables it after the dismissal and passes the names and the email. Safe to repeat, a second account is never created (FR-RM-56).
    * @param employeeID Identifier of the employee, a positive integer. (required)
    * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;ExpandedEmployee&gt;
+   * @return ApiResponse&lt;EmployeeAccountResult&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<ExpandedEmployee> syncEmployeeAccountWithHttpInfo(@jakarta.annotation.Nonnull Long employeeID, Map<String, String> headers) throws ApiException {
+  public ApiResponse<EmployeeAccountResult> syncEmployeeAccountWithHttpInfo(@jakarta.annotation.Nonnull Long employeeID, Map<String, String> headers) throws ApiException {
     HttpRequest.Builder localVarRequestBuilder = syncEmployeeAccountRequestBuilder(employeeID, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
@@ -1362,7 +1363,7 @@ public class DefaultApi {
         }
         localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
         if (localVarResponseBody == null) {
-          return new ApiResponse<ExpandedEmployee>(
+          return new ApiResponse<EmployeeAccountResult>(
               localVarResponse.statusCode(),
               localVarResponse.headers().map(),
               null
@@ -1372,10 +1373,10 @@ public class DefaultApi {
 
 
         String responseBody = new String(localVarResponseBody.readAllBytes());
-        ExpandedEmployee responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<ExpandedEmployee>() {});
+        EmployeeAccountResult responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<EmployeeAccountResult>() {});
 
 
-        return new ApiResponse<ExpandedEmployee>(
+        return new ApiResponse<EmployeeAccountResult>(
             localVarResponse.statusCode(),
             localVarResponse.headers().map(),
             responseValue
@@ -1427,10 +1428,10 @@ public class DefaultApi {
    * @param employeeID Identifier of the employee, a positive integer. (required)
    * @param employee  (required)
    * @param updateMask Comma-separated list of the fields to update. If the parameter is omitted or set to &#x60;*&#x60;, all updatable fields passed in the request body are updated.  (optional)
-   * @return ExpandedEmployee
+   * @return EmployeeAccountResult
    * @throws ApiException if fails to make API call
    */
-  public ExpandedEmployee updateEmployee(@jakarta.annotation.Nonnull Long employeeID, @jakarta.annotation.Nonnull Employee employee, @jakarta.annotation.Nullable String updateMask) throws ApiException {
+  public EmployeeAccountResult updateEmployee(@jakarta.annotation.Nonnull Long employeeID, @jakarta.annotation.Nonnull Employee employee, @jakarta.annotation.Nullable String updateMask) throws ApiException {
     return updateEmployee(employeeID, employee, updateMask, null);
   }
 
@@ -1441,11 +1442,11 @@ public class DefaultApi {
    * @param employee  (required)
    * @param updateMask Comma-separated list of the fields to update. If the parameter is omitted or set to &#x60;*&#x60;, all updatable fields passed in the request body are updated.  (optional)
    * @param headers Optional headers to include in the request
-   * @return ExpandedEmployee
+   * @return EmployeeAccountResult
    * @throws ApiException if fails to make API call
    */
-  public ExpandedEmployee updateEmployee(@jakarta.annotation.Nonnull Long employeeID, @jakarta.annotation.Nonnull Employee employee, @jakarta.annotation.Nullable String updateMask, Map<String, String> headers) throws ApiException {
-    ApiResponse<ExpandedEmployee> localVarResponse = updateEmployeeWithHttpInfo(employeeID, employee, updateMask, headers);
+  public EmployeeAccountResult updateEmployee(@jakarta.annotation.Nonnull Long employeeID, @jakarta.annotation.Nonnull Employee employee, @jakarta.annotation.Nullable String updateMask, Map<String, String> headers) throws ApiException {
+    ApiResponse<EmployeeAccountResult> localVarResponse = updateEmployeeWithHttpInfo(employeeID, employee, updateMask, headers);
     return localVarResponse.getData();
   }
 
@@ -1455,10 +1456,10 @@ public class DefaultApi {
    * @param employeeID Identifier of the employee, a positive integer. (required)
    * @param employee  (required)
    * @param updateMask Comma-separated list of the fields to update. If the parameter is omitted or set to &#x60;*&#x60;, all updatable fields passed in the request body are updated.  (optional)
-   * @return ApiResponse&lt;ExpandedEmployee&gt;
+   * @return ApiResponse&lt;EmployeeAccountResult&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<ExpandedEmployee> updateEmployeeWithHttpInfo(@jakarta.annotation.Nonnull Long employeeID, @jakarta.annotation.Nonnull Employee employee, @jakarta.annotation.Nullable String updateMask) throws ApiException {
+  public ApiResponse<EmployeeAccountResult> updateEmployeeWithHttpInfo(@jakarta.annotation.Nonnull Long employeeID, @jakarta.annotation.Nonnull Employee employee, @jakarta.annotation.Nullable String updateMask) throws ApiException {
     return updateEmployeeWithHttpInfo(employeeID, employee, updateMask, null);
   }
 
@@ -1469,10 +1470,10 @@ public class DefaultApi {
    * @param employee  (required)
    * @param updateMask Comma-separated list of the fields to update. If the parameter is omitted or set to &#x60;*&#x60;, all updatable fields passed in the request body are updated.  (optional)
    * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;ExpandedEmployee&gt;
+   * @return ApiResponse&lt;EmployeeAccountResult&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<ExpandedEmployee> updateEmployeeWithHttpInfo(@jakarta.annotation.Nonnull Long employeeID, @jakarta.annotation.Nonnull Employee employee, @jakarta.annotation.Nullable String updateMask, Map<String, String> headers) throws ApiException {
+  public ApiResponse<EmployeeAccountResult> updateEmployeeWithHttpInfo(@jakarta.annotation.Nonnull Long employeeID, @jakarta.annotation.Nonnull Employee employee, @jakarta.annotation.Nullable String updateMask, Map<String, String> headers) throws ApiException {
     HttpRequest.Builder localVarRequestBuilder = updateEmployeeRequestBuilder(employeeID, employee, updateMask, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
@@ -1488,7 +1489,7 @@ public class DefaultApi {
         }
         localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
         if (localVarResponseBody == null) {
-          return new ApiResponse<ExpandedEmployee>(
+          return new ApiResponse<EmployeeAccountResult>(
               localVarResponse.statusCode(),
               localVarResponse.headers().map(),
               null
@@ -1498,10 +1499,10 @@ public class DefaultApi {
 
 
         String responseBody = new String(localVarResponseBody.readAllBytes());
-        ExpandedEmployee responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<ExpandedEmployee>() {});
+        EmployeeAccountResult responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<EmployeeAccountResult>() {});
 
 
-        return new ApiResponse<ExpandedEmployee>(
+        return new ApiResponse<EmployeeAccountResult>(
             localVarResponse.statusCode(),
             localVarResponse.headers().map(),
             responseValue

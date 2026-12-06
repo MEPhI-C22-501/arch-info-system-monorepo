@@ -25,6 +25,12 @@ const (
 	AccountDisabled = "DISABLED"
 )
 
+// AccountResult is returned by HR operations that can create a Keycloak account.
+type AccountResult struct {
+	*record.Expanded[Fields]
+	TemporaryPassword string `json:"-"`
+}
+
 // validate keeps the employment state and the dismissal date consistent.
 func validate(_ context.Context, _ postgres.Querier, next, _ *record.Record[Fields]) error {
 	errs := &record.ValidationError{}

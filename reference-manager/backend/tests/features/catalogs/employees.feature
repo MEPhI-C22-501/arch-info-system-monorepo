@@ -31,6 +31,7 @@ Feature: Employees
         "employment_state": "EMPLOYED",
         "account_state": "ENABLED",
         "account_user_id": "{{any}}",
+        "temporary_password": "{{any}}",
         "is_deleted": false,
         "revision": 2,
         "last_changer": "d81f4b6c-2e9a-4c35-b7d0-6a5e4f3c2b1d",

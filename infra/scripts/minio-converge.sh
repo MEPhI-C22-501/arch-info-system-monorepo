@@ -39,7 +39,6 @@ ensure_user() {
 
 create_bucket arch-dev-task-tracker
 create_bucket arch-dev-planning-system
-create_bucket arch-dev-reference-manager
 create_bucket arch-dev-reports
 create_bucket arch-dev-qa
 create_bucket arch-dev-infra
@@ -48,11 +47,16 @@ create_bucket arch-dev-stranger
 
 ensure_user task-tracker "$S3_TASK_TRACKER_SECRET" task-tracker-own /policies/task-tracker.json
 ensure_user planning-system "$S3_PLANNING_SECRET" planning-own /policies/planning.json
-ensure_user reference-manager "$S3_REFERENCE_MANAGER_SECRET" reference-own /policies/reference-manager.json
 ensure_user reports "$S3_REPORTS_SECRET" reports-own /policies/reports.json
 ensure_user qa-system "$S3_QA_SECRET" qa-own /policies/qa.json
 ensure_user example-writer "$S3_EXAMPLE_WRITER_SECRET" example-own /policies/examples.json
 ensure_user example-reader "$S3_EXAMPLE_READER_SECRET" example-read /policies/examples-read.json
 ensure_user example-stranger "$S3_EXAMPLE_STRANGER_SECRET" stranger-own /policies/stranger.json
+
+# Только мок справочников в infra/k8s/demo получает этот ключ.
+if [[ -n "${S3_REFERENCE_MANAGER_SECRET:-}" ]]; then
+  create_bucket arch-dev-reference-manager
+  ensure_user reference-manager "$S3_REFERENCE_MANAGER_SECRET" reference-own /policies/reference-manager.json
+fi
 
 echo "minio buckets and users converged"

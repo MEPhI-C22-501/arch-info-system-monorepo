@@ -25,7 +25,11 @@ paths:
               $ref: '#/components/schemas/{{.Title}}'
       responses:
         '201':
+{{- if eq .Singular "employee"}}
+          $ref: '#/components/responses/SuccessWithEmployeeAccount'
+{{- else}}
           $ref: '#/components/responses/SuccessWithExpanded{{.Title}}'
+{{- end}}
         '400':
           description: Bad Request. Invalid input data, validation errors with details per field, or a malformed request body.
           $ref: '#/components/responses/Error'
@@ -142,7 +146,11 @@ paths:
               $ref: '#/components/schemas/{{.Title}}'
       responses:
         '200':
+{{- if eq .Singular "employee"}}
+          $ref: '#/components/responses/SuccessWithEmployeeAccount'
+{{- else}}
           $ref: '#/components/responses/SuccessWithExpanded{{.Title}}'
+{{- end}}
         '400':
           description: Bad Request. Invalid input data, validation errors with details per field, or a malformed update mask.
           $ref: '#/components/responses/Error'
@@ -220,7 +228,9 @@ paths:
 {{- end}}
       responses:
         '200':
-{{- if .ResultSchema}}
+{{- if eq .ResultSchema "EmployeeAccountResult"}}
+          $ref: '#/components/responses/SuccessWithEmployeeAccount'
+{{- else if .ResultSchema}}
           description: The result of the operation.
           content:
             application/json:
@@ -438,6 +448,22 @@ components:
           description: The date and time of the soft deletion, the zero time (0001-01-01T00:00:00Z) if the record has never been deleted.
           example: "0001-01-01T00:00:00Z"
 
+{{- if eq .Singular "employee"}}
+
+    EmployeeAccountResult:
+      allOf:
+        - $ref: '#/components/schemas/ExpandedEmployee'
+        - type: object
+          properties:
+            temporary_password:
+              type: string
+              readOnly: true
+              description: >-
+                Returned to the HR administrator only when this operation successfully creates a
+                Keycloak account. Display it once and discard it after closing the dialog.
+                Keycloak requires the employee to change it at the first login.
+{{- end}}
+
     {{.Title}}Revision:
       type: object
       description: One change of a {{.Singular}}. This model is read-only.
@@ -610,6 +636,21 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+{{- if eq .Singular "employee"}}
+
+    SuccessWithEmployeeAccount:
+      description: Employee record with the temporary password if a new account was created.
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum: [no-store]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/EmployeeAccountResult'
+{{- end}}
 
     SuccessWithExpanded{{.Title}}:
       description: Successful response with the expanded {{.Singular}}

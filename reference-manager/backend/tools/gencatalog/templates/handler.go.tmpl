@@ -25,11 +25,19 @@ const singular = "{{.Singular}}"
 
 //go:generate go tool mockgen -source=handler.gen.go -destination=mocks/service.go -package=mocks
 type Service interface {
+{{- if eq .Singular "employee"}}
+	Create(ctx context.Context, fields *{{.DomainPkg}}.Fields) (*{{.DomainPkg}}.AccountResult, error)
+{{- else}}
 	Create(ctx context.Context, fields *{{.DomainPkg}}.Fields) (*record.Expanded[{{.DomainPkg}}.Fields], error)
+{{- end}}
 	Get(ctx context.Context, id int64, allowDeleted bool) (*record.Expanded[{{.DomainPkg}}.Fields], error)
 	List(ctx context.Context, request *record.ListRequest) (*record.ListPage[{{.DomainPkg}}.Fields], error)
 	Export(ctx context.Context, request *record.ExportRequest) ([]*record.Expanded[{{.DomainPkg}}.Fields], error)
+{{- if eq .Singular "employee"}}
+	Update(ctx context.Context, request *record.UpdateRequest[{{.DomainPkg}}.Fields]) (*{{.DomainPkg}}.AccountResult, error)
+{{- else}}
 	Update(ctx context.Context, request *record.UpdateRequest[{{.DomainPkg}}.Fields]) (*record.Expanded[{{.DomainPkg}}.Fields], error)
+{{- end}}
 	Delete(ctx context.Context, id int64) (*record.Expanded[{{.DomainPkg}}.Fields], error)
 	Purge(ctx context.Context, id int64) error
 	GetRevision(ctx context.Context, id int64, revisionNumber int32, allowDeleted bool) (*record.Revision, error)
@@ -61,8 +69,12 @@ func (h *Handler) Create{{.Title}}(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+{{if eq .Singular "employee" -}}
+	renderAccountResult(w, r, http.StatusCreated, created)
+{{else -}}
 	render.Status(r, http.StatusCreated)
 	render.JSON(w, r, expandedToAPI(created))
+{{- end}}
 }
 
 func (h *Handler) Get{{.Title}}(w http.ResponseWriter, r *http.Request, id {{.Package}}.{{.ParamType}}, params {{.Package}}.Get{{.Title}}Params) {
@@ -114,8 +126,12 @@ func (h *Handler) Update{{.Title}}(w http.ResponseWriter, r *http.Request, id {{
 		return
 	}
 
+{{if eq .Singular "employee" -}}
+	renderAccountResult(w, r, http.StatusOK, updated)
+{{else -}}
 	render.Status(r, http.StatusOK)
 	render.JSON(w, r, expandedToAPI(updated))
+{{- end}}
 }
 
 // Delete{{.Title}} soft-deletes a {{.Singular}} and returns it, with force the record is removed permanently without content.
