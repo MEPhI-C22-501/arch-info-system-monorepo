@@ -31,7 +31,10 @@ jobs:
           scanner="$(go env GOPATH)/bin/gitleaks"
           config=()
           if [[ -f "$SCAN_PATH/.gitleaks.toml" ]]; then config=(--config "$SCAN_PATH/.gitleaks.toml"); fi
-          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}"; then
+          if [[ "$BASE_SHA" == 0000000000000000000000000000000000000000 ]]; then
+            BASE_SHA="$(git merge-base HEAD origin/main || true)"
+          fi
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             "$scanner" git --redact --no-banner "${config[@]}" --log-opts="$BASE_SHA..HEAD -- $SCAN_PATH" .
           else
             "$scanner" dir --redact --no-banner "${config[@]}" "$SCAN_PATH"

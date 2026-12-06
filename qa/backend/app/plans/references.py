@@ -65,7 +65,8 @@ def verify_references(plan: TestPlan) -> bool:
             if project_iterations is not None:
                 available = {
                     row["externalIterationId"] for row in project_iterations
-                    if not plan.planning_release_id or row.get("releaseLogicalItemId") == plan.planning_release_id
+                    if not plan.planning_release_id
+                    or row.get("releaseLogicalItemId") == plan.planning_release_id
                 }
             else:
                 if not os.getenv("TRACKER_BASE_URL"):

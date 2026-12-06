@@ -19,7 +19,7 @@ apis:
   - id: planning-system-runtime
     owner: planning-system
     path: planning-system/docs/contracts/runtime.openapi.json
-    version: "1.5.0"
+    version: "1.6.0"
     base_path: /api/v1
     implementation: server-present
     status: implemented

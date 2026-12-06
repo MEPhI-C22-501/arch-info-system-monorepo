@@ -63,9 +63,10 @@ class ReviewIntegrationTest {
         assertCurrentSchema(db);
     }
     private static void assertCurrentSchema(JdbcTemplate database) {
-        assertEquals(7, database.queryForObject("SELECT count(*) FROM databasechangelog", Integer.class));
+        assertEquals(8, database.queryForObject("SELECT count(*) FROM databasechangelog", Integer.class));
         assertTrue(database.queryForObject("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='iteration' AND column_name='source_revision')", Boolean.class));
         assertTrue(database.queryForObject("SELECT to_regclass('planning_binding') IS NOT NULL", Boolean.class));
+        assertTrue(database.queryForObject("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='planning_binding' AND column_name='retired')", Boolean.class));
         assertTrue(database.queryForObject("SELECT to_regclass('local_access') IS NULL", Boolean.class));
     }
     @BeforeEach void clean() { db.update("DELETE FROM notification");db.update("DELETE FROM work_item");db.update("DELETE FROM event_outbox");db.update("DELETE FROM user_cache"); }
