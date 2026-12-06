@@ -38,7 +38,7 @@ jobs:
           python3 infra/scripts/validate-release.py
 
   demo:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       COMPOSE_PARALLEL_LIMIT: '2'

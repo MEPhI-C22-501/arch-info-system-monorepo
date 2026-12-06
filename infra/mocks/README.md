@@ -9,7 +9,7 @@
 Чтобы запустить отдельный мок из контракта владельца, используйте Node.js 24.18+ и выполните из корня репозитория:
 
 ```bash
-npx --yes @stoplight/prism-cli@5.15.10 mock api/openapi/qa/v1/openapi.yaml
+npx --yes @stoplight/prism-cli@5.15.10 mock --dynamic api/openapi/qa/v1/openapi.yaml
 ```
 
 Этот вариант слушает `127.0.0.1:4010`. Например, QA использует маршрут `/test-cases` с заголовком `Authorization: Bearer mock`. Для другого сервиса укажите путь к его OpenAPI из каталога. Prism строит ответы из примеров и схем OpenAPI. Внешний вход, состояние базы и сценарии соседних модулей проверяются отдельным запуском.
