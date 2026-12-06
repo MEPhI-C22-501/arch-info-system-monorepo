@@ -1,78 +1,195 @@
 {
-  "commit": "2a4bbfb88a55ab6c385959a779519e93a57c0ac4",
-  "inputTreeSha256": "0b42ca63f7950ea33019e97afa5f5f6e310055ba513c10c0cf1afb31231c178c",
-  "checkedAt": "2026-11-29T21:50:26.483424+00:00",
-  "dirty": true,
-  "stages": [
-    {
-      "name": "lint",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "planning-system/artifacts/verify-lint.log",
-      "seconds": 0.102
-    },
-    {
-      "name": "javascript",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "planning-system/artifacts/verify-javascript.log",
-      "seconds": 0.24
-    },
-    {
-      "name": "documents",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "planning-system/artifacts/verify-documents.log",
-      "seconds": 1.638
-    },
-    {
-      "name": "tests",
-      "status": "passed",
-      "exitCode": 0,
-      "log": "planning-system/artifacts/verify-tests.log",
-      "seconds": 6.325
-    },
-    {
-      "name": "app-browser",
-      "status": "skipped",
-      "reason": "Pass --browser with Playwright and an isolated demo stand"
-    },
-    {
-      "name": "workflows-browser",
-      "status": "skipped",
-      "reason": "Pass --browser with Playwright and an isolated demo stand"
-    },
-    {
-      "name": "reports-http",
-      "status": "skipped",
-      "reason": "No isolated demo Compose project provided"
-    },
-    {
-      "name": "postgres-restore",
-      "status": "skipped",
-      "reason": "No isolated demo Compose project provided"
-    },
-    {
-      "name": "hr-live",
-      "status": "skipped",
-      "reason": "RM endpoint/client not configured; mocked protocol/failure tests are in pytest"
-    },
-    {
-      "name": "kubernetes",
-      "status": "skipped",
-      "reason": "No explicitly selected Kubernetes context"
-    },
-    {
-      "name": "oidc",
-      "status": "skipped",
-      "reason": "Separate OIDC stand: run verify.py --oidc; demo success is not OIDC acceptance"
-    }
-  ],
+  "commit": "880950d8c6caa1efc772a063068f0c4b030fbe1d",
+  "baseCommit": "2ff9c2da45aba258151a0d4f75f6f0774934716f",
+  "checkedAt": "2026-12-06T15:40:36Z",
+  "dirty": false,
+  "dirtyDescription": "Сквозной прогон общего Compose выполнен из чистого Git checkout. У каждого отдельного прогона сохранён свой SHA.",
+  "inputTreeSha256": "5587efe16ae12831b9b19e909704a83b68ea3ae72c995f6a07ba1d16ebe164d3",
+  "environment": {
+    "target": "Общий Compose, профиль modules, изолированный раннер GitHub Actions Ubuntu 24.04",
+    "local": "Windows, Python 3.12.14, Chrome 158.0.8127.107, SQLite, demo auth, mock TT"
+  },
   "tests": {
-    "tests": 113,
+    "tests": 119,
     "failures": 0,
     "errors": 0,
     "skipped": 0
+  },
+  "stages": [
+    {
+      "name": "API, PostgreSQL and documentation",
+      "status": "passed",
+      "sourceCommit": "809828ca555ded63ca874f85aebd88a482b6805c",
+      "mode": "Planning Actions: Python 3.12.16, PostgreSQL 16.6",
+      "dirty": false,
+      "run": "https://github.com/MEPhI-C22-501/arch-info-system-monorepo/actions/runs/47666157531",
+      "tests": 119,
+      "failures": 0,
+      "skippedTests": 0
+    },
+    {
+      "name": "Browser workflows",
+      "status": "passed",
+      "sourceCommit": "809828ca555ded63ca874f85aebd88a482b6805c",
+      "mode": "Planning Actions: standalone Compose, PostgreSQL, demo auth and mock TT",
+      "dirty": true,
+      "dirtyReason": "CI generated verification files before the integration run",
+      "appChecks": 15,
+      "workflowChecks": 17,
+      "run": "https://github.com/MEPhI-C22-501/arch-info-system-monorepo/actions/runs/47666157531"
+    },
+    {
+      "name": "Keycloak OIDC",
+      "status": "passed",
+      "sourceCommit": "809828ca555ded63ca874f85aebd88a482b6805c",
+      "mode": "Planning Actions: isolated Keycloak overlay",
+      "run": "https://github.com/MEPhI-C22-501/arch-info-system-monorepo/actions/runs/47666157531"
+    },
+    {
+      "name": "PostgreSQL backup and restore",
+      "status": "passed",
+      "sourceCommit": "809828ca555ded63ca874f85aebd88a482b6805c",
+      "mode": "Planning Actions: isolated standalone Compose, test restore"
+    },
+    {
+      "name": "Reports HTTP fixture",
+      "status": "passed",
+      "sourceCommit": "809828ca555ded63ca874f85aebd88a482b6805c",
+      "mode": "Windows: locally served SQLite demo; synthetic portfolio",
+      "checkedAt": "2026-12-06T18:20:51.601495+03:00",
+      "rows": 24,
+      "pages": 12
+    },
+    {
+      "name": "Financial form",
+      "status": "passed",
+      "sourceCommit": "809828ca555ded63ca874f85aebd88a482b6805c",
+      "mode": "Windows: Chromium, isolated synthetic new plan",
+      "draftBudget": 2500.5,
+      "etc": 3.5,
+      "rate": 850,
+      "estimatedTotalCost": 2975,
+      "currency": "RUB",
+      "quality": "PARTIAL"
+    },
+    {
+      "name": "Task Tracker",
+      "status": "passed",
+      "sourceCommit": "150ad527a4601c7db799b6891d72c68faec0bd60",
+      "mode": "Task Tracker Checks: Java, PostgreSQL, frontend and standalone browser",
+      "run": "https://github.com/MEPhI-C22-501/arch-info-system-monorepo/actions/runs/47664467406",
+      "verifiedSameModuleTree": true
+    },
+    {
+      "name": "QA",
+      "status": "passed",
+      "sourceCommit": "4262123c29898c90b896f80015a441bad2c47c84",
+      "mode": "QA System checks: backend, frontend and Compose",
+      "run": "https://github.com/MEPhI-C22-501/arch-info-system-monorepo/actions/runs/47665771095",
+      "verifiedSameModuleTree": true
+    },
+    {
+      "name": "Shared five-module Compose",
+      "status": "passed",
+      "sourceCommit": "880950d8c6caa1efc772a063068f0c4b030fbe1d",
+      "mode": "Infra CI: Keycloak, Reference Manager, Task Tracker, Planning, QA, Reports, Kafka and MinIO",
+      "run": "https://github.com/MEPhI-C22-501/arch-info-system-monorepo/actions/runs/47667405076",
+      "job": 146138436820,
+      "artifact": 15995746711,
+      "artifactSha256": "sha256:50ab7399d96fe68ed0bf9ca77a6b5ed786becfe6d99344194b43087a6fc6caba"
+    },
+    {
+      "name": "Contract catalog",
+      "status": "passed",
+      "sourceCommit": "880950d8c6caa1efc772a063068f0c4b030fbe1d",
+      "mode": "17 source and published OpenAPI pairs matched as Git blobs"
+    },
+    {
+      "name": "minikube",
+      "status": "skipped",
+      "reason": "The job runs only with the explicit minikube workflow_dispatch option"
+    },
+    {
+      "name": "registry image publication",
+      "status": "skipped",
+      "reason": "The Planning image is built in Compose. GHCR publication runs only on main"
+    },
+    {
+      "name": "shared Compose restore and load SLO",
+      "status": "skipped",
+      "reason": "An agreed workload and full-stack recovery exercise are pending"
+    },
+    {
+      "name": "external FR-14 delivery",
+      "status": "skipped",
+      "reason": "The shared Notification Service has no deployed provider or delivery receipt"
+    }
+  ],
+  "demo": {
+    "projectId": "c0a34021-d949-47a2-9ede-f6f436f9e80e",
+    "planVersionId": "a031159b-3d56-4e42-882e-5108bff09c86",
+    "scenarioId": "06525222-3b21-4860-8db8-e127d9aa72cc",
+    "forecast": {
+      "actualHours": 2,
+      "remainingHours": 6,
+      "rate": 1000,
+      "baselineBudget": 5000,
+      "estimatedTotalCost": 8000,
+      "budgetAdjustment": 3000,
+      "currencyCode": "RUB",
+      "forecastFinish": "2026-12-15",
+      "quality": "COMPLETE"
+    },
+    "tracker": {
+      "assigneeFromReferenceManager": true,
+      "retirementReceipt": true,
+      "retirementReplay": "already-applied",
+      "retiredFactsRetained": true
+    },
+    "qa": {
+      "iterationId": "dddddddd-0000-0000-0000-000000000010",
+      "releaseLogicalItemId": "1370b284-f899-5125-92f6-5941c176a164"
+    },
+    "reports": {
+      "actualHours": 3.25,
+      "plannedHours": 10,
+      "exportSha256": "30759c344d8cf81a295e2c4ebb5c9471fe37616d2ba8b1909a8ff00030f1ff6a",
+      "matchesMinIO": true
+    },
+    "captures": {
+      "standalone": {
+        "sourceCommit": "809828ca555ded63ca874f85aebd88a482b6805c",
+        "mode": "isolated mock-TT development demo",
+        "count": 7
+      },
+      "compose": {
+        "sourceCommit": "880950d8c6caa1efc772a063068f0c4b030fbe1d",
+        "run": "https://github.com/MEPhI-C22-501/arch-info-system-monorepo/actions/runs/47667405076",
+        "artefactSha256": "sha256:50ab7399d96fe68ed0bf9ca77a6b5ed786becfe6d99344194b43087a6fc6caba",
+        "count": 2
+      }
+    }
+  },
+  "presentation": {
+    "date": "6 декабря 2026",
+    "tests": "119 passed, 0 skipped. PostgreSQL в Planning Actions.",
+    "browser": "15 сценариев приложения и 17 проверок рабочего процесса.",
+    "reports": "Синтетическая HTTP fixture: 24 строки, 12 страниц. Общий CI сверил CSV с MinIO.",
+    "planning": "Verify, OIDC и security прошли. Публикация образа и minikube пропущены.",
+    "infra": "Успех. Новый проект, факт TT, прогноз, retire, QA и Reports.",
+    "neighbors": "Task Tracker Checks и QA System checks прошли.",
+    "conditions": "Python 3.12, SQLite, Chrome. Семь кадров из отдельного режима с учебным входом и mock Task Tracker.",
+    "fullDemo": "Общий Compose прошёл на раннере GitHub Actions. Два кадра нового проекта получены с живыми межсервисными обращениями и синтетическими данными.",
+    "composeScreenshot": true,
+    "composeForecastScreenshot": true,
+    "planningRun": "https://github.com/MEPhI-C22-501/arch-info-system-monorepo/actions/runs/47666157531",
+    "infraRun": "https://github.com/MEPhI-C22-501/arch-info-system-monorepo/actions/runs/47667405076",
+    "output": {
+      "screenshots": 9,
+      "sha256": "317ba5958d0e889ecc1e4541801a4f8dc2521250549735b34734fb59cf532824",
+      "file": "planning-system/output/pdf/planning-system-review.pdf",
+      "pages": 25
+    }
   },
   "passed": true
 }

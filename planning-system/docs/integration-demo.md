@@ -40,3 +40,20 @@ DEMO_PLAYWRIGHT_ROOT=/tmp/arch-demo-browser DEMO_USER_PASSWORD="$DEMO_USER_PASSW
 Выбран канал электронной почты через общий Notification Service. Получатели событий согласования и изменений задач определяются по Keycloak subject руководителя проекта и согласующих. Конфликт ресурса направляется ответственному R-04 по области сотрудника. Поставщик должен принимать `notificationId` как ключ повтора. Операция считается доставленной после коррелированного `NotificationDelivered` с квитанцией принятия почтовым шлюзом. Для получения человеком нужен отдельный критерий. Тайм-аут означает неизвестный результат, и повтор использует тот же идентификатор. Такой контракт исключает необходимость хранить адреса и почтовые секреты в Planning. У Infra пока нет подключённого поставщика, поэтому внешняя доставка FR-14 остаётся открытой. [Реестр Infra](../../infra/docs/160.integration-plan.md)
 
 Полноразмерные SLO 3 с/10 с, совместное восстановление стека, отказоустойчивость Kafka/S3 и проверка minikube требуют отдельных прогонов. Удаление по отсутствию в факте допускается только после одного согласованного ответа TT, который вмещает весь набор. Многостраничный контракт пока не имеет общего токена снимка. Монотонные обновления по отдельным строкам применяются и на больших проектах.
+
+## Презентация и протокол
+
+[Итоговый PDF](../output/pdf/planning-system-review.pdf) содержит векторные схемы и снимки запущенного интерфейса. [Протокол проверок](../artifacts/current-verification.json) указывает SHA кода, окружение, результаты и причины пропусков. Файл PDF и протокол добавляются в следующем коммите после проверенного кода.
+
+Снимки слайдов локального демо обновляются на чистом standalone-стенде с `AUTH_MODE=demo`. Для сборки нужны Node.js, Python, Pillow, ReportLab, pypdf и Arial. В Windows используются системные Arial regular/bold. На других системах задайте пути `PLANNING_ARIAL_REGULAR` и `PLANNING_ARIAL_BOLD`.
+
+```sh
+APP_URL=http://127.0.0.1:8080 PLAYWRIGHT_MODULE=/tmp/arch-demo-browser/node_modules/playwright/index.mjs \
+  PLANNING_SCREENSHOTS="$PWD/demo-screens" node planning-system/scripts/capture-review.mjs
+node planning-system/scripts/presentation/build-pdf.mjs \
+  planning-system/artifacts/current-verification.json demo-screens /tmp/planning-presentation
+python planning-system/scripts/presentation/finish-pdf.py \
+  /tmp/planning-presentation/deck.json planning-system/output/pdf/planning-system-review.pdf
+```
+
+В `demo-screens` положите кадры из архива `demo-release` общего CI, указанного в протоколе. Сохраните `planning-new-project-gantt.png` как `demo-compose-detail.png`, а `planning-new-project-forecast.png` как `demo-compose-forecast-detail.png`. Локальные кадры с mock TT и кадры общего Compose имеют разные подписи.
