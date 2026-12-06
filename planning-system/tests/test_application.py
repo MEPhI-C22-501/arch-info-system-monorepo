@@ -135,7 +135,7 @@ def test_foreign_scope_and_forged_auth(client):
     assert client.get('/api/v1/projects',headers={'Authorization':'Bearer forged'}).status_code==401
     call(client,'POST',f'versions/{VID}/activate',{'projectRevision':1},role='R-06',revision=1,expected=403)
 
-def test_overload_invariants_and_event_dedup(client):
+def test_overload_invariants_and_event_dedup(client,monkeypatch):
     call(client,'POST',f'versions/{VID}/submit',{'reviewers':[{'subject':'demo-R-01','role':'FINAL_APPROVER','resourceScope':[]}]},revision=1,expected=422)
     event=json.loads((Path(__file__).parents[1]/'docs/contracts/events/TaskChanged.example.json').read_text());event['projectId']=PID
     call(client,'POST','integrations/task-events',event,role='S-03')
@@ -148,6 +148,12 @@ def test_overload_invariants_and_event_dedup(client):
         task=next(r['data'] for r in db.all_rows(c,'task') if r['data']['externalTaskId']=='task-1');assert task['actualHours']==10
     changed=copy.deepcopy(event);changed['payload']['actualHours']=11
     call(client,'POST','integrations/task-events',changed,role='S-03',expected=409)
+    monkeypatch.setenv('TT_FACTS_POLL','true')
+    changed['eventId']=str(uuid4());changed['payload']['sourceRevision']=3
+    call(client,'POST','integrations/task-events',changed,role='S-03',expected=409)
+    with db.engine.connect() as c:
+        task=next(r['data'] for r in db.all_rows(c,'task') if r['data']['externalTaskId']=='task-1')
+        assert task['actualHours']==10
 
 def test_attachments_security_origin_and_no_injection(client):
     files={'file':('justification.txt',b'hello','text/plain')}

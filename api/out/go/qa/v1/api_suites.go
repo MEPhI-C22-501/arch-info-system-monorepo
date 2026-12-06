@@ -76,11 +76,17 @@ func (c *SuitesAPIController) Routes() Routes {
 			"/api/v1/suites/{id}",
 			c.UpdateSuite,
 		},
-		"ChangeSuiteStatus": Route{
-			"ChangeSuiteStatus",
+		"ArchiveSuite": Route{
+			"ArchiveSuite",
 			strings.ToUpper("Post"),
-			"/api/v1/suites/{id}/{action}",
-			c.ChangeSuiteStatus,
+			"/api/v1/suites/{id}/archive",
+			c.ArchiveSuite,
+		},
+		"RestoreSuite": Route{
+			"RestoreSuite",
+			strings.ToUpper("Post"),
+			"/api/v1/suites/{id}/restore",
+			c.RestoreSuite,
 		},
 	}
 }
@@ -113,10 +119,16 @@ func (c *SuitesAPIController) OrderedRoutes() []Route {
 			c.UpdateSuite,
 		},
 		Route{
-			"ChangeSuiteStatus",
+			"ArchiveSuite",
 			strings.ToUpper("Post"),
-			"/api/v1/suites/{id}/{action}",
-			c.ChangeSuiteStatus,
+			"/api/v1/suites/{id}/archive",
+			c.ArchiveSuite,
+		},
+		Route{
+			"RestoreSuite",
+			strings.ToUpper("Post"),
+			"/api/v1/suites/{id}/restore",
+			c.RestoreSuite,
 		},
 	}
 }
@@ -280,19 +292,31 @@ func (c *SuitesAPIController) UpdateSuite(w http.ResponseWriter, r *http.Request
 	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
-// ChangeSuiteStatus - Archive or restore a suite (owner or qa-lead; SMOKE and ACCEPTANCE - qa-lead)
-func (c *SuitesAPIController) ChangeSuiteStatus(w http.ResponseWriter, r *http.Request) {
+// ArchiveSuite - Archive a suite and deactivate its schedules
+func (c *SuitesAPIController) ArchiveSuite(w http.ResponseWriter, r *http.Request) {
 	idParam := chi.URLParam(r, "id")
 	if idParam == "" {
 		c.errorHandler(w, r, &RequiredError{"id"}, nil)
 		return
 	}
-	actionParam := chi.URLParam(r, "action")
-	if actionParam == "" {
-		c.errorHandler(w, r, &RequiredError{"action"}, nil)
+	result, err := c.service.ArchiveSuite(r.Context(), idParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
 		return
 	}
-	result, err := c.service.ChangeSuiteStatus(r.Context(), idParam, actionParam)
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// RestoreSuite - Restore an archived suite
+func (c *SuitesAPIController) RestoreSuite(w http.ResponseWriter, r *http.Request) {
+	idParam := chi.URLParam(r, "id")
+	if idParam == "" {
+		c.errorHandler(w, r, &RequiredError{"id"}, nil)
+		return
+	}
+	result, err := c.service.RestoreSuite(r.Context(), idParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

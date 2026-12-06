@@ -64,6 +64,12 @@ func (c *PlanningAPIController) Routes() Routes {
 			"/api/v1/planning/projects/{externalId}",
 			c.DeletePlanningProjectsExternalId,
 		},
+		"ListPlanningProjectIterations": Route{
+			"ListPlanningProjectIterations",
+			strings.ToUpper("Get"),
+			"/api/v1/planning/projects/{externalId}/iterations",
+			c.ListPlanningProjectIterations,
+		},
 		"GetPlanningProjectsExternalIdFacts": Route{
 			"GetPlanningProjectsExternalIdFacts",
 			strings.ToUpper("Get"),
@@ -87,6 +93,12 @@ func (c *PlanningAPIController) OrderedRoutes() []Route {
 			strings.ToUpper("Delete"),
 			"/api/v1/planning/projects/{externalId}",
 			c.DeletePlanningProjectsExternalId,
+		},
+		Route{
+			"ListPlanningProjectIterations",
+			strings.ToUpper("Get"),
+			"/api/v1/planning/projects/{externalId}/iterations",
+			c.ListPlanningProjectIterations,
 		},
 		Route{
 			"GetPlanningProjectsExternalIdFacts",
@@ -164,6 +176,23 @@ func (c *PlanningAPIController) DeletePlanningProjectsExternalId(w http.Response
 		return
 	}
 	result, err := c.service.DeletePlanningProjectsExternalId(r.Context(), versionParam, externalIdParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// ListPlanningProjectIterations - Итерации с работами опубликованного проекта
+func (c *PlanningAPIController) ListPlanningProjectIterations(w http.ResponseWriter, r *http.Request) {
+	externalIdParam := chi.URLParam(r, "externalId")
+	if externalIdParam == "" {
+		c.errorHandler(w, r, &RequiredError{"externalId"}, nil)
+		return
+	}
+	result, err := c.service.ListPlanningProjectIterations(r.Context(), externalIdParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

@@ -234,6 +234,22 @@ paths:
               schema: { $ref: '#/components/schemas/ImportReport' }
         '422': { $ref: '#/components/responses/Error' }
   /attachments:
+    get:
+      tags: [attachments]
+      operationId: listAttachments
+      summary: List attachments by owner
+      parameters:
+        - { name: ownerKind, in: query, required: true, schema: { type: string, enum: [CASE, STEP, RUN_RESULT, DEFECT] } }
+        - { name: ownerId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Attachments
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AttachmentMetadata' }
+        '403': { $ref: '#/components/responses/Error' }
     post:
       tags: [attachments]
       operationId: uploadAttachment
@@ -249,6 +265,7 @@ paths:
                 file: { type: string, format: binary }
                 ownerKind: { type: string, enum: [CASE, STEP, RUN_RESULT, DEFECT] }
                 ownerId: { type: string, format: uuid }
+                stepId: { type: string, format: uuid, description: Step of an attachment owned by a run result }
       responses:
         '201':
           description: Attachment metadata
@@ -258,6 +275,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
   /attachments/{id}:
     parameters:
@@ -416,14 +434,29 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
-  /suites/{id}/{action}:
+  /suites/{id}/archive:
     parameters:
       - { $ref: '#/components/parameters/Id' }
-      - { name: action, in: path, required: true, schema: { type: string, enum: [archive, restore] } }
     post:
       tags: [suites]
-      operationId: changeSuiteStatus
-      summary: Archive or restore a suite (owner or qa-lead; SMOKE and ACCEPTANCE - qa-lead)
+      operationId: archiveSuite
+      summary: Archive a suite and deactivate its schedules
+      description: Archiving deactivates the suite schedules. A repeated action - 409 INVALID_TRANSITION.
+      responses:
+        '200':
+          description: Status changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Suite' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /suites/{id}/restore:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [suites]
+      operationId: restoreSuite
+      summary: Restore an archived suite
       description: Archiving deactivates the suite schedules. A repeated action - 409 INVALID_TRANSITION.
       responses:
         '200':
@@ -692,17 +725,83 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
-  /test-plans/{id}/{action}:
+  /test-plans/{id}/cases/transfer:
     parameters:
       - { $ref: '#/components/parameters/Id' }
-      - name: action
-        in: path
-        required: true
-        schema: { type: string, enum: [activate, complete, cancel] }
     post:
       tags: [test-plans]
-      operationId: changeTestPlanStatus
-      summary: Activate, complete or cancel the plan (qa-lead)
+      operationId: transferPlanCases
+      summary: Move cases to another open plan (qa-lead)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetPlanId, ids]
+              properties:
+                targetPlanId: { type: string, format: uuid }
+                ids:
+                  type: array
+                  minItems: 1
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Updated source plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestPlan' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /test-plans/{id}/activate:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [test-plans]
+      operationId: activateTestPlan
+      summary: Activate a draft plan with cases
+      description: >
+        Transitions of qa/docs/050.entities.md, section 3. 409 INVALID_TRANSITION - not allowed
+        from the current status; 409 PLAN_EMPTY - activation without cases; 409 RUNS_NOT_FINISHED -
+        completion with runs in CREATED or IN_PROGRESS. Cancelling aborts the unfinished runs.
+      responses:
+        '200':
+          description: Status changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestPlan' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /test-plans/{id}/complete:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [test-plans]
+      operationId: completeTestPlan
+      summary: Complete an active plan with no unfinished runs
+      description: >
+        Transitions of qa/docs/050.entities.md, section 3. 409 INVALID_TRANSITION - not allowed
+        from the current status; 409 PLAN_EMPTY - activation without cases; 409 RUNS_NOT_FINISHED -
+        completion with runs in CREATED or IN_PROGRESS. Cancelling aborts the unfinished runs.
+      responses:
+        '200':
+          description: Status changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestPlan' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /test-plans/{id}/cancel:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [test-plans]
+      operationId: cancelTestPlan
+      summary: Cancel the plan and abort unfinished runs
       description: >
         Transitions of qa/docs/050.entities.md, section 3. 409 INVALID_TRANSITION - not allowed
         from the current status; 409 PLAN_EMPTY - activation without cases; 409 RUNS_NOT_FINISHED -
@@ -816,17 +915,53 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
-  /runs/{id}/{action}:
+  /runs/{id}/start:
     parameters:
       - { $ref: '#/components/parameters/Id' }
-      - name: action
-        in: path
-        required: true
-        schema: { type: string, enum: [start, complete, abort] }
     post:
       tags: [runs]
-      operationId: changeRunStatus
-      summary: Start, complete or abort the run
+      operationId: startRun
+      summary: Start a created run
+      description: >
+        Transitions of qa/docs/050.entities.md, section 4. start - qa-tester, qa-automation,
+        qa-lead, qa-ci (own runs); complete and abort - qa-lead. 409 INVALID_TRANSITION - not
+        allowed from the current status; 409 SUITE_ALREADY_RUNNING - on start.
+      responses:
+        '200':
+          description: Status changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /runs/{id}/complete:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [runs]
+      operationId: completeRun
+      summary: Complete an in-progress run
+      description: >
+        Transitions of qa/docs/050.entities.md, section 4. start - qa-tester, qa-automation,
+        qa-lead, qa-ci (own runs); complete and abort - qa-lead. 409 INVALID_TRANSITION - not
+        allowed from the current status; 409 SUITE_ALREADY_RUNNING - on start.
+      responses:
+        '200':
+          description: Status changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /runs/{id}/abort:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [runs]
+      operationId: abortRun
+      summary: Abort an unfinished run
       description: >
         Transitions of qa/docs/050.entities.md, section 4. start - qa-tester, qa-automation,
         qa-lead, qa-ci (own runs); complete and abort - qa-lead. 409 INVALID_TRANSITION - not
@@ -1327,16 +1462,18 @@ components:
         totalPages: { type: integer }
     AttachmentMetadata:
       type: object
-      required: [id, ownerKind, ownerId, fileName, contentType, sizeBytes, checksum, uploadedAt]
+      required: [id, ownerKind, ownerId, stepId, fileName, contentType, sizeBytes, checksum, uploadedAt, canDelete]
       properties:
         id: { type: string, format: uuid }
         ownerKind: { type: string, enum: [CASE, STEP, RUN_RESULT, DEFECT] }
         ownerId: { type: string, format: uuid }
+        stepId: { type: [string, 'null'], format: uuid }
         fileName: { type: string }
         contentType: { type: string }
         sizeBytes: { type: integer, minimum: 1 }
         checksum: { type: string }
         uploadedAt: { type: string, format: date-time }
+        canDelete: { type: boolean }
     ImportReport:
       type: object
       required: [applied, created, updated, rejected, errors]

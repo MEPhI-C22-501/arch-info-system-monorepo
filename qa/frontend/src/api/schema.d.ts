@@ -154,7 +154,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List attachments by owner */
+        get: operations["listAttachments"];
         put?: never;
         /** Store an attachment for an existing QA record */
         post: operations["uploadAttachment"];
@@ -266,23 +267,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/suites/{id}/{action}": {
+    "/suites/{id}/archive": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: components["parameters"]["Id"];
-                action: "archive" | "restore";
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
         /**
-         * Archive or restore a suite (owner or qa-lead; SMOKE and ACCEPTANCE - qa-lead)
+         * Archive a suite and deactivate its schedules
          * @description Archiving deactivates the suite schedules. A repeated action - 409 INVALID_TRANSITION.
          */
-        post: operations["changeSuiteStatus"];
+        post: operations["archiveSuite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/suites/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an archived suite
+         * @description Archiving deactivates the suite schedules. A repeated action - 409 INVALID_TRANSITION.
+         */
+        post: operations["restoreSuite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -477,23 +499,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/test-plans/{id}/{action}": {
+    "/test-plans/{id}/cases/transfer": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: components["parameters"]["Id"];
-                action: "activate" | "complete" | "cancel";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move cases to another open plan (qa-lead) */
+        post: operations["transferPlanCases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-plans/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
         /**
-         * Activate, complete or cancel the plan (qa-lead)
+         * Activate a draft plan with cases
          * @description Transitions of qa/docs/050.entities.md, section 3. 409 INVALID_TRANSITION - not allowed from the current status; 409 PLAN_EMPTY - activation without cases; 409 RUNS_NOT_FINISHED - completion with runs in CREATED or IN_PROGRESS. Cancelling aborts the unfinished runs.
          */
-        post: operations["changeTestPlanStatus"];
+        post: operations["activateTestPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-plans/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete an active plan with no unfinished runs
+         * @description Transitions of qa/docs/050.entities.md, section 3. 409 INVALID_TRANSITION - not allowed from the current status; 409 PLAN_EMPTY - activation without cases; 409 RUNS_NOT_FINISHED - completion with runs in CREATED or IN_PROGRESS. Cancelling aborts the unfinished runs.
+         */
+        post: operations["completeTestPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-plans/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel the plan and abort unfinished runs
+         * @description Transitions of qa/docs/050.entities.md, section 3. 409 INVALID_TRANSITION - not allowed from the current status; 409 PLAN_EMPTY - activation without cases; 409 RUNS_NOT_FINISHED - completion with runs in CREATED or IN_PROGRESS. Cancelling aborts the unfinished runs.
+         */
+        post: operations["cancelTestPlan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -566,23 +650,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/runs/{id}/{action}": {
+    "/runs/{id}/start": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: components["parameters"]["Id"];
-                action: "start" | "complete" | "abort";
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
         /**
-         * Start, complete or abort the run
+         * Start a created run
          * @description Transitions of qa/docs/050.entities.md, section 4. start - qa-tester, qa-automation, qa-lead, qa-ci (own runs); complete and abort - qa-lead. 409 INVALID_TRANSITION - not allowed from the current status; 409 SUITE_ALREADY_RUNNING - on start.
          */
-        post: operations["changeRunStatus"];
+        post: operations["startRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete an in-progress run
+         * @description Transitions of qa/docs/050.entities.md, section 4. start - qa-tester, qa-automation, qa-lead, qa-ci (own runs); complete and abort - qa-lead. 409 INVALID_TRANSITION - not allowed from the current status; 409 SUITE_ALREADY_RUNNING - on start.
+         */
+        post: operations["completeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/abort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Abort an unfinished run
+         * @description Transitions of qa/docs/050.entities.md, section 4. start - qa-tester, qa-automation, qa-lead, qa-ci (own runs); complete and abort - qa-lead. 409 INVALID_TRANSITION - not allowed from the current status; 409 SUITE_ALREADY_RUNNING - on start.
+         */
+        post: operations["abortRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -991,12 +1118,15 @@ export interface components {
             ownerKind: "CASE" | "STEP" | "RUN_RESULT" | "DEFECT";
             /** Format: uuid */
             ownerId: string;
+            /** Format: uuid */
+            stepId: string | null;
             fileName: string;
             contentType: string;
             sizeBytes: number;
             checksum: string;
             /** Format: date-time */
             uploadedAt: string;
+            canDelete: boolean;
         };
         ImportReport: {
             applied: boolean;
@@ -1826,6 +1956,30 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    listAttachments: {
+        parameters: {
+            query: {
+                ownerKind: "CASE" | "STEP" | "RUN_RESULT" | "DEFECT";
+                ownerId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attachments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentMetadata"][];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
     uploadAttachment: {
         parameters: {
             query?: never;
@@ -1842,6 +1996,11 @@ export interface operations {
                     ownerKind: "CASE" | "STEP" | "RUN_RESULT" | "DEFECT";
                     /** Format: uuid */
                     ownerId: string;
+                    /**
+                     * Format: uuid
+                     * @description Step of an attachment owned by a run result
+                     */
+                    stepId?: string;
                 };
             };
         };
@@ -1858,6 +2017,7 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -2111,13 +2271,36 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
-    changeSuiteStatus: {
+    archiveSuite: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: components["parameters"]["Id"];
-                action: "archive" | "restore";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suite"];
+                };
+            };
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    restoreSuite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -2505,13 +2688,96 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
-    changeTestPlanStatus: {
+    transferPlanCases: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: components["parameters"]["Id"];
-                action: "activate" | "complete" | "cancel";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    targetPlanId: string;
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Updated source plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPlan"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    activateTestPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPlan"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    completeTestPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPlan"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cancelTestPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -2674,13 +2940,62 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
-    changeRunStatus: {
+    startRun: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: components["parameters"]["Id"];
-                action: "start" | "complete" | "abort";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    completeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    abortRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };

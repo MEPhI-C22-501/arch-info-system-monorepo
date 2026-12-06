@@ -41,7 +41,9 @@ Planning System — 02.12.2026; это наша дата повторной пр
 Ответ TT по прямому REST принят. `TT_MAPPING_APPROVED=false` остаётся безопасным
 значением конфигурации по умолчанию; для прямой публикации оператор задаёт true
 после выдачи клиента и URL. Это не включает обратный Kafka/facts adapter.
-Никакие настройки этой поставки не включают несовместимый Kafka consumer.
+В `compose.demo.yaml` Planning читает факты через `GET /api/v1/planning/projects/{externalId}/facts` с `TT_FACTS_POLL=true`. При этом запасной приём `/api/v1/integrations/task-events` отвечает `409`, чтобы два канала не меняли один срез. Канал Inbox доступен в режиме без опроса.
+
+Для QA `release-context` использует итерации с работами опубликованного проекта Task Tracker. Если опубликованный проект или сервис недоступен, ответ сохраняет `iterations: null` и `quality: PARTIAL`. Соответствие конкретной итерации конкретному релизу остаётся на согласовании D-09.
 
 ## Reference Manager D-02/D-03
 

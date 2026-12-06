@@ -2,7 +2,7 @@ import { usePeople } from '../usePeople';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { getPlan } from '../api/plans';
-import { RunAction, RunResult, changeRunStatus, deleteRun, getRun, listRunResults } from '../api/runs';
+import { ResultStatus, RunAction, RunResult, changeResultStatuses, changeRunStatus, deleteRun, getRun, listRunResults, rerunFailures } from '../api/runs';
 import { getSuite } from '../api/suites';
 import { Column, DataTable } from '../components/DataTable';
 import { ErrorMessage } from '../components/ErrorMessage';
@@ -12,7 +12,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
 import { RESULT_STATUSES, formatDateTime, statusLabel } from '../labels';
 import { canDeleteRun, canRecordResult, runActions } from '../permissions';
-import { useSession, sessionRoles } from '../session';
+import { hasRole, useSession, sessionRoles } from '../session';
 import { useListParams } from '../useListParams';
 import { useLoad } from '../useLoad';
 
@@ -36,6 +36,11 @@ export function RunCard() {
   const suite = useLoad(async () => (run.data?.suiteId ? getSuite(run.data.suiteId) : null), [run.data?.suiteId]);
   const plan = useLoad(async () => (run.data?.planId ? getPlan(run.data.planId) : null), [run.data?.planId]);
   const [error, setError] = useState<unknown>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [resultStatus, setResultStatus] = useState<ResultStatus>('PASSED');
+  const [comment, setComment] = useState('');
+  const [updating, setUpdating] = useState(false);
+  const recorder = hasRole(sessionRoles(session), 'qa-lead', 'qa-tester');
   const live = run.data?.status === 'IN_PROGRESS';
   const reloadRun = run.reload;
   const reloadResults = results.reload;
@@ -74,6 +79,29 @@ export function RunCard() {
     } catch (failure) {
       setError(failure);
     }
+  };
+
+  const updateResults = async () => {
+    setUpdating(true);
+    setError(null);
+    try {
+      const { changed } = await changeResultStatuses(id, [...selected], resultStatus, comment.trim());
+      toast(`Обновлено результатов: ${changed}`);
+      setSelected(new Set());
+      setComment('');
+      reloadRun();
+      reloadResults();
+    } catch (failure) { setError(failure); } finally { setUpdating(false); }
+  };
+
+  const repeat = async () => {
+    setUpdating(true);
+    setError(null);
+    try {
+      const created = await rerunFailures(id);
+      setSelected(new Set());
+      navigate(`/runs/${created.id}`);
+    } catch (failure) { setError(failure); } finally { setUpdating(false); }
   };
 
   const columns: Column<RunResult>[] = [
@@ -118,6 +146,9 @@ export function RunCard() {
           <button key={action} type="button" className={action === 'start' ? 'primary' : undefined} onClick={() => act(action)}>{ACTION_LABELS[action]}</button>
         ))}
         {canDeleteRun(sessionRoles(session), current) && <button type="button" onClick={remove}>Удалить</button>}
+        {recorder && (current.status === 'COMPLETED' || current.status === 'ABORTED') && summary.failed + summary.blocked > 0 && (
+          <button type="button" onClick={repeat} disabled={updating}>Повторить проваленные и заблокированные</button>
+        )}
         {suite.data?.purpose === 'SMOKE' && current.smokeVerdict && <span>Вердикт: <StatusBadge status={current.smokeVerdict} /></span>}
         {current.verdict && <span>Вердикт приёмки: <StatusBadge status={current.verdict} /></span>}
       </div>
@@ -130,10 +161,19 @@ export function RunCard() {
         onChange={setFilter}
       />
       <div className="panel">
+        {live && recorder && <div className="bar">
+          <label>Статус выбранных <select value={resultStatus} onChange={(event) => setResultStatus(event.target.value as ResultStatus)}>
+            {RESULT_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
+          </select></label>
+          <label>{resultStatus === 'FAILED' ? 'Фактический результат' : 'Комментарий'} <input value={comment} onChange={(event) => setComment(event.target.value)} /></label>
+          <button type="button" onClick={updateResults} disabled={updating || !selected.size || (resultStatus === 'FAILED' && !comment.trim())}>Применить к выбранным ({selected.size})</button>
+        </div>}
         <DataTable
           columns={columns}
           rows={results.data?.items}
           rowKey={(row) => row.id}
+          selection={live && recorder ? { selected, onChange: setSelected } : undefined}
+          isSelectable={(row) => canRecordResult(session, current.status, row)}
           onOpen={(row) => navigate(`/runs/${id}/results/${row.id}`)}
           loading={results.loading}
           error={results.error}

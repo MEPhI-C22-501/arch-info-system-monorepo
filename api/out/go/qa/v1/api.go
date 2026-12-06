@@ -31,6 +31,16 @@ type AdminAPIRouter interface {
 	ReplaceTrackerStatusMapping(http.ResponseWriter, *http.Request)
 }
 
+// AttachmentsAPIRouter defines the required methods for binding the api requests to a responses for the AttachmentsAPI
+// The AttachmentsAPIRouter implementation should parse necessary information from the http request,
+// pass the data to a AttachmentsAPIServicer to perform the required actions, then write the service results to the http response.
+type AttachmentsAPIRouter interface {
+	ListAttachments(http.ResponseWriter, *http.Request)
+	UploadAttachment(http.ResponseWriter, *http.Request)
+	DownloadAttachment(http.ResponseWriter, *http.Request)
+	DeleteAttachment(http.ResponseWriter, *http.Request)
+}
+
 // DefaultAPIRouter defines the required methods for binding the api requests to a responses for the DefaultAPI
 // The DefaultAPIRouter implementation should parse necessary information from the http request,
 // pass the data to a DefaultAPIServicer to perform the required actions, then write the service results to the http response.
@@ -77,7 +87,9 @@ type RunsAPIRouter interface {
 	CreateRun(http.ResponseWriter, *http.Request)
 	GetRun(http.ResponseWriter, *http.Request)
 	DeleteRun(http.ResponseWriter, *http.Request)
-	ChangeRunStatus(http.ResponseWriter, *http.Request)
+	StartRun(http.ResponseWriter, *http.Request)
+	CompleteRun(http.ResponseWriter, *http.Request)
+	AbortRun(http.ResponseWriter, *http.Request)
 	RerunRun(http.ResponseWriter, *http.Request)
 	ListRunResults(http.ResponseWriter, *http.Request)
 	RecordResult(http.ResponseWriter, *http.Request)
@@ -92,7 +104,8 @@ type SuitesAPIRouter interface {
 	CreateSuite(http.ResponseWriter, *http.Request)
 	GetSuite(http.ResponseWriter, *http.Request)
 	UpdateSuite(http.ResponseWriter, *http.Request)
-	ChangeSuiteStatus(http.ResponseWriter, *http.Request)
+	ArchiveSuite(http.ResponseWriter, *http.Request)
+	RestoreSuite(http.ResponseWriter, *http.Request)
 }
 
 // TemplatesAPIRouter defines the required methods for binding the api requests to a responses for the TemplatesAPI
@@ -131,7 +144,10 @@ type TestPlansAPIRouter interface {
 	UpdateTestPlan(http.ResponseWriter, *http.Request)
 	AddPlanCases(http.ResponseWriter, *http.Request)
 	RemovePlanCase(http.ResponseWriter, *http.Request)
-	ChangeTestPlanStatus(http.ResponseWriter, *http.Request)
+	TransferPlanCases(http.ResponseWriter, *http.Request)
+	ActivateTestPlan(http.ResponseWriter, *http.Request)
+	CompleteTestPlan(http.ResponseWriter, *http.Request)
+	CancelTestPlan(http.ResponseWriter, *http.Request)
 	GetTestPlanSummary(http.ResponseWriter, *http.Request)
 }
 
@@ -148,6 +164,17 @@ type AdminAPIServicer interface {
 	UpdateEnvironment(context.Context, string, EnvironmentUpdate) (ImplResponse, error)
 	GetTrackerStatusMapping(context.Context) (ImplResponse, error)
 	ReplaceTrackerStatusMapping(context.Context, TrackerStatusMappingInput) (ImplResponse, error)
+}
+
+// AttachmentsAPIServicer defines the api actions for the AttachmentsAPI service
+// This interface intended to stay up to date with the openapi yaml used to generate it,
+// while the service implementation can be ignored with the .openapi-generator-ignore file
+// and updated with the logic required for the API.
+type AttachmentsAPIServicer interface {
+	ListAttachments(context.Context, string, string) (ImplResponse, error)
+	UploadAttachment(context.Context, *os.File, string, string, string) (ImplResponse, error)
+	DownloadAttachment(context.Context, string) (ImplResponse, error)
+	DeleteAttachment(context.Context, string) (ImplResponse, error)
 }
 
 // DefaultAPIServicer defines the api actions for the DefaultAPI service
@@ -201,7 +228,9 @@ type RunsAPIServicer interface {
 	CreateRun(context.Context, *RunInput, string) (ImplResponse, error)
 	GetRun(context.Context, string) (ImplResponse, error)
 	DeleteRun(context.Context, string) (ImplResponse, error)
-	ChangeRunStatus(context.Context, string, string) (ImplResponse, error)
+	StartRun(context.Context, string) (ImplResponse, error)
+	CompleteRun(context.Context, string) (ImplResponse, error)
+	AbortRun(context.Context, string) (ImplResponse, error)
 	RerunRun(context.Context, string) (ImplResponse, error)
 	ListRunResults(context.Context, string, ResultStatus, string, int32, int32) (ImplResponse, error)
 	RecordResult(context.Context, string, string, ResultInput) (ImplResponse, error)
@@ -217,7 +246,8 @@ type SuitesAPIServicer interface {
 	CreateSuite(context.Context, SuiteInput) (ImplResponse, error)
 	GetSuite(context.Context, string) (ImplResponse, error)
 	UpdateSuite(context.Context, string, SuiteInput) (ImplResponse, error)
-	ChangeSuiteStatus(context.Context, string, string) (ImplResponse, error)
+	ArchiveSuite(context.Context, string) (ImplResponse, error)
+	RestoreSuite(context.Context, string) (ImplResponse, error)
 }
 
 // TemplatesAPIServicer defines the api actions for the TemplatesAPI service
@@ -259,6 +289,9 @@ type TestPlansAPIServicer interface {
 	UpdateTestPlan(context.Context, string, TestPlanInput) (ImplResponse, error)
 	AddPlanCases(context.Context, string, PlanCasesInput) (ImplResponse, error)
 	RemovePlanCase(context.Context, string, string) (ImplResponse, error)
-	ChangeTestPlanStatus(context.Context, string, string) (ImplResponse, error)
+	TransferPlanCases(context.Context, string, TransferPlanCasesRequest) (ImplResponse, error)
+	ActivateTestPlan(context.Context, string) (ImplResponse, error)
+	CompleteTestPlan(context.Context, string) (ImplResponse, error)
+	CancelTestPlan(context.Context, string) (ImplResponse, error)
 	GetTestPlanSummary(context.Context, string) (ImplResponse, error)
 }

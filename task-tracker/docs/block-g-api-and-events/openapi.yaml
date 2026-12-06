@@ -5846,6 +5846,35 @@ paths:
       operationId: delete_planning_projects_externalId
       tags:
       - Planning
+  /planning/projects/{externalId}/iterations:
+    parameters:
+    - name: externalId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    get:
+      operationId: listPlanningProjectIterations
+      summary: Итерации с работами опубликованного проекта
+      description: Доступно роли planning-service. Пустой список означает, что у проекта сейчас нет связанных итераций.
+      tags:
+      - Planning
+      responses:
+        '200':
+          description: Связанные итерации
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlanningIteration'
+        '401':
+          description: Требуется токен
+        '403':
+          description: Требуется роль planning-service
+        '404':
+          description: Активная публикация проекта отсутствует
   /planning/projects/{externalId}/facts:
     parameters:
     - name: externalId
@@ -7189,6 +7218,16 @@ components:
       - state
       - baseline
       - result
+    PlanningIteration:
+      type: object
+      required: [id, name, startDate, endDate, sourceRevision, dataAsOf]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date}
+        sourceRevision: {type: integer, format: int64, minimum: 1}
+        dataAsOf: {type: string, format: date-time}
     PlanningFactPage:
       allOf:
       - $ref: '#/components/schemas/ReportWorkItemPage'

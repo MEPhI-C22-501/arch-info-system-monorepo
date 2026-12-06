@@ -12,7 +12,7 @@
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <jackson.version>2.21.5</jackson.version>
+    <jackson.version>2.21.7</jackson.version>
     <jakarta-annotation.version>3.0.0</jakarta-annotation.version>
     <httpmime.version>4.5.14</httpmime.version>
   </properties>

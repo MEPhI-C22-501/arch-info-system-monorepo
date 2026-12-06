@@ -1,6 +1,7 @@
 package ru.mephi.arch.tasktracker.application.collaboration;
 
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -26,7 +27,8 @@ public class DownloadAttachment {
         var attachment = attachments.getByIdAndWorkItem(attachmentId, workItemId);
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + URLEncoder.encode(attachment.fileName, StandardCharsets.UTF_8))
-            .contentType(MediaType.parseMediaType(attachment.contentType))
+            .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_OCTET_STREAM)
             .body(attachment.content);
     }
 }

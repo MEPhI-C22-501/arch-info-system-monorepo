@@ -4,22 +4,30 @@ apis:
     owner: task-tracker
     path: task-tracker/docs/block-g-api-and-events/openapi.yaml
     version: 1.1.0-draft
-    base_path: /api
+    base_path: /api/v1
     implementation: server-present
     status: draft
     validation: team-task-tracker
   - id: planning-system
     owner: planning-system
     path: planning-system/docs/contracts/openapi.json
-    version: "1.0.0"
+    version: "1.1.0"
     base_path: /api/v1
-    implementation: documents-only
+    implementation: server-present
     status: draft
-    validation: none
+    validation: planning-system-checks
+  - id: planning-system-runtime
+    owner: planning-system
+    path: planning-system/docs/contracts/runtime.openapi.json
+    version: "1.5.0"
+    base_path: /api/v1
+    implementation: server-present
+    status: implemented
+    validation: planning-system-checks
   - id: planning-task-tracker-receiver
     owner: planning-system
     path: planning-system/docs/contracts/task-tracker-receiver.openapi.json
-    version: consumer-proposal
+    version: "1.0.0"
     base_path: unknown
     implementation: not-publisher-contract
     status: draft
@@ -35,23 +43,56 @@ apis:
   - id: reference-manager-currency
     owner: reference-manager
     path: reference-manager/backend/api/openapi/v1/currency/openapi.yaml
+    version: "1.1.0"
+    base_path: /v1
+    implementation: server-present
+    status: implemented
+    validation: reference-manager-checks
+  - id: reference-manager-profile
+    owner: reference-manager
+    path: reference-manager/backend/api/openapi/v1/profile/openapi.yaml
     version: "1.0.0"
     base_path: /v1
     implementation: server-present
     status: implemented
     validation: reference-manager-checks
-  - id: reference-manager-root
-    owner: reference-manager
-    path: reference-manager/api/openapi/v1/openapi.yaml
-    version: missing
-    base_path: /v1
-    implementation: file-missing
-    status: draft
-    validation: team-must-add-or-correct-130
+  - id: reference-manager-employee
+    <<: &reference-record
+      owner: reference-manager
+      version: "1.2.0"
+      base_path: /v1
+      implementation: server-present
+      status: implemented
+      validation: reference-manager-checks
+    path: reference-manager/backend/api/openapi/v1/employee/openapi.yaml
+  - id: reference-manager-org-unit
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/org_unit/openapi.yaml
+  - id: reference-manager-position
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/position/openapi.yaml
+  - id: reference-manager-project-role
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/project_role/openapi.yaml
+  - id: reference-manager-grade
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/grade/openapi.yaml
+  - id: reference-manager-assignment
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/assignment/openapi.yaml
+  - id: reference-manager-salary
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/salary/openapi.yaml
+  - id: reference-manager-absence
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/absence/openapi.yaml
+  - id: reference-manager-country
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/country/openapi.yaml
   - id: reports
     owner: reports
     path: reports/api/openapi/v1/openapi.yaml
-    version: 0.1.0-draft
+    version: 0.2.0-draft
     base_path: /api/v1
     implementation: server-present
     status: draft
@@ -59,23 +100,35 @@ apis:
   - id: qa
     owner: qa
     path: qa/api/openapi/v1/openapi.yaml
-    version: 0.1.0-draft
+    version: 0.4.0-draft
     base_path: /api/v1
-    implementation: documents-only
+    implementation: server-present
     status: draft
-    validation: none
+    validation: qa-checks
 events:
   - topic: task-tracker.events.v1
     publisher: task-tracker
+    schemas: [task-tracker/docs/block-g-api-and-events/event-schemas.json]
     status: draft
   - topic: dev.qa.test-run.v1
     publisher: qa
+    schemas: [qa/api/event-schemas.json]
+    types: [TestRunStarted, TestResultRecorded, TestRunCompleted]
     status: draft
   - topic: dev.qa.defect.v1
     publisher: qa
+    schemas: [qa/api/event-schemas.json]
+    types: [DefectChanged]
     status: draft
   - topic: dev.planning.signals.v1
     publisher: planning-system
+    schemas: [planning-system/docs/contracts/events/PlanActivated.schema.json]
+    status: draft
+  - topic: dev.reports.delivery.v1
+    publisher: reports
+    schemas:
+      - reports/docs/contracts/events/ReportExportReady.schema.json
+      - reports/docs/contracts/events/ScheduledReportReady.schema.json
     status: draft
   - topic: dev.infra.examples.v1
     publisher: infra-example

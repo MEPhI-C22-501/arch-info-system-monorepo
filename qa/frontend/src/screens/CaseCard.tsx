@@ -5,6 +5,7 @@ import { ApiError } from '../api/client';
 import { LastResult, TestCase, TestCaseStatus, TestCaseVersionInfo, changeCaseStatus, copyCases, deleteCase, getCase, listCaseVersions, updateCase } from '../api/cases';
 import { CaseFormValues, FieldErrors, caseFormOf, fieldErrorsOf, saveOutcome, toUpdateInput, validateCase } from '../caseForm';
 import { Column, DataTable } from '../components/DataTable';
+import { Attachments } from '../components/Attachments';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { StatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
@@ -182,6 +183,7 @@ export function CaseCard() {
         </div>
       )}
       <ErrorMessage error={actionError} />
+      <Attachments key={id} ownerKind="CASE" ownerId={id} editable={!viewingOld && canEditCase(role)} />
       {viewingOld && (
         <div className="notice">
           Просмотр версии {current.version}, только чтение. Текущая версия — {current.currentVersion}.{' '}

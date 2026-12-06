@@ -32,6 +32,8 @@ class History(unittest.TestCase):
         load(self.db, 'reference', lambda: catalog(changed, '2026-10-03T12:00:00+00:00'))
         deleted = [dict(changed[0], is_deleted=True, revision=3)]
         load(self.db, 'reference', lambda: catalog(deleted, '2026-10-04T12:00:00+00:00'))
+        load(self.db, 'reference', lambda: catalog(deleted, '2026-10-04T13:00:00+00:00'))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM dwh.source_record WHERE source='reference'").fetchone()[0], 1)
         versions = self.db.execute('SELECT payload,valid_from,valid_to FROM dwh.dimension_version ORDER BY valid_from').fetchall()
         self.assertEqual(len(versions), 3)
         self.assertEqual(json.loads(versions[0][0])['org_unit_id'], 1)

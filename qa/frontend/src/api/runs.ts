@@ -14,6 +14,9 @@ export const listRuns = (query: Record<string, QueryValue>) => request<Page<Run>
 export const getRun = (id: string) => request<Run>('GET', `/runs/${id}`);
 export const createRun = (input: RunInput) => request<Run>('POST', '/runs', input);
 export const deleteRun = (id: string) => request<void>('DELETE', `/runs/${id}`);
+export const rerunFailures = (id: string) => request<Run>('POST', `/runs/${id}/rerun`);
+export const changeResultStatuses = (id: string, resultIds: string[], status: ResultStatus, comment: string) =>
+  request<{ changed: number }>('POST', `/runs/${id}/results/bulk-status`, { resultIds, status, comment });
 export const changeRunStatus = (id: string, action: RunAction) => request<Run>('POST', `/runs/${id}/${action}`);
 export const listRunResults = (id: string, query: Record<string, QueryValue>) =>
   request<Page<RunResult>>('GET', withQuery(`/runs/${id}/results`, query));

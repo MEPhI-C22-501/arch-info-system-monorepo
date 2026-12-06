@@ -16,7 +16,7 @@ from demo import MEMBER_1, MEMBER_2
 from product_fixture import business_fixture
 from product_service import Service, tick
 from product_store import audit, local_principal, remember
-from report_engine import Engine, Scope, Problem, PM, TL, QA, MB, AN, AD
+from report_engine import Engine, Scope, Problem, PM, TL, QA, MB, AN, AD, source_freshness
 from etl import load, now, transform_time_logs
 from delivery import encode, next_run
 
@@ -178,6 +178,42 @@ class Product(unittest.TestCase):
         result=self.query('R-01',dict(QUERY,compareWithPrevious=True))
         self.assertIsNone(result['comparison']['delta'])
         self.assertEqual(self.query('R-01',{'params':{'periodFrom':'2020-01-01','periodTo':'2020-01-02'}})['rows'],[])
+
+    def test_planning_freshness_respects_daily_schedule_and_overdue_signals(self):
+        current = datetime(2026, 12, 6, 12, tzinfo=timezone.utc)
+        loaded = current - timedelta(hours=4)
+        with self.db.transaction():
+            self.db.execute("UPDATE etl.source_state SET data_as_of=?,loaded_at=? WHERE source='planning'", (loaded.isoformat(), loaded.isoformat()))
+        fresh = source_freshness(self.db, 'planning', current)
+        self.assertEqual((fresh['state'], fresh['thresholdSeconds']), ('FRESH', 86_400))
+        from events import reload_request
+        with self.db.transaction():
+            reload_request(self.db, 'planning', '*', (current - timedelta(hours=2)).isoformat(), 'PLAN_ACTIVATED')
+        self.assertEqual(source_freshness(self.db, 'planning', current)['state'], 'STALE')
+
+    def test_object_export_authorization_integrity_and_expiration(self):
+        with patch.dict(os.environ, {'REPORTS_S3_BUCKET': 'reports-test'}), patch('export_files.storage') as storage:
+            s3 = storage.return_value
+            with self.db.transaction():
+                key = self.service.create_export('R-01', QUERY, 'csv')
+            tick(self.db)
+            object_ref = {'Bucket': 'reports-test', 'Key': f'exports/{key}'}
+            arguments = s3.put_object.call_args.kwargs
+            self.assertEqual(arguments['Key'], object_ref['Key'])
+            self.assertIsNone(self.db.execute('SELECT file_data FROM app.export_job WHERE id=?', (key,)).fetchone()[0])
+            with self.assertRaises(Problem) as denied:
+                Service(self.db, self.member).download(key)
+            self.assertEqual(denied.exception.status, 404)
+            s3.get_object.assert_not_called()
+            s3.get_object.return_value = {'Body': io.BytesIO(arguments['Body'])}
+            self.assertEqual(self.service.download(key)[0], arguments['Body'])
+            s3.get_object.return_value = {'Body': io.BytesIO(b'incomplete transfer')}
+            with self.assertRaises(Problem) as invalid:
+                self.service.download(key)
+            self.assertEqual(invalid.exception.code, 'FILE_INTEGRITY_ERROR')
+            tick(self.db, now=datetime(2100, 1, 1, tzinfo=timezone.utc))
+            s3.delete_object.assert_called_once_with(**object_ref)
+            self.assertEqual(self.service.export(key)['status'], 'EXPIRED')
 
     def test_export_owner_ttl_scope_changes_and_formula_safety(self):
         with self.db.transaction(): key=self.service.create_export('R-01',QUERY,'xlsx')

@@ -24,7 +24,7 @@ const result = (overrides = {}) => ({
 
 describe('Header', () => {
   const header = (roles: string[]) => render(
-    <SessionContext.Provider value={session(roles)}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Header unread={2} /></MemoryRouter></SessionContext.Provider>,
+    <SessionContext.Provider value={session(roles)}><MemoryRouter><Header unread={2} /></MemoryRouter></SessionContext.Provider>,
   );
   it('shows audit only to administrators and announces unread notifications', () => {
     header(['reports-member']);

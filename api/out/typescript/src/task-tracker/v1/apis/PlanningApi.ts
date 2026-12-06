@@ -29,6 +29,11 @@ import {
     PlanningFactPageFromJSON,
     PlanningFactPageToJSON,
 } from '../models/PlanningFactPage';
+import {
+    type PlanningIteration,
+    PlanningIterationFromJSON,
+    PlanningIterationToJSON,
+} from '../models/PlanningIteration';
 
 export interface DeletePlanningProjectsExternalIdRequest {
     /**
@@ -78,6 +83,13 @@ export interface GetPlanningProjectsExternalIdFactsRequest {
      *
      */
     assigneeId?: string;
+}
+
+export interface ListPlanningProjectIterationsRequest {
+    /**
+     *
+     */
+    externalId: string;
 }
 
 export interface PutPlanningProjectsExternalIdRequest {
@@ -244,6 +256,61 @@ export class PlanningApi extends runtime.BaseAPI {
      */
     async getPlanningProjectsExternalIdFacts(requestParameters: GetPlanningProjectsExternalIdFactsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<PlanningFactPage> {
         const response = await this.getPlanningProjectsExternalIdFactsRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for listPlanningProjectIterations without sending the request
+     */
+    async listPlanningProjectIterationsRequestOpts(requestParameters: ListPlanningProjectIterationsRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['externalId'] == null) {
+            throw new runtime.RequiredError(
+                'externalId',
+                'Required parameter "externalId" was null or undefined when calling listPlanningProjectIterations().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/planning/projects/{externalId}/iterations`;
+        urlPath = urlPath.replace('{externalId}', encodeURIComponent(String(requestParameters['externalId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Доступно роли planning-service. Пустой список означает, что у проекта сейчас нет связанных итераций.
+     * Итерации с работами опубликованного проекта
+     */
+    async listPlanningProjectIterationsRaw(requestParameters: ListPlanningProjectIterationsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<PlanningIteration>>> {
+        const requestOptions = await this.listPlanningProjectIterationsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(PlanningIterationFromJSON));
+    }
+
+    /**
+     * Доступно роли planning-service. Пустой список означает, что у проекта сейчас нет связанных итераций.
+     * Итерации с работами опубликованного проекта
+     */
+    async listPlanningProjectIterations(requestParameters: ListPlanningProjectIterationsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<PlanningIteration>> {
+        const response = await this.listPlanningProjectIterationsRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

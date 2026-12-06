@@ -118,21 +118,21 @@ export function App() {
   }
 
   return (
-    <BrowserRouter>
-      <ToastProvider>
-        {error && <p className="error" role="alert">{error}</p>}
-        {session ? (
-          <SessionContext.Provider value={session}>
+    <ToastProvider>
+      {error && <p className="error" role="alert">{error}</p>}
+      {session ? (
+        <SessionContext.Provider value={session}>
+          <BrowserRouter>
             <Shell session={'subject' in session && profile?.accountUserId === session.subject ? { ...session, name: profile.displayName } : session} onLogout={logout} />
-          </SessionContext.Provider>
-        ) : demo ? (
-          <Login onLogin={setSession} />
-        ) : manager ? (
-          <main><h1>QA System</h1><button type="button" onClick={() => void manager.signinRedirect({
-            state: location.pathname + location.search,
-          }).catch(() => setError('Keycloak недоступен.'))}>Войти через Keycloak</button></main>
-        ) : !error && <p role="status">Загрузка настроек входа…</p>}
-      </ToastProvider>
-    </BrowserRouter>
+          </BrowserRouter>
+        </SessionContext.Provider>
+      ) : demo ? (
+        <Login onLogin={setSession} />
+      ) : manager ? (
+        <main><h1>QA System</h1><button type="button" onClick={() => void manager.signinRedirect({
+          state: location.pathname + location.search,
+        }).catch(() => setError('Keycloak недоступен.'))}>Войти через Keycloak</button></main>
+      ) : !error && <p role="status">Загрузка настроек входа…</p>}
+    </ToastProvider>
   );
 }

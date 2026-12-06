@@ -7,6 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  security:
+    uses: ./.github/workflows/reusable-security.yml
+
   config:
     runs-on: ubuntu-latest
     steps:
@@ -20,6 +23,10 @@ jobs:
           docker compose -f compose.yaml -f compose.dev.yaml config --quiet
           docker compose -f compose.yaml -f compose.dev.yaml -f compose.examples.yaml config --quiet
           docker compose -f compose.demo.yaml --profile modules config --quiet
+      - name: Keep the local demo on loopback
+        run: |
+          docker compose -f compose.demo.yaml --profile modules config --format json |
+            jq -e '[.services[].ports[]? | .host_ip] | length > 0 and all(. == "127.0.0.1" or . == "::1")' >/dev/null
       - name: Whitespace
         run: git diff --check "origin/${{ github.base_ref || 'main' }}...HEAD"
       - name: Reject placeholder connection passwords
@@ -32,3 +39,154 @@ jobs:
         run: |
           python3 -m pip install --user jsonschema==4.26.0 PyYAML==6.0.3
           python3 infra/scripts/validate-contracts.py
+          python3 infra/scripts/validate-release.py
+
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      COMPOSE_PARALLEL_LIMIT: '2'
+      DEMO_FLOW_OUTPUT: demo-flow.json
+      DEMO_PLAYWRIGHT_ROOT: /tmp/arch-demo-browser
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Set the demo account password
+        run: echo "DEMO_USER_PASSWORD=$(openssl rand -hex 18)" >> "$GITHUB_ENV"
+      - name: Start clean demo with all modules
+        run: docker compose -f compose.demo.yaml --profile modules up -d --build --wait --wait-timeout 600
+      - name: Check warehouse sources
+        run: |
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-connrefused http://localhost:8095/readyz |
+            jq -e '(.sources | keys == ["planning","qa","reference","tracker"]) and (.sources | all(.loaded))'
+          docker compose -f compose.demo.yaml exec -T reports-db psql -U reports -d reports -v ON_ERROR_STOP=1 -c "select source, count(*) from dwh.source_record group by source order by source;"
+      - name: Verify the browser flows
+        run: |
+          npm install --prefix "$DEMO_PLAYWRIGHT_ROOT" playwright@1.58.2
+          "$DEMO_PLAYWRIGHT_ROOT/node_modules/.bin/playwright" install --with-deps chromium
+          node infra/scripts/check-demo.mjs
+      - name: Verify access logs omit query parameters
+        run: |
+          marker="demo-query-check-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          for url in http://localhost:3000/ http://localhost:8084/admin/ http://localhost:8085/ http://localhost:8091/ http://localhost:8095/ui/; do
+            curl --fail --silent --show-error --output /dev/null "${url}?demo_trace=${marker}"
+          done
+          logs="$(docker compose -f compose.demo.yaml logs --no-color task-tracker-frontend reference-manager-ui planning-api qa-api qa-frontend reports-api)"
+          if [[ "$logs" == *"$marker"* ]]; then
+            echo 'An access log contains a query parameter.'
+            exit 1
+          fi
+      - name: Confirm the QA flow arrived in Reports
+        run: |
+          run="$(jq -er .qa.runId "$DEMO_FLOW_OUTPUT")"
+          result="$(jq -er .qa.resultId "$DEMO_FLOW_OUTPUT")"
+          defect="$(jq -er .qa.defectId "$DEMO_FLOW_OUTPUT")"
+          for attempt in {1..30}; do
+            ready="$(docker compose -f compose.demo.yaml exec -T reports-db psql -U reports -d reports -At -v ON_ERROR_STOP=1 -v run="$run" -v result="$result" -v defect="$defect" <<'SQL'
+          SELECT count(*) = 3 FROM dwh.source_record WHERE source = 'qa' AND (entity, entity_id) IN
+             (('test-runs', :'run'), ('test-results', :'result'), ('defects', :'defect'));
+          SQL
+            )"
+            if [ "$ready" = t ]; then break; fi
+            sleep 3
+          done
+          test "$ready" = t
+          docker compose -f compose.demo.yaml exec -T reports-api python - <<'PY' > demo-source-freshness.json
+          import json
+          import os
+          from db import Database
+          from report_engine import SOURCE_NAMES, source_freshness
+
+          db = Database(os.environ['REPORTS_DATABASE_URL'])
+          try:
+              print(json.dumps({source: source_freshness(db, source) for source in SOURCE_NAMES}))
+          finally:
+              db.close()
+          PY
+          jq -e 'keys == ["planning","qa","reference","tracker"]' demo-source-freshness.json
+      - name: Verify the downloaded report came from MinIO
+        run: |
+          export_id="$(jq -er .reports.exportId "$DEMO_FLOW_OUTPUT")"
+          expected="$(jq -er .reports.exportSha256 "$DEMO_FLOW_OUTPUT")"
+          stored="$(docker compose -f compose.demo.yaml exec -T reports-api python -c \
+            'import hashlib,sys; from export_files import read; print(hashlib.sha256(read(sys.argv[1])).hexdigest())' "$export_id")"
+          test "$stored" = "$expected"
+      - name: Verify the project iteration in Planning
+        run: |
+          version="$(jq -er .qa.planVersionId "$DEMO_FLOW_OUTPUT")"
+          iteration="$(jq -er .qa.iterationId "$DEMO_FLOW_OUTPUT")"
+          docker compose -f compose.demo.yaml exec -T qa-api python - "$version" "$iteration" <<'PY'
+          import sys
+          from app.defects.tracker import endpoint, token, tracker_request
+
+          access = token(endpoint('RM_TOKEN_URL', {'keycloak'}), 'RM_CLIENT_ID', 'RM_CLIENT_SECRET')
+          base = endpoint('PLANNING_BASE_URL', {'planning-api'})
+          report = tracker_request(base, '/projects/10000000-0000-4000-8000-000000000002/release-context?planVersionId=' + sys.argv[1], access)
+          assert report['quality'] == 'COMPLETE', report['missingInputs']
+          assert any(row['externalIterationId'] == sys.argv[2] and row['source'] == 'TaskTracker' for row in report['iterations'])
+          PY
+      - name: Verify the new task fact reached Planning
+        run: |
+          task="$(jq -ec .reports.trackerTask "$DEMO_FLOW_OUTPUT")"
+          docker compose -f compose.demo.yaml exec -T planning-api python - "$task" <<'PY'
+          import json
+          import sys
+          import time
+          from decimal import Decimal
+          from server import storage as db
+
+          expected = json.loads(sys.argv[1])
+          for _ in range(24):
+              with db.engine.connect() as connection:
+                  rows = db.all_rows(connection, 'task', project='10000000-0000-4000-8000-000000000002')
+                  for record in rows:
+                      fact = record['data']
+                      if (fact['externalTaskId'] == expected['id'] and fact['sourceRevision'] >= expected['revision']
+                              and Decimal(str(fact['actualHours'])) == Decimal(str(expected['actualHours']))):
+                          sys.exit(0)
+              time.sleep(2)
+          sys.exit('Task Tracker fact did not reach Planning')
+          PY
+      - name: Verify account revocation and idempotent import of a deleted department
+        run: |
+          account="$(jq -er .staff.accountId "$DEMO_FLOW_OUTPUT")"
+          unit="$(jq -er .staff.deletedUnitId "$DEMO_FLOW_OUTPUT")"
+          revision="$(jq -er .staff.deletedUnitRevision "$DEMO_FLOW_OUTPUT")"
+          docker compose -f compose.demo.yaml exec -T reports-api python - "$account" <<'PY'
+          import sys
+          from product_jobs import KeycloakDirectory
+
+          assert KeycloakDirectory().request('/users/' + sys.argv[1])['enabled'] is False
+          PY
+          for attempt in 1 2; do
+            docker compose -f compose.demo.yaml exec -T reports-load-profiles \
+              python etl.py --source reference --url http://reference-manager:8080 --allow-http
+          done
+          actual="$(docker compose -f compose.demo.yaml exec -T reports-db psql -U reports -d reports -At -v ON_ERROR_STOP=1 -v unit="$unit" -v revision="$revision" <<'SQL'
+          SELECT count(*) = 1 FROM dwh.source_record WHERE source='reference' AND entity='org_units'
+            AND entity_id=:'unit' AND payload::jsonb->>'revision'=:'revision' AND payload::jsonb->>'is_deleted'='true';
+          SELECT count(*) = 1 FROM dwh.dimension_version WHERE source='reference' AND entity='org_units'
+            AND entity_id=:'unit' AND payload::jsonb->>'revision'=:'revision' AND valid_to IS NULL;
+          SQL
+          )"
+          test "$actual" = $'t\nt'
+      - name: Record the local release candidate
+        run: |
+          docker compose -f compose.demo.yaml --profile modules config --format json |
+            jq -r '.services | to_entries[] | select(.value.build != null) | .value.image // ("arch-info-demo-" + .key)' |
+            sort -u |
+            xargs docker image inspect --format '{{json .}}' |
+            jq -s --arg commit "$GITHUB_SHA" '{status:"local-only", config_commit:$commit, local_builds:map({reference:.RepoTags[0],digest:.Id})}' > demo-release.json
+          jq -e '.local_builds | length >= 8' demo-release.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-release
+          path: |
+            demo-release.json
+            demo-flow.json
+            demo-source-freshness.json
+      - name: Capture service statuses
+        if: failure()
+        run: docker compose -f compose.demo.yaml --profile modules ps -a

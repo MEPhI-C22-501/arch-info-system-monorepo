@@ -7,7 +7,13 @@ from app.auth import Principal, Role, require_roles
 from app.db import get_session
 from app.models.enums import PlanStatus
 from app.plans import service
-from app.plans.schemas import PlanCasesInput, PlanSummary, TestPlan, TestPlanInput
+from app.plans.schemas import (
+    PlanCasesInput,
+    PlanCasesTransfer,
+    PlanSummary,
+    TestPlan,
+    TestPlanInput,
+)
 from app.schemas import Page, PageParams
 
 router = APIRouter(prefix="/test-plans", tags=["test-plans"])
@@ -70,6 +76,16 @@ def remove_plan_case(
 ):
     service.remove_case(session, id, case_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{id}/cases/transfer", response_model=TestPlan)
+def transfer_plan_cases(
+    id: uuid.UUID,
+    data: PlanCasesTransfer,
+    principal: Principal = Depends(leads),
+    session: Session = Depends(get_session),
+):
+    return service.transfer_cases(session, id, data.target_plan_id, data.ids, principal)
 
 
 @router.post("/{id}/activate", response_model=TestPlan, dependencies=[Depends(leads)])

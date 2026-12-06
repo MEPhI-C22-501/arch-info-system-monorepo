@@ -26,7 +26,7 @@ async function start(): Promise<void> {
   }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <BrowserRouter basename="/ui" future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <BrowserRouter basename="/ui">
         <App initialSession={session} initialError={error} />
       </BrowserRouter>
     </StrictMode>,

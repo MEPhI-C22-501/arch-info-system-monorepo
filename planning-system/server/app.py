@@ -3,6 +3,7 @@ import copy
 import hashlib
 import hmac
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -30,6 +31,7 @@ from .reference_manager import active_manager_profiles, hr_required
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = json.loads((ROOT/'docs/contracts/openapi.json').read_text())
 CURSOR_KEY = os.environ.get('CURSOR_SECRET','development-only-cursor-key').encode()
+access_log = logging.getLogger('uvicorn.error')
 
 @asynccontextmanager
 async def lifespan(app):
@@ -82,6 +84,7 @@ async def protections(req, call_next):
     r.headers['Referrer-Policy']='no-referrer'
     r.headers['X-Correlation-Id']=req.state.correlation
     r.headers['Cache-Control']='no-store'
+    access_log.info('%s %r %s correlation_id=%s', req.method, req.url.path, r.status_code, req.state.correlation)
     return r
 
 def error(code,message,req):
@@ -397,8 +400,12 @@ def dispatch(c,op,req,a,b):
         v=version(c,vid,a,[role])
         if v['projectId']!=p['id'] or v['status'] not in {'APPROVED','ACTIVE','SUPERSEDED','ARCHIVED'}:fail(404,'Утверждённая версия не найдена')
         if role=='S-07':
-            return {'projectId':p['id'],'planVersionId':vid,'dataAsOf':v['dataAsOf'],'quality':'PARTIAL','missingInputs':['TT_ITERATIONS_UNCONFIRMED'],
-             'items':[x for x in v['items'] if x['type'] in {'RELEASE','MILESTONE','EPIC','FEATURE'}],'iterations':None}
+            from .worker import tracker_iterations
+            iterations=tracker_iterations(p['id'])
+            return {'projectId':p['id'],'planVersionId':vid,'dataAsOf':v['dataAsOf'],
+             'quality':'PARTIAL' if iterations is None else 'COMPLETE',
+             'missingInputs':['TT_ITERATIONS_UNCONFIRMED'] if iterations is None else [],
+             'items':[x for x in v['items'] if x['type'] in {'RELEASE','MILESTONE','EPIC','FEATURE'}],'iterations':iterations}
         forecasts=[r['data'] for r in db.all_rows(c,'forecast',project=p['id']) if r['data']['planVersionId']==vid]
         latest=max(forecasts,key=lambda f:f['calculatedAt']) if forecasts else None
         return {'plan':plan_public(v),'forecast':latest,'dataAsOf':v['dataAsOf'],'quality':'PARTIAL' if not latest or latest['quality']=='PARTIAL' else 'COMPLETE'}
@@ -530,7 +537,9 @@ async def contract_handler(req:Request,definition):
                 allowed(a,roles[op])
                 required={'createExport':'reports.export','publicationReceipt':'publication.ack'}.get(op)
                 if required and required not in a.scopes:fail(403,'Право отозвано')
-                if prior['portfolio_id'] not in a.portfolios:fail(404,'Объект не найден')
+                if prior['portfolio_id'] not in a.portfolios:
+                    if op=='createExport':fail(403,'Нет доступа к портфелю для выгрузки')
+                    fail(404,'Объект не найден')
                 if 'R-03' in a.roles and not a.roles & {'R-01','R-02'} and prior['project_id'] and prior['project_id'] not in a.projects:
                     own=db.find(c,'project',prior['project_id'])
                     if not own or own['data']['managerSubject']!=a.subject:fail(404,'Объект не найден')

@@ -32,16 +32,17 @@ async function errorFrom(response: Response): Promise<ApiError> {
   return new ApiError(response.status, `HTTP_${response.status}`, 'Сервер вернул неожиданный ответ');
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+export async function requestResponse(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<Response> {
   const session = loadSession();
+  const multipart = body instanceof FormData;
   const init: RequestInit = {
     method,
     headers: {
       ...(session ? { Authorization: `Bearer ${tokenOf(session)}` } : {}),
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(body === undefined || multipart ? {} : { 'Content-Type': 'application/json' }),
       ...headers,
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: multipart ? body : body === undefined ? undefined : JSON.stringify(body),
   };
   let response: Response;
   try {
@@ -57,7 +58,21 @@ export async function request<T>(method: string, path: string, body?: unknown, h
     }
     throw error;
   }
+  return response;
+}
+
+export async function request<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+  const response = await requestResponse(method, path, body, headers);
   return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+export async function saveDownload(response: Response, filename: string): Promise<void> {
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function withQuery(path: string, query: Record<string, QueryValue>): string {

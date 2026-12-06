@@ -79,7 +79,7 @@ def export_cases(session: Session, data: CaseExport) -> Response:
                     (
                         "'" + value
                         if isinstance(value, str)
-                        and value.lstrip().startswith(("=", "+", "-", "@"))
+                        and value.replace("\ufeff", "").lstrip().startswith(("=", "+", "-", "@"))
                         else value
                     )
                     for value in row

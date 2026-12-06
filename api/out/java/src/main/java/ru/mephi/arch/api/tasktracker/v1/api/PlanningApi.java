@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import ru.mephi.arch.api.tasktracker.v1.model.PlanInput;
 import ru.mephi.arch.api.tasktracker.v1.model.PlanResult;
 import ru.mephi.arch.api.tasktracker.v1.model.PlanningFactPage;
+import ru.mephi.arch.api.tasktracker.v1.model.PlanningIteration;
 import java.util.UUID;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -472,6 +473,124 @@ public class PlanningApi {
     } else {
       localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
     }
+
+    localVarRequestBuilder.header("Accept", "application/json");
+
+    localVarRequestBuilder.method("GET", HttpRequest.BodyPublishers.noBody());
+    if (memberVarReadTimeout != null) {
+      localVarRequestBuilder.timeout(memberVarReadTimeout);
+    }
+    // Add custom headers if provided
+    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
+    if (memberVarInterceptor != null) {
+      memberVarInterceptor.accept(localVarRequestBuilder);
+    }
+    return localVarRequestBuilder;
+  }
+
+  /**
+   * Итерации с работами опубликованного проекта
+   * Доступно роли planning-service. Пустой список означает, что у проекта сейчас нет связанных итераций.
+   * @param externalId  (required)
+   * @return List&lt;PlanningIteration&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public List<PlanningIteration> listPlanningProjectIterations(@jakarta.annotation.Nonnull String externalId) throws ApiException {
+    return listPlanningProjectIterations(externalId, null);
+  }
+
+  /**
+   * Итерации с работами опубликованного проекта
+   * Доступно роли planning-service. Пустой список означает, что у проекта сейчас нет связанных итераций.
+   * @param externalId  (required)
+   * @param headers Optional headers to include in the request
+   * @return List&lt;PlanningIteration&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public List<PlanningIteration> listPlanningProjectIterations(@jakarta.annotation.Nonnull String externalId, Map<String, String> headers) throws ApiException {
+    ApiResponse<List<PlanningIteration>> localVarResponse = listPlanningProjectIterationsWithHttpInfo(externalId, headers);
+    return localVarResponse.getData();
+  }
+
+  /**
+   * Итерации с работами опубликованного проекта
+   * Доступно роли planning-service. Пустой список означает, что у проекта сейчас нет связанных итераций.
+   * @param externalId  (required)
+   * @return ApiResponse&lt;List&lt;PlanningIteration&gt;&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<List<PlanningIteration>> listPlanningProjectIterationsWithHttpInfo(@jakarta.annotation.Nonnull String externalId) throws ApiException {
+    return listPlanningProjectIterationsWithHttpInfo(externalId, null);
+  }
+
+  /**
+   * Итерации с работами опубликованного проекта
+   * Доступно роли planning-service. Пустой список означает, что у проекта сейчас нет связанных итераций.
+   * @param externalId  (required)
+   * @param headers Optional headers to include in the request
+   * @return ApiResponse&lt;List&lt;PlanningIteration&gt;&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<List<PlanningIteration>> listPlanningProjectIterationsWithHttpInfo(@jakarta.annotation.Nonnull String externalId, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = listPlanningProjectIterationsRequestBuilder(externalId, headers);
+    try {
+      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
+          localVarRequestBuilder.build(),
+          HttpResponse.BodyHandlers.ofInputStream());
+      if (memberVarResponseInterceptor != null) {
+        memberVarResponseInterceptor.accept(localVarResponse);
+      }
+      InputStream localVarResponseBody = null;
+      try {
+        if (localVarResponse.statusCode()/ 100 != 2) {
+          throw getApiException("listPlanningProjectIterations", localVarResponse);
+        }
+        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
+        if (localVarResponseBody == null) {
+          return new ApiResponse<List<PlanningIteration>>(
+              localVarResponse.statusCode(),
+              localVarResponse.headers().map(),
+              null
+          );
+        }
+
+
+
+        String responseBody = new String(localVarResponseBody.readAllBytes());
+        List<PlanningIteration> responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<List<PlanningIteration>>() {});
+
+
+        return new ApiResponse<List<PlanningIteration>>(
+            localVarResponse.statusCode(),
+            localVarResponse.headers().map(),
+            responseValue
+        );
+      } finally {
+        if (localVarResponseBody != null) {
+          localVarResponseBody.close();
+        }
+      }
+    } catch (IOException e) {
+      throw new ApiException(e);
+    }
+    catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new ApiException(e);
+    }
+  }
+
+  private HttpRequest.Builder listPlanningProjectIterationsRequestBuilder(@jakarta.annotation.Nonnull String externalId, Map<String, String> headers) throws ApiException {
+    // verify the required parameter 'externalId' is set
+    if (externalId == null) {
+      throw new ApiException(400, "Missing the required parameter 'externalId' when calling listPlanningProjectIterations");
+    }
+
+    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
+
+    String localVarPath = "/planning/projects/{externalId}/iterations"
+        .replace("{externalId}", ApiClient.urlEncode(externalId.toString()));
+
+    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
 
     localVarRequestBuilder.header("Accept", "application/json");
 

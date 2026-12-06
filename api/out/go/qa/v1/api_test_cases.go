@@ -513,7 +513,7 @@ func (c *TestCasesAPIController) CopyTestCases(w http.ResponseWriter, r *http.Re
 	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
-// ExportTestCases - Planned, not implemented yet - export filtered test cases as CSV or XLSX
+// ExportTestCases - Export filtered test cases as CSV or XLSX
 func (c *TestCasesAPIController) ExportTestCases(w http.ResponseWriter, r *http.Request) {
 	var exportTestCasesRequestParam ExportTestCasesRequest
 	d := json.NewDecoder(r.Body)
@@ -545,7 +545,7 @@ func (c *TestCasesAPIController) ExportTestCases(w http.ResponseWriter, r *http.
 	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
-// ImportTestCases - Planned, not implemented yet - validate and, when apply=true, import a CSV or XLSX file
+// ImportTestCases - Validate and optionally import new cases from a CSV or XLSX file
 func (c *TestCasesAPIController) ImportTestCases(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		c.errorHandler(w, r, &ParsingError{Err: err}, nil)

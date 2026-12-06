@@ -28,7 +28,7 @@ class PlanningControllerTest {
         var source=new DriverManagerDataSource(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());
         db=new JdbcTemplate(source);tx=new TransactionTemplate(new DataSourceTransactionManager(source));
         try(var connection=source.getConnection();var statement=connection.createStatement()) {
-            for(String file:List.of("001-initial.sql","002-review.sql","003-planning.sql", "004-review.sql", "005-qa-feedback.sql")) statement.execute(new ClassPathResource("db/changelog/"+file).getContentAsString(StandardCharsets.UTF_8));
+            for(String file:List.of("001-initial.sql","002-review.sql","003-planning.sql", "004-review.sql", "005-qa-feedback.sql", "006-iteration-projection.sql")) statement.execute(new ClassPathResource("db/changelog/"+file).getContentAsString(StandardCharsets.UTF_8));
         }
     }
     @BeforeEach void setup() {
@@ -105,5 +105,29 @@ class PlanningControllerTest {
         assertThrows(ApiException.class,()->publish(plan(1)));
         assertThrows(ApiException.class,()->controller.retire("external-project",2));
         assertThrows(ApiException.class,()->controller.facts("external-project",Map.of()));
+        assertThrows(ApiException.class,()->controller.iterations("external-project"));
+    }
+
+    @Test void projectedIterationsBelongToThePublishedProjectAndKeepSourceRevision() {
+        publish(plan(1));
+        tx.execute(s -> controller.publish("other-project", plan(1)));
+        assertTrue(controller.iterations("external-project").isEmpty());
+        UUID iteration = UUID.randomUUID();
+        UUID task = db.queryForObject("""
+            SELECT work_item_id FROM planning_binding
+            WHERE project_external_id='external-project' AND external_id='task-1'
+            """, UUID.class);
+        db.update("INSERT INTO iteration(id,name,start_date,end_date,state,created_at) VALUES(?,'First',current_date,current_date,'PLANNED',now())", iteration);
+        db.update("INSERT INTO work_item_iteration(id,iteration_id,work_item_id,added_at) VALUES(?,?,?,now())", UUID.randomUUID(), iteration, task);
+        var first = controller.iterations("external-project").getFirst();
+        assertEquals(iteration, first.get("id"));
+        assertEquals(1L, first.get("sourceRevision"));
+        assertTrue(controller.iterations("other-project").isEmpty());
+        db.update("UPDATE iteration SET name='Renamed' WHERE id=?", iteration);
+        var renamed = controller.iterations("external-project").getFirst();
+        assertEquals("Renamed", renamed.get("name"));
+        assertEquals(2L, renamed.get("sourceRevision"));
+        db.update("UPDATE work_item_iteration SET removed_at=now() WHERE iteration_id=?", iteration);
+        assertTrue(controller.iterations("external-project").isEmpty());
     }
 }

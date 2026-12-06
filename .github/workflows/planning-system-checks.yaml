@@ -17,6 +17,11 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  security:
+    uses: ./.github/workflows/reusable-security.yml
+    with:
+      scan_path: planning-system
+
   verify:
     runs-on: ubuntu-24.04
     services:

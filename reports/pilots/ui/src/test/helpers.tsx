@@ -21,7 +21,7 @@ export function mockApi(routes: Record<string, [number, unknown]>) {
 export function renderAt(element: ReactElement, roles: string[], path = '/', pattern = '*') {
   return render(
     <SessionContext.Provider value={session(roles)}>
-      <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes><Route path={pattern} element={element} /></Routes>
       </MemoryRouter>
     </SessionContext.Provider>,

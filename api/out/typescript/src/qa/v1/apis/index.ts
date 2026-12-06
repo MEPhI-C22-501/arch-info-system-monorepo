@@ -2,6 +2,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export * from './AdminApi';
+export * from './AttachmentsApi';
 export * from './DefaultApi';
 export * from './DefectsApi';
 export * from './HealthApi';

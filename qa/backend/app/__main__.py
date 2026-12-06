@@ -9,7 +9,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 def api() -> None:
     import uvicorn
 
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, proxy_headers=True)
+    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, proxy_headers=True, access_log=False)
 
 
 def migrate() -> None:

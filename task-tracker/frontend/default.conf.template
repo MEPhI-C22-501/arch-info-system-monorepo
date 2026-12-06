@@ -1,8 +1,16 @@
+log_format browser_access '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent';
+
 server {
   listen 80;
   server_name _;
   root /usr/share/nginx/html;
   index index.html;
+  access_log /var/log/nginx/access.log browser_access;
+  add_header Content-Security-Policy "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" always;
+  add_header Referrer-Policy no-referrer always;
+  proxy_hide_header X-Content-Type-Options;
+  add_header X-Content-Type-Options nosniff always;
+  client_max_body_size 20m;
   resolver 127.0.0.11 valid=5s ipv6=off;
   set $tracker_upstream http://${BACKEND_UPSTREAM};
   location /api/ { proxy_pass $tracker_upstream; proxy_set_header Host $host; proxy_set_header X-Correlation-ID $http_x_correlation_id; }

@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import ru.mephi.arch.tasktracker.application.workitem.CreateWorkItem;
 import ru.mephi.arch.tasktracker.application.workitem.UpdateWorkItem;
+import java.time.OffsetDateTime;
 import java.util.*;
 
 /** Projects created locally and published projects coexist; only explicit IDs establish a binding. */
@@ -127,5 +128,33 @@ public class PlanningController {
         if(rows.isEmpty()) throw ApiException.missing("externalId");
         var selection=new HashMap<>(filters); selection.put("projectId",rows.getFirst().get("work_item_id").toString());
         return reports.workItemPage(selection, externalId);
+    }
+
+    @GetMapping("/{externalId}/iterations")
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Map<String,Object>> iterations(@PathVariable String externalId) {
+        authorize();
+        var rows = publication(externalId);
+        if (rows.isEmpty() || Boolean.TRUE.equals(rows.getFirst().get("retired"))) {
+            throw ApiException.missing("externalId");
+        }
+        return db.query("""
+            WITH RECURSIVE project_items(id) AS (
+                SELECT ?::uuid UNION ALL
+                SELECT w.id FROM work_item w JOIN project_items p ON p.id = w.parent_id
+            )
+            SELECT DISTINCT i.id, i.name, i.start_date, i.end_date, i.source_revision, i.updated_at
+            FROM project_items p JOIN work_item_iteration m ON m.work_item_id = p.id
+            JOIN iteration i ON i.id = m.iteration_id
+            WHERE m.removed_at IS NULL
+            ORDER BY i.start_date, i.id
+            """, (row, index) -> Map.of(
+                "id", row.getObject("id", UUID.class),
+                "name", row.getString("name"),
+                "startDate", row.getDate("start_date").toLocalDate(),
+                "endDate", row.getDate("end_date").toLocalDate(),
+                "sourceRevision", row.getLong("source_revision"),
+                "dataAsOf", row.getObject("updated_at", OffsetDateTime.class)
+            ), rows.getFirst().get("work_item_id"));
     }
 }

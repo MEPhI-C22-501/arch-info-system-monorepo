@@ -135,7 +135,9 @@ export function ItemDialog({ id, context, close, open, refresh }:
     setPreview(null);
     try {
       const blob = await request<Blob>(`/work-items/${id}/attachments/${a.id}`, {}, 'blob');
-      setPreview({ name: String(a.fileName), type: String(a.contentType), url: URL.createObjectURL(blob) });
+      const type = String(a.contentType);
+      const content = blob.slice(0, blob.size, type.startsWith('text/') ? 'text/plain' : type);
+      setPreview({ name: String(a.fileName), type, url: URL.createObjectURL(content) });
     } catch (e) { setError(getError(e)); }
   };
   const removeAttachment = async (a: Json) => {

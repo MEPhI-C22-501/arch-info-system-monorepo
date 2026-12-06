@@ -36,6 +36,7 @@ class Attachment(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     owner_kind: Mapped[str]
     owner_id: Mapped[uuid.UUID]
+    step_id: Mapped[uuid.UUID | None]
     file_name: Mapped[str]
     content_type: Mapped[str]
     size_bytes: Mapped[int] = mapped_column(BigInteger)

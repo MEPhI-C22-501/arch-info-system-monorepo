@@ -29,4 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: python3 api/sync-specs.py --check
+      - name: Require a major version for removed schema fields
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -m pip install --user PyYAML==6.0.3
+          python3 api/sync-specs.py --check --base "$BASE_SHA"

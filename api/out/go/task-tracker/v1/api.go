@@ -42,6 +42,7 @@ type IntegrationAPIRouter interface {
 type PlanningAPIRouter interface {
 	PutPlanningProjectsExternalId(http.ResponseWriter, *http.Request)
 	DeletePlanningProjectsExternalId(http.ResponseWriter, *http.Request)
+	ListPlanningProjectIterations(http.ResponseWriter, *http.Request)
 	GetPlanningProjectsExternalIdFacts(http.ResponseWriter, *http.Request)
 }
 
@@ -127,6 +128,7 @@ type IntegrationAPIServicer interface {
 type PlanningAPIServicer interface {
 	PutPlanningProjectsExternalId(context.Context, string, PlanInput) (ImplResponse, error)
 	DeletePlanningProjectsExternalId(context.Context, int32, string) (ImplResponse, error)
+	ListPlanningProjectIterations(context.Context, string) (ImplResponse, error)
 	GetPlanningProjectsExternalIdFacts(context.Context, string, int32, int32, string, string, string, string, string, string) (ImplResponse, error)
 }
 

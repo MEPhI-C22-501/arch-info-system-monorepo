@@ -392,15 +392,21 @@ services:
       args:
         VITE_OIDC_ISSUER: http://localhost:8081/realms/arch-info-system
         VITE_OIDC_CLIENT_ID: reports
-    environment: &reports-runtime
-      REPORTS_DATABASE_URL: postgresql://reports:${REPORTS_DB_PASSWORD:-localdemoreportsdb}@reports-db:5432/reports
-      REPORTS_BIND: 0.0.0.0
-      REPORTS_OIDC_ISSUER: http://localhost:8081/realms/arch-info-system
-      REPORTS_OIDC_JWKS_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/certs
-      REPORTS_OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/arch-info-system
-      REPORTS_LOCAL_OIDC: "1"
-      REPORTS_DIRECTORY_CLIENT_SECRET: ${KC_REPORTS_DIRECTORY_SECRET:-localdemoreportsdirectory}
-      REPORTS_DEMO_BINDINGS: /demo/bindings.sql
+    environment: &reports-api-runtime
+      <<: &reports-runtime
+        REPORTS_DATABASE_URL: postgresql://reports:${REPORTS_DB_PASSWORD:-localdemoreportsdb}@reports-db:5432/reports
+        REPORTS_BIND: 0.0.0.0
+        REPORTS_OIDC_ISSUER: http://localhost:8081/realms/arch-info-system
+        REPORTS_OIDC_JWKS_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/certs
+        REPORTS_OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/arch-info-system
+        REPORTS_LOCAL_OIDC: "1"
+        REPORTS_DIRECTORY_CLIENT_SECRET: ${KC_REPORTS_DIRECTORY_SECRET:-localdemoreportsdirectory}
+        REPORTS_DEMO_BINDINGS: /demo/bindings.sql
+      REPORTS_S3_ENDPOINT: http://minio:9000
+      REPORTS_S3_BUCKET: arch-dev-reports
+      REPORTS_S3_ALLOW_HTTP: "1"
+      AWS_ACCESS_KEY_ID: reports
+      AWS_SECRET_ACCESS_KEY: ${S3_REPORTS_SECRET:-localdemos3reports}
     volumes:
       - ./infra/seed/reports-bindings.sql:/demo/bindings.sql:ro
     ports: ["127.0.0.1:8095:8081"]
@@ -416,6 +422,8 @@ services:
         condition: service_completed_successfully
       keycloak-bootstrap:
         condition: service_completed_successfully
+      minio-bootstrap:
+        condition: service_completed_successfully
     networks: [edge, data]
 
   reports-jobs:
@@ -423,7 +431,7 @@ services:
     image: reports-modules:local
     pull_policy: never
     command: ["python", "product_jobs.py"]
-    environment: *reports-runtime
+    environment: *reports-api-runtime
     volumes:
       - ./reports/docs/contracts/events:/docs/contracts/events:ro
     depends_on:
@@ -446,7 +454,7 @@ services:
     volumes:
       - kafka-client-certs:/kafka:ro
       - ./task-tracker/docs/block-g-api-and-events:/contracts/task-tracker/docs/block-g-api-and-events:ro
-      - ./qa/docs/140.event-schema.md:/contracts/qa/docs/140.event-schema.md:ro
+      - ./qa/api/event-schemas.json:/contracts/qa/api/event-schemas.json:ro
       - ./planning-system/docs/contracts/events:/contracts/planning-system/docs/contracts/events:ro
       - ./reports/docs/contracts/events:/docs/contracts/events:ro
     depends_on:
