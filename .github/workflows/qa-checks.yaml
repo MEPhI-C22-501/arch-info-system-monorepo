@@ -11,6 +11,11 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  security:
+    uses: ./.github/workflows/reusable-security.yml
+    with:
+      scan_path: qa
+
   backend:
     runs-on: ubuntu-latest
     defaults:
