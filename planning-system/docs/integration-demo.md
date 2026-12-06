@@ -8,7 +8,7 @@
 docker compose -p arch-planning-verify -f compose.demo.yaml --profile modules up -d --build --wait --wait-timeout 600
 ```
 
-Planning доступен по адресу `http://localhost:8085`, Task Tracker на `3000`, Reference Manager на `8084/admin/`, QA на `8091`, Reports на `8095/ui/`. Keycloak обслуживает вход на `8081`. Используйте [демо-аккаунты](../../infra/docs/runbooks/demo-accounts.md). Для нового общего стенда `lead` получает `cost.read` и `cost.write`, `admin` получает роль `RESOURCE_MANAGER` на `employees/1004`. На сохранённом томе Keycloak выдайте эти назначения через администрирование realm, если они отсутствуют.
+Planning доступен по адресу `http://localhost:8085`, Task Tracker на `3000`, Reference Manager на `8084/admin/`, QA на `8091`, Reports на `8095/ui/`. Keycloak обслуживает вход на `8081`. Используйте [демо-аккаунты](../../infra/docs/runbooks/demo-accounts.md). Для нового общего стенда `lead` получает `cost.read` и `cost.write`, `admin` получает роль `RESOURCE_MANAGER` на `employees/4`. Это числовой ключ сотрудника с табельным номером 1004 в чистом seed RM. На сохранённом томе Keycloak выдайте роль для фактического идентификатора сотрудника, если эти назначения отсутствуют.
 
 ```sh
 npm install --prefix /tmp/arch-demo-browser playwright@1.58.2

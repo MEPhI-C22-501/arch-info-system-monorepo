@@ -205,10 +205,11 @@ def page(values,req,a,binding):
 
 def resource_inputs(c,v):
     availability={(r['data']['employeeId'],r['data']['date']):r['data'] for r in db.all_rows(c,'availability')}
+    archived={row['id'] for row in db.all_rows(c,'project') if row['data']['status']=='ARCHIVED'}
     other=[]
     for row in db.all_rows(c,'plan'):
         p=row['data']
-        if p['status']=='ACTIVE' and p['projectId']!=v['projectId']:other+=p['allocations']
+        if p['status']=='ACTIVE' and p['projectId']!=v['projectId'] and p['projectId'] not in archived:other+=p['allocations']
     return availability,other
 
 def resource_snapshot(c,v):
@@ -400,6 +401,12 @@ def dispatch(c,op,req,a,b):
             result.update(id=db.uid(),planVersionId=v['id'],calculatedAt=checked_at,dataAsOf=checked_at,forecastFinish=finish,
                           currencyCode=currency,inputSnapshot=inputs)
             if not tasks:result['missingInputs'].append('TASK_FACTS')
+            if os.getenv('TT_FACTS_POLL')=='true':
+                poll=db.find(c,'tracker_poll',p['id'])
+                if poll:
+                    result['dataAsOf']=poll['data']['readAt']
+                    age=datetime.fromisoformat(checked_at)-datetime.fromisoformat(result['dataAsOf'])
+                if not poll or age>timedelta(seconds=90):result['missingInputs'].append('TASK_FACTS_STALE')
             if baseline is None:
                 result['missingInputs'].append('BASELINE_CURRENCY_MISMATCH' if v.get('baselineBudget') is not None and currency else 'MONEY_BASELINE')
             if finish is None:result['missingInputs'].append('WORKING_CALENDAR_FINISH')

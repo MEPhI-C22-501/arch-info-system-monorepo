@@ -73,7 +73,9 @@ async function authenticatedApi(page, url, path, user, automatic = false) {
 function apiClient(page, base, authorization) {
   return async (method, path, data, expected, headers = {}) => {
     const response = await page.request.fetch(base + path, { method, data, headers: { authorization, ...headers } });
-    assert.ok(expected ? response.status() === expected : response.ok(), `${method} ${path}: ${response.status()}`);
+    if (expected ? response.status() !== expected : !response.ok()) {
+      assert.fail(`${method} ${path}: ${response.status()} ${(await response.text()).slice(0, 500)}`);
+    }
     if (response.status() !== 204) return response.json();
   };
 }
@@ -193,7 +195,7 @@ async function verifyPlanning(browser) {
   const office = await lead('GET', '/api/v1/me');
   const owner = await admin('GET', '/api/v1/me');
   const [portfolioId] = office.portfolios;
-  const employeeId = 'employees/1004';
+  const employeeId = 'employees/4'; // Numeric RM key of the demo member, personnel number 1004.
   const post = (api, method, path, body, status, revision, key = randomUUID()) =>
     api(method, '/api/v1/' + path, body, status, { 'Idempotency-Key': key, ...(revision ? { 'If-Match': `"${revision}"` } : {}) });
   const { specialties, grades } = await eventually(async () => {
