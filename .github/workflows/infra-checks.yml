@@ -78,7 +78,18 @@ jobs:
             sleep 3
           done
           test "$ready" = t
-          docker compose -f compose.demo.yaml exec -T reports-db psql -U reports -d reports -At -v ON_ERROR_STOP=1 -c "SELECT jsonb_object_agg(source, jsonb_build_object('dataAsOf',data_as_of,'lagSeconds',round(extract(epoch from (now()-data_as_of::timestamptz))))) FROM etl.source_state;" > demo-source-freshness.json
+          docker compose -f compose.demo.yaml exec -T reports-api python - <<'PY' > demo-source-freshness.json
+          import json
+          import os
+          from db import Database
+          from report_engine import SOURCE_NAMES, source_freshness
+
+          db = Database(os.environ['REPORTS_DATABASE_URL'])
+          try:
+              print(json.dumps({source: source_freshness(db, source) for source in SOURCE_NAMES}))
+          finally:
+              db.close()
+          PY
           jq -e 'keys == ["planning","qa","reference","tracker"]' demo-source-freshness.json
       - name: Verify the downloaded report came from MinIO
         run: |

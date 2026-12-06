@@ -59,6 +59,26 @@ class Problem(Exception):
     def __init__(self, status, code): self.status, self.code = status, code
 
 
+def source_freshness(db, source, now=None):
+    now = now or datetime.now(timezone.utc)
+    threshold = 86_400 if source == 'planning' else 3_600
+    result = {'source': SOURCE_NAMES[source], 'stream': 'reports', 'dataAsOf': None,
+              'lagSeconds': None, 'thresholdSeconds': threshold, 'state': 'UNKNOWN'}
+    row = db.execute('SELECT data_as_of,loaded_at FROM etl.source_state WHERE source=?', (source,)).fetchone()
+    if not row:
+        return result
+    observed = instant(row[0])
+    lag = (now - observed).total_seconds() if observed else None
+    failure = db.execute("SELECT MAX(completed_at) FROM etl.batch WHERE source=? AND status='REJECTED'", (source,)).fetchone()[0]
+    fresh = lag is not None and 0 <= lag <= threshold and (not failure or failure <= row[1])
+    if fresh and source == 'planning':
+        pending = db.execute("SELECT MIN(requested_at) FROM etl.reload_request WHERE source=? AND status='PENDING'", (source,)).fetchone()[0]
+        requested = instant(pending)
+        fresh = requested is None or (now - requested).total_seconds() <= 3_600
+    return dict(result, dataAsOf=row[0], lagSeconds=int(lag) if lag is not None else None,
+                state='FRESH' if fresh else 'STALE')
+
+
 def roles(claims):
     try:
         value=claims['resource_access']['reports']['roles']
@@ -229,16 +249,10 @@ class Engine:
         return self.names(slice).get(str(value)) or (f'Профиль не найден ({value})' if slice=='employee' else str(value))
 
     def freshness(self,n):
-        result=[]
-        for source in SOURCES[n]:
-            row=self.db.execute('SELECT data_as_of,loaded_at FROM etl.source_state WHERE source=?',(source,)).fetchone()
-            if not row: raise Problem(503,'SOURCE_NOT_LOADED')
-            failed=self.db.execute("SELECT MAX(completed_at) FROM etl.batch WHERE source=? AND status='REJECTED'",(source,)).fetchone()[0]
-            observed=instant(row[0]); lag=int((datetime.now(timezone.utc)-observed).total_seconds()) if observed else None
-            result.append({'source':SOURCE_NAMES[source],'stream':'reports','dataAsOf':row[0],
-                           'lagSeconds':lag,'thresholdSeconds':3600,
-                           'state':'FRESH' if lag is not None and 0<=lag<=3600 and (not failed or failed<=row[1]) else 'STALE'})
-        return result
+        values = [source_freshness(self.db, source) for source in SOURCES[n]]
+        if any(value['state'] == 'UNKNOWN' for value in values):
+            raise Problem(503, 'SOURCE_NOT_LOADED')
+        return values
 
     def task_rows(self):
         statuses={s['id']:s for s in self.records('tracker','statuses')}

@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from delivery import encode, next_run, printable
 import export_files
 from product_store import audit, local_principal, notify, packed, stamp
-from report_engine import AD, AN, MB, PM, QA, TL, ACCESS, SOURCE_NAMES, Engine, Problem, Scope, definition, instant, roles, validate_query
+from report_engine import AD, AN, MB, PM, QA, TL, ACCESS, SOURCE_NAMES, Engine, Problem, Scope, definition, instant, roles, source_freshness, validate_query
 
 ETL_SOURCES = {name: source for source, name in SOURCE_NAMES.items()}
 log = logging.getLogger(__name__)
@@ -179,15 +179,7 @@ class Service:
             items=[definition(f'R-{n:02d}') for n in range(1,12) if self.roles & ACCESS[n] or AD in self.roles]
             return 200,{'items':items},{}
         if parts==['freshness'] and method=='GET':
-            values=[]
-            for source in ['tracker','planning','reference','qa']:
-                row=self.db.execute('SELECT data_as_of FROM etl.source_state WHERE source=?',(source,)).fetchone()
-                last_failure=self.db.execute("SELECT MAX(completed_at) FROM etl.batch WHERE source=? AND status='REJECTED'",(source,)).fetchone()[0]
-                loaded=self.db.execute('SELECT loaded_at FROM etl.source_state WHERE source=?',(source,)).fetchone()
-                lag=int((datetime.now(timezone.utc)-instant(row[0])).total_seconds()) if row and instant(row[0]) else None
-                values.append({'source':{'tracker':'task-tracker','planning':'planning-system','reference':'reference-manager','qa':'qa-system'}[source],
-                               'stream':'reports','dataAsOf':row[0] if row else None,'lagSeconds':lag,'thresholdSeconds':3600,'state':('FRESH' if lag is not None and 0<=lag<=3600 and (not last_failure or last_failure<=loaded[0]) else 'STALE') if row else 'UNKNOWN'})
-            return 200,{'items':values},{}
+            return 200, {'items': [source_freshness(self.db, source) for source in SOURCE_NAMES]}, {}
         if parts[:1]==['etl'] and len(parts)==2:
             return self.etl(method,parts[1],body,params)
         if parts==['audit'] and method=='GET':
@@ -320,12 +312,9 @@ def complete_export(db,key,resolver):
         if len(data)>export_files.MAX_BYTES: raise Problem(422,'RESULT_TOO_LARGE')
         fingerprint=export_fingerprint(scope, ceiling)
         checksum=hashlib.sha256(data).hexdigest()
-        stored_data=data
-        if export_files.configured():
-            export_files.write(key,data)
-            stored_data=None
+        object_file=export_files.configured()
         db.execute("UPDATE app.export_job SET status='COMPLETED',fingerprint=?,row_count=?,checksum=?,file_data=? WHERE id=?",
-                   (fingerprint,len(result['rows']),checksum,stored_data,key))
+                   (fingerprint,len(result['rows']),checksum,None if object_file else data,key))
         notify(db,subject,kind,key)
         from event_outbox import enqueue
         if subscription:
@@ -335,6 +324,8 @@ def complete_export(db,key,resolver):
             enqueue(db,'ReportExportReady',subject,{'exportId':key,'reportId':rid,'format':fmt,'rowCount':len(result['rows']),
                 'expiresAt':expires,'downloadPath':'/api/v1/exports/'+key+'/file'})
         audit(db,subject,'EXPORT_COMPLETED',rid,query,resource=key)
+        if object_file:
+            export_files.write(key,data)
         db.execute('RELEASE SAVEPOINT reports_export')
         return True
     except Exception:
@@ -351,16 +342,17 @@ def tick(db,resolver=None,now=None):
         if db.sqlite: db.execute('BEGIN IMMEDIATE')
         elif not db.execute("SELECT pg_try_advisory_xact_lock(hashtext('reports-product-jobs'))").fetchone()[0]: return {'busy':True}
         expires=now.isoformat()
-        for (key,) in db.execute("""SELECT id FROM app.export_job WHERE expires_at<=?
-            AND status='COMPLETED' AND file_data IS NULL AND checksum IS NOT NULL""",(expires,)).fetchall():
+        object_row = "(status='COMPLETED' AND file_data IS NULL AND checksum IS NOT NULL OR status='FAILED' AND ?)"
+        expiration = (expires, export_files.configured())
+        for (key,) in db.execute(f"SELECT id FROM app.export_job WHERE expires_at<=? AND {object_row}", expiration).fetchall():
             try:
                 export_files.remove(key)
             except export_files.STORE_ERRORS:
                 log.warning('Could not remove expired report file %s',key)
             else:
                 db.execute("UPDATE app.export_job SET status='EXPIRED' WHERE id=?",(key,))
-        db.execute("""UPDATE app.export_job SET status='EXPIRED',file_data=NULL WHERE expires_at<=?
-            AND status!='EXPIRED' AND (status!='COMPLETED' OR file_data IS NOT NULL OR checksum IS NULL)""",(expires,))
+        db.execute(f"""UPDATE app.export_job SET status='EXPIRED',file_data=NULL WHERE expires_at<=?
+            AND status!='EXPIRED' AND NOT {object_row}""", expiration)
         ids=[r[0] for r in db.execute("SELECT id FROM app.export_job WHERE status='QUEUED' ORDER BY created_at,id LIMIT 10")]
         for key in ids: complete_export(db,key,resolve)
         due=db.execute("SELECT id,owner_sub,payload,next_run_at FROM app.subscription WHERE status='ACTIVE' AND next_run_at<=? ORDER BY next_run_at,id LIMIT 10",(now.isoformat(),)).fetchall()
