@@ -38,6 +38,7 @@ export * from './PlanResult';
 export * from './PlanTask';
 export * from './PlanningFactPage';
 export * from './PlanningFactPageAllOfItems';
+export * from './PlanningIteration';
 export * from './PostImportsWorkItems422Response';
 export * from './Priority';
 export * from './PriorityInput';

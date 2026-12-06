@@ -179,6 +179,30 @@ class Product(unittest.TestCase):
         self.assertIsNone(result['comparison']['delta'])
         self.assertEqual(self.query('R-01',{'params':{'periodFrom':'2020-01-01','periodTo':'2020-01-02'}})['rows'],[])
 
+    def test_object_export_authorization_integrity_and_expiration(self):
+        with patch.dict(os.environ, {'REPORTS_S3_BUCKET': 'reports-test'}), patch('export_files.storage') as storage:
+            s3 = storage.return_value
+            with self.db.transaction():
+                key = self.service.create_export('R-01', QUERY, 'csv')
+            tick(self.db)
+            object_ref = {'Bucket': 'reports-test', 'Key': f'exports/{key}'}
+            arguments = s3.put_object.call_args.kwargs
+            self.assertEqual(arguments['Key'], object_ref['Key'])
+            self.assertIsNone(self.db.execute('SELECT file_data FROM app.export_job WHERE id=?', (key,)).fetchone()[0])
+            with self.assertRaises(Problem) as denied:
+                Service(self.db, self.member).download(key)
+            self.assertEqual(denied.exception.status, 404)
+            s3.get_object.assert_not_called()
+            s3.get_object.return_value = {'Body': io.BytesIO(arguments['Body'])}
+            self.assertEqual(self.service.download(key)[0], arguments['Body'])
+            s3.get_object.return_value = {'Body': io.BytesIO(b'incomplete transfer')}
+            with self.assertRaises(Problem) as invalid:
+                self.service.download(key)
+            self.assertEqual(invalid.exception.code, 'FILE_INTEGRITY_ERROR')
+            tick(self.db, now=datetime(2100, 1, 1, tzinfo=timezone.utc))
+            s3.delete_object.assert_called_once_with(**object_ref)
+            self.assertEqual(self.service.export(key)['status'], 'EXPIRED')
+
     def test_export_owner_ttl_scope_changes_and_formula_safety(self):
         with self.db.transaction(): key=self.service.create_export('R-01',QUERY,'xlsx')
         tick(self.db)

@@ -43,6 +43,26 @@ def schema_fields(schema, prefix=()):
         yield from schema_fields(child, field)
     if isinstance(schema.get("items"), dict):
         yield from schema_fields(schema["items"], (*prefix, "[]"))
+    for composition in ("allOf", "anyOf", "oneOf"):
+        for variant in schema.get(composition, []):
+            yield from schema_fields(variant, prefix)
+
+
+def inline_schemas(document):
+    named = document.get("components", {}).get("schemas", {})
+    for path, operations in document.get("paths", {}).items():
+        for method, operation in operations.items():
+            if method not in {"get", "post", "put", "patch", "delete", "head", "options", "trace"}:
+                continue
+            sections = {"request": operation.get("requestBody", {})}
+            sections.update(operation.get("responses", {}))
+            for section, content in sections.items():
+                for media, body in content.get("content", {}).items():
+                    schema = body.get("schema", {})
+                    reference = schema.get("$ref") if isinstance(schema, dict) else None
+                    if reference and reference.startswith("#/components/schemas/"):
+                        schema = named.get(reference.rsplit("/", 1)[1], schema)
+                    yield (path, method, section, media), schema
 
 
 def unversioned_field_removals(path, baseline):
@@ -67,6 +87,12 @@ def unversioned_field_removals(path, baseline):
         new_fields = set(schema_fields(new_schemas.get(name, {})))
         for field in sorted(set(schema_fields(schema)) - new_fields):
             removed.append(f"{path.relative_to(ROOT)}: {name}.{'.'.join(field)}")
+    old_inline = dict(inline_schemas(before))
+    new_inline = dict(inline_schemas(after))
+    for location in sorted(old_inline.keys() & new_inline.keys(), key=str):
+        endpoint, method, section, media = location
+        for field in sorted(set(schema_fields(old_inline[location])) - set(schema_fields(new_inline[location]))):
+            removed.append(f"{path.relative_to(ROOT)}: {method.upper()} {endpoint} {section} {media}.{'.'.join(field)}")
     return removed
 
 

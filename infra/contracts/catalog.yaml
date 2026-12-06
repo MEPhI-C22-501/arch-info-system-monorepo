@@ -4,22 +4,30 @@ apis:
     owner: task-tracker
     path: task-tracker/docs/block-g-api-and-events/openapi.yaml
     version: 1.1.0-draft
-    base_path: /api
+    base_path: /api/v1
     implementation: server-present
     status: draft
     validation: team-task-tracker
   - id: planning-system
     owner: planning-system
     path: planning-system/docs/contracts/openapi.json
-    version: "1.0.0"
+    version: "1.1.0"
     base_path: /api/v1
     implementation: server-present
     status: draft
     validation: planning-system-checks
+  - id: planning-system-runtime
+    owner: planning-system
+    path: planning-system/docs/contracts/runtime.openapi.json
+    version: "1.5.0"
+    base_path: /api/v1
+    implementation: server-present
+    status: implemented
+    validation: planning-system-checks
   - id: planning-task-tracker-receiver
     owner: planning-system
     path: planning-system/docs/contracts/task-tracker-receiver.openapi.json
-    version: consumer-proposal
+    version: "1.0.0"
     base_path: unknown
     implementation: not-publisher-contract
     status: draft
@@ -35,7 +43,7 @@ apis:
   - id: reference-manager-currency
     owner: reference-manager
     path: reference-manager/backend/api/openapi/v1/currency/openapi.yaml
-    version: "1.0.0"
+    version: "1.1.0"
     base_path: /v1
     implementation: server-present
     status: implemented
@@ -48,6 +56,39 @@ apis:
     implementation: server-present
     status: implemented
     validation: reference-manager-checks
+  - id: reference-manager-employee
+    <<: &reference-record
+      owner: reference-manager
+      version: "1.2.0"
+      base_path: /v1
+      implementation: server-present
+      status: implemented
+      validation: reference-manager-checks
+    path: reference-manager/backend/api/openapi/v1/employee/openapi.yaml
+  - id: reference-manager-org-unit
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/org_unit/openapi.yaml
+  - id: reference-manager-position
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/position/openapi.yaml
+  - id: reference-manager-project-role
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/project_role/openapi.yaml
+  - id: reference-manager-grade
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/grade/openapi.yaml
+  - id: reference-manager-assignment
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/assignment/openapi.yaml
+  - id: reference-manager-salary
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/salary/openapi.yaml
+  - id: reference-manager-absence
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/absence/openapi.yaml
+  - id: reference-manager-country
+    <<: *reference-record
+    path: reference-manager/backend/api/openapi/v1/country/openapi.yaml
   - id: reports
     owner: reports
     path: reports/api/openapi/v1/openapi.yaml

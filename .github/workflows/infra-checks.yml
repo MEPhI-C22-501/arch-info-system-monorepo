@@ -80,6 +80,72 @@ jobs:
           test "$ready" = t
           docker compose -f compose.demo.yaml exec -T reports-db psql -U reports -d reports -At -v ON_ERROR_STOP=1 -c "SELECT jsonb_object_agg(source, jsonb_build_object('dataAsOf',data_as_of,'lagSeconds',round(extract(epoch from (now()-data_as_of::timestamptz))))) FROM etl.source_state;" > demo-source-freshness.json
           jq -e 'keys == ["planning","qa","reference","tracker"]' demo-source-freshness.json
+      - name: Verify the downloaded report came from MinIO
+        run: |
+          export_id="$(jq -er .reports.exportId "$DEMO_FLOW_OUTPUT")"
+          expected="$(jq -er .reports.exportSha256 "$DEMO_FLOW_OUTPUT")"
+          stored="$(docker compose -f compose.demo.yaml exec -T reports-api python -c \
+            'import hashlib,sys; from export_files import read; print(hashlib.sha256(read(sys.argv[1])).hexdigest())' "$export_id")"
+          test "$stored" = "$expected"
+      - name: Verify the project iteration in Planning
+        run: |
+          version="$(jq -er .qa.planVersionId "$DEMO_FLOW_OUTPUT")"
+          iteration="$(jq -er .qa.iterationId "$DEMO_FLOW_OUTPUT")"
+          docker compose -f compose.demo.yaml exec -T qa-api python - "$version" "$iteration" <<'PY'
+          import sys
+          from app.defects.tracker import endpoint, token, tracker_request
+
+          access = token(endpoint('RM_TOKEN_URL', {'keycloak'}), 'RM_CLIENT_ID', 'RM_CLIENT_SECRET')
+          base = endpoint('PLANNING_BASE_URL', {'planning-api'})
+          report = tracker_request(base, '/projects/10000000-0000-4000-8000-000000000002/release-context?planVersionId=' + sys.argv[1], access)
+          assert report['quality'] == 'COMPLETE', report['missingInputs']
+          assert any(row['externalIterationId'] == sys.argv[2] and row['source'] == 'TaskTracker' for row in report['iterations'])
+          PY
+      - name: Verify the new task fact reached Planning
+        run: |
+          task="$(jq -ec .reports.trackerTask "$DEMO_FLOW_OUTPUT")"
+          docker compose -f compose.demo.yaml exec -T planning-api python - "$task" <<'PY'
+          import json
+          import sys
+          import time
+          from decimal import Decimal
+          from server import storage as db
+
+          expected = json.loads(sys.argv[1])
+          for _ in range(24):
+              with db.engine.connect() as connection:
+                  rows = db.all_rows(connection, 'task', project='10000000-0000-4000-8000-000000000002')
+                  for record in rows:
+                      fact = record['data']
+                      if (fact['externalTaskId'] == expected['id'] and fact['sourceRevision'] >= expected['revision']
+                              and Decimal(str(fact['actualHours'])) == Decimal(str(expected['actualHours']))):
+                          sys.exit(0)
+              time.sleep(2)
+          sys.exit('Task Tracker fact did not reach Planning')
+          PY
+      - name: Verify account revocation and idempotent import of a deleted department
+        run: |
+          account="$(jq -er .staff.accountId "$DEMO_FLOW_OUTPUT")"
+          unit="$(jq -er .staff.deletedUnitId "$DEMO_FLOW_OUTPUT")"
+          revision="$(jq -er .staff.deletedUnitRevision "$DEMO_FLOW_OUTPUT")"
+          docker compose -f compose.demo.yaml exec -T reports-api python - "$account" <<'PY'
+          import sys
+          from product_jobs import KeycloakDirectory
+
+          assert KeycloakDirectory().request('/users/' + sys.argv[1])['enabled'] is False
+          PY
+          for attempt in 1 2; do
+            docker compose -f compose.demo.yaml exec -T reports-load-profiles \
+              python etl.py --source reference --url http://reference-manager:8080 --allow-http
+          done
+          actual="$(docker compose -f compose.demo.yaml exec -T reports-db psql -U reports -d reports -At -v ON_ERROR_STOP=1 -v unit="$unit" -v revision="$revision" <<'SQL'
+          SELECT count(*) = 1 FROM dwh.source_record WHERE source='reference' AND entity='org_units'
+            AND entity_id=:'unit' AND payload::jsonb->>'revision'=:'revision' AND payload::jsonb->>'is_deleted'='true';
+          SELECT count(*) = 1 FROM dwh.dimension_version WHERE source='reference' AND entity='org_units'
+            AND entity_id=:'unit' AND payload::jsonb->>'revision'=:'revision' AND valid_to IS NULL;
+          SQL
+          )"
+          test "$actual" = $'t\nt'
       - name: Record the local release candidate
         run: |
           docker compose -f compose.demo.yaml --profile modules config --format json |

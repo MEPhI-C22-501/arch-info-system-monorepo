@@ -22,6 +22,7 @@ import java.util.*;
 import java.nio.charset.StandardCharsets;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
+import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Testcontainers
@@ -62,7 +63,8 @@ class ReviewIntegrationTest {
         assertCurrentSchema(db);
     }
     private static void assertCurrentSchema(JdbcTemplate database) {
-        assertEquals(6, database.queryForObject("SELECT count(*) FROM databasechangelog", Integer.class));
+        assertEquals(7, database.queryForObject("SELECT count(*) FROM databasechangelog", Integer.class));
+        assertTrue(database.queryForObject("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='iteration' AND column_name='source_revision')", Boolean.class));
         assertTrue(database.queryForObject("SELECT to_regclass('planning_binding') IS NOT NULL", Boolean.class));
         assertTrue(database.queryForObject("SELECT to_regclass('local_access') IS NULL", Boolean.class));
     }
@@ -262,6 +264,7 @@ class ReviewIntegrationTest {
         } finally { server.stop(0); }
     }
     @Test void directoryReadsProfilesAndUnitsWithTrackerServiceCredentials() throws Exception {
+        var changed = new AtomicBoolean(false);
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/token", exchange -> {
             String form = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -271,15 +274,17 @@ class ReviewIntegrationTest {
         server.createContext("/v1/profiles", exchange -> reply(exchange,
             "Bearer directory-token".equals(exchange.getRequestHeaders().getFirst("Authorization")),
             """
-            {"items":[{"userId":"staff-sub","displayName":"Employee","orgUnitId":2,
-            "employmentState":"EMPLOYED","accountState":"ENABLED","isActive":true}]}
-            """));
+            {"items":[{"userId":"staff-sub","displayName":"%s","orgUnitId":2,
+            "employmentState":"%s","accountState":"%s","isActive":%s}]}
+            """.formatted(changed.get() ? "Renamed employee" : "Employee", changed.get() ? "DISMISSED" : "EMPLOYED",
+                changed.get() ? "DISABLED" : "ENABLED", !changed.get())));
         server.createContext("/v1/org_units/", exchange -> reply(exchange,
-            "Bearer directory-token".equals(exchange.getRequestHeaders().getFirst("Authorization")),
+            "Bearer directory-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                && exchange.getRequestURI().getQuery().contains("allowDeleted=true"),
             """
-            {"org_units":[{"id":1,"name":"Department","kind":"DEPARTMENT"},
-            {"id":2,"name":"Team","kind":"TEAM","parent_id":1}]}
-            """));
+            {"org_units":[{"id":1,"name":"%s","kind":"DEPARTMENT"},
+            {"id":2,"name":"Team","kind":"TEAM","parent_id":1,"is_deleted":%s}]}
+            """.formatted(changed.get() ? "Renamed department" : "Department", changed.get())));
         server.start();
         try {
             String origin = "http://127.0.0.1:" + server.getAddress().getPort();
@@ -287,6 +292,13 @@ class ReviewIntegrationTest {
             service.sync();
             assertEquals(Map.of("team_external_id", "2", "department_external_id", "1", "active", true),
                 db.queryForMap("SELECT team_external_id,department_external_id,active FROM user_cache WHERE external_user_id='staff-sub'"));
+            changed.set(true);
+            service.sync();
+            service.sync();
+            assertEquals(Map.of("display_name", "Renamed employee", "active", false),
+                db.queryForMap("SELECT display_name,active FROM user_cache WHERE external_user_id='staff-sub'"));
+            assertEquals("Renamed department", db.queryForObject("SELECT display_name FROM directory_department WHERE external_id='1'", String.class));
+            assertEquals(false, db.queryForObject("SELECT active FROM directory_team WHERE external_id='2'", Boolean.class));
         } finally {
             server.stop(0);
         }

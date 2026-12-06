@@ -397,8 +397,12 @@ def dispatch(c,op,req,a,b):
         v=version(c,vid,a,[role])
         if v['projectId']!=p['id'] or v['status'] not in {'APPROVED','ACTIVE','SUPERSEDED','ARCHIVED'}:fail(404,'Утверждённая версия не найдена')
         if role=='S-07':
-            return {'projectId':p['id'],'planVersionId':vid,'dataAsOf':v['dataAsOf'],'quality':'PARTIAL','missingInputs':['TT_ITERATIONS_UNCONFIRMED'],
-             'items':[x for x in v['items'] if x['type'] in {'RELEASE','MILESTONE','EPIC','FEATURE'}],'iterations':None}
+            from .worker import tracker_iterations
+            iterations=tracker_iterations(p['id'])
+            return {'projectId':p['id'],'planVersionId':vid,'dataAsOf':v['dataAsOf'],
+             'quality':'PARTIAL' if iterations is None else 'COMPLETE',
+             'missingInputs':['TT_ITERATIONS_UNCONFIRMED'] if iterations is None else [],
+             'items':[x for x in v['items'] if x['type'] in {'RELEASE','MILESTONE','EPIC','FEATURE'}],'iterations':iterations}
         forecasts=[r['data'] for r in db.all_rows(c,'forecast',project=p['id']) if r['data']['planVersionId']==vid]
         latest=max(forecasts,key=lambda f:f['calculatedAt']) if forecasts else None
         return {'plan':plan_public(v),'forecast':latest,'dataAsOf':v['dataAsOf'],'quality':'PARTIAL' if not latest or latest['quality']=='PARTIAL' else 'COMPLETE'}

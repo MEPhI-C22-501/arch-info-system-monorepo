@@ -46,6 +46,25 @@ def tracker_token(client):
     return response.json()['access_token']
 
 
+def tracker_iterations(project_id):
+    if not os.getenv('TT_BASE_URL') or os.getenv('INTEGRATION_MODE') == 'mock':
+        return None
+    try:
+        base = tracker_url(os.environ['TT_BASE_URL'])
+        with httpx.Client(timeout=5, follow_redirects=False) as client:
+            response = client.get(f'{base}/planning/projects/{project_id}/iterations',
+                                  headers={'Authorization': 'Bearer ' + tracker_token(client)})
+            response.raise_for_status()
+            return [{
+                'externalIterationId': row['id'], 'releaseLogicalItemId': None, 'source': 'TaskTracker',
+                'sourceRevision': row['sourceRevision'], 'name': row['name'],
+                'start': row['startDate'], 'finish': row['endDate'], 'dataAsOf': row['dataAsOf'],
+            } for row in response.json()]
+    except (httpx.HTTPError, KeyError, RuntimeError, TypeError, ValueError):
+        log.warning('Task Tracker iterations unavailable project=%s', project_id)
+        return None
+
+
 def deliver(pub,transport=None):
     if os.environ.get('INTEGRATION_MODE','real')=='mock':
         if os.environ.get('APP_ENV')!='development':raise RuntimeError('Mock requires development')

@@ -29,11 +29,12 @@ def verify_references(plan: TestPlan) -> bool:
     has_tracker = bool(plan.tracker_iteration_id)
     if not (has_planning or has_tracker):
         return False
-    if (has_planning and not os.getenv("PLANNING_BASE_URL")) or (
-        has_tracker and not os.getenv("TRACKER_BASE_URL")
-    ):
+    if has_planning and not os.getenv("PLANNING_BASE_URL"):
+        return False
+    if not has_planning and has_tracker and not os.getenv("TRACKER_BASE_URL"):
         return False
     source_field = "planningProjectId" if has_planning else "trackerIterationId"
+    project_iterations = None
     try:
         url = endpoint("RM_TOKEN_URL", {"keycloak", "localhost", "127.0.0.1"})
         access_token = token(url, "RM_CLIENT_ID", "RM_CLIENT_SECRET")
@@ -57,12 +58,18 @@ def verify_references(plan: TestPlan) -> bool:
                 ):
                     raise validation_failed([{"field": field, "reason": "not_found"}])
             plan.planning_plan_version_id = context["planVersionId"]
+            project_iterations = context.get("iterations")
         if has_tracker:
             source_field = "trackerIterationId"
-            base = endpoint("TRACKER_BASE_URL", {"task-tracker-backend", "localhost", "127.0.0.1"})
             iteration = identifier(plan.tracker_iteration_id, source_field)
-            iterations = tracker_request(base, "/iterations", access_token)
-            if not any(row["id"] == iteration for row in iterations):
+            if project_iterations is not None:
+                available = {row["externalIterationId"] for row in project_iterations}
+            else:
+                if not os.getenv("TRACKER_BASE_URL"):
+                    return False
+                base = endpoint("TRACKER_BASE_URL", {"task-tracker-backend", "localhost", "127.0.0.1"})
+                available = {row["id"] for row in tracker_request(base, "/iterations", access_token)}
+            if iteration not in available:
                 raise validation_failed([{"field": source_field, "reason": "not_found"}])
     except HTTPError as error:
         if error.code in {404, 409}:
@@ -70,4 +77,4 @@ def verify_references(plan: TestPlan) -> bool:
         raise ApiError(503, "SOURCE_UNAVAILABLE", "Источник ссылок временно недоступен") from None
     except (OSError, KeyError, ValueError):
         raise ApiError(503, "SOURCE_UNAVAILABLE", "Источник ссылок временно недоступен") from None
-    return True
+    return not (has_planning and has_tracker and project_iterations is None)

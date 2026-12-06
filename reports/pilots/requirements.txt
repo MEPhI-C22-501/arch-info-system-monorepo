@@ -4,3 +4,4 @@ PyJWT[crypto]==2.10.1
 python-dotenv==1.2.1
 psycopg[binary]==3.3.6
 confluent-kafka==2.11.1
+boto3==1.38.0

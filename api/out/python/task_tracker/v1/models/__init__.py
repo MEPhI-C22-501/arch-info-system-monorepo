@@ -50,6 +50,7 @@ from task_tracker.v1.models.plan_result import PlanResult
 from task_tracker.v1.models.plan_task import PlanTask
 from task_tracker.v1.models.planning_fact_page import PlanningFactPage
 from task_tracker.v1.models.planning_fact_page_all_of_items import PlanningFactPageAllOfItems
+from task_tracker.v1.models.planning_iteration import PlanningIteration
 from task_tracker.v1.models.post_imports_work_items422_response import PostImportsWorkItems422Response
 from task_tracker.v1.models.priority import Priority
 from task_tracker.v1.models.priority_input import PriorityInput

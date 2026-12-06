@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import os
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from contextlib import contextmanager
@@ -172,6 +173,7 @@ def register(app):
     async def task_events(req:Request):
         a=actor(req);allowed(a,['S-03'])
         if 'facts.write' not in a.scopes:fail(403,'Нужен facts.write')
+        if os.getenv('TT_FACTS_POLL') == 'true':fail(409,'Факты загружаются из Task Tracker по расписанию')
         b=await read_json(req);name=b.get('eventType')
         if name not in {'TaskCreated','TaskChanged','TimeLogged','TaskDeleted'}:fail(422,'Неверный тип события')
         schema=json.loads((ROOT/f'docs/contracts/events/{name}.schema.json').read_text());validate(schema,b)

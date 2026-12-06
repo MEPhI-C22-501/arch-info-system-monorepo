@@ -49,6 +49,10 @@ def main() -> None:
             continue
         if not path.exists():
             missing.append(str(path))
+            continue
+        version = yaml.safe_load(path.read_text(encoding="utf-8"))["info"]["version"]
+        if str(item["version"]) != str(version):
+            raise SystemExit(f"{item['id']}: версия каталога отличается от OpenAPI ({version})")
     if missing:
         raise SystemExit("нет файлов:\n" + "\n".join(missing))
 

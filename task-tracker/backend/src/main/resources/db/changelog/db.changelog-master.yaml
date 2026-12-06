@@ -39,3 +39,10 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/005-qa-feedback.sql
+  - changeSet:
+      id: 006-iteration-projection
+      author: task-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/006-iteration-projection.sql
+            splitStatements: false
