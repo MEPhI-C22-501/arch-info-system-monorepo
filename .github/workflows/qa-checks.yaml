@@ -58,6 +58,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose -f qa/compose.yaml up -d --build --wait qa-api
       - run: curl --fail --silent --show-error http://127.0.0.1:8090/readyz
+      - run: curl --fail --silent --show-error http://127.0.0.1:8090/api/v1/auth/config | jq -e '.mode == "keycloak" and .clientId == "qa-system"'
       - run: docker compose -f qa/compose.yaml up -d --build --wait qa-frontend
       - run: curl --fail --silent --show-error http://127.0.0.1:8091/ | grep -q '<title>QA System</title>'
       - run: curl --fail --silent --show-error http://127.0.0.1:8091/api/v1/readyz

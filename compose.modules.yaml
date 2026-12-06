@@ -446,7 +446,7 @@ services:
     volumes:
       - kafka-client-certs:/kafka:ro
       - ./task-tracker/docs/block-g-api-and-events:/contracts/task-tracker/docs/block-g-api-and-events:ro
-      - ./qa/docs/140.event-schema.md:/contracts/qa/docs/140.event-schema.md:ro
+      - ./qa/api/event-schemas.json:/contracts/qa/api/event-schemas.json:ro
       - ./planning-system/docs/contracts/events:/contracts/planning-system/docs/contracts/events:ro
       - ./reports/docs/contracts/events:/docs/contracts/events:ro
     depends_on:

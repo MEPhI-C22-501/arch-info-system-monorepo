@@ -12,6 +12,7 @@ on:
       - .env.example
       - .github/workflows/ci.yml
       - .github/workflows/infra-checks.yml
+      - .github/workflows/reusable-security.yml
   push:
     branches: [main]
     paths:
@@ -24,6 +25,7 @@ on:
       - .env.example
       - .github/workflows/ci.yml
       - .github/workflows/infra-checks.yml
+      - .github/workflows/reusable-security.yml
 
 permissions:
   contents: read

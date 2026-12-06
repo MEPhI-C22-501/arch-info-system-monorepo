@@ -88,11 +88,29 @@ func (c *TestPlansAPIController) Routes() Routes {
 			"/api/v1/test-plans/{id}/cases/{caseId}",
 			c.RemovePlanCase,
 		},
-		"ChangeTestPlanStatus": Route{
-			"ChangeTestPlanStatus",
+		"TransferPlanCases": Route{
+			"TransferPlanCases",
 			strings.ToUpper("Post"),
-			"/api/v1/test-plans/{id}/{action}",
-			c.ChangeTestPlanStatus,
+			"/api/v1/test-plans/{id}/cases/transfer",
+			c.TransferPlanCases,
+		},
+		"ActivateTestPlan": Route{
+			"ActivateTestPlan",
+			strings.ToUpper("Post"),
+			"/api/v1/test-plans/{id}/activate",
+			c.ActivateTestPlan,
+		},
+		"CompleteTestPlan": Route{
+			"CompleteTestPlan",
+			strings.ToUpper("Post"),
+			"/api/v1/test-plans/{id}/complete",
+			c.CompleteTestPlan,
+		},
+		"CancelTestPlan": Route{
+			"CancelTestPlan",
+			strings.ToUpper("Post"),
+			"/api/v1/test-plans/{id}/cancel",
+			c.CancelTestPlan,
 		},
 		"GetTestPlanSummary": Route{
 			"GetTestPlanSummary",
@@ -143,10 +161,28 @@ func (c *TestPlansAPIController) OrderedRoutes() []Route {
 			c.RemovePlanCase,
 		},
 		Route{
-			"ChangeTestPlanStatus",
+			"TransferPlanCases",
 			strings.ToUpper("Post"),
-			"/api/v1/test-plans/{id}/{action}",
-			c.ChangeTestPlanStatus,
+			"/api/v1/test-plans/{id}/cases/transfer",
+			c.TransferPlanCases,
+		},
+		Route{
+			"ActivateTestPlan",
+			strings.ToUpper("Post"),
+			"/api/v1/test-plans/{id}/activate",
+			c.ActivateTestPlan,
+		},
+		Route{
+			"CompleteTestPlan",
+			strings.ToUpper("Post"),
+			"/api/v1/test-plans/{id}/complete",
+			c.CompleteTestPlan,
+		},
+		Route{
+			"CancelTestPlan",
+			strings.ToUpper("Post"),
+			"/api/v1/test-plans/{id}/cancel",
+			c.CancelTestPlan,
 		},
 		Route{
 			"GetTestPlanSummary",
@@ -382,19 +418,85 @@ func (c *TestPlansAPIController) RemovePlanCase(w http.ResponseWriter, r *http.R
 	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
-// ChangeTestPlanStatus - Activate, complete or cancel the plan (qa-lead)
-func (c *TestPlansAPIController) ChangeTestPlanStatus(w http.ResponseWriter, r *http.Request) {
+// TransferPlanCases - Move cases to another open plan (qa-lead)
+func (c *TestPlansAPIController) TransferPlanCases(w http.ResponseWriter, r *http.Request) {
 	idParam := chi.URLParam(r, "id")
 	if idParam == "" {
 		c.errorHandler(w, r, &RequiredError{"id"}, nil)
 		return
 	}
-	actionParam := chi.URLParam(r, "action")
-	if actionParam == "" {
-		c.errorHandler(w, r, &RequiredError{"action"}, nil)
+	var transferPlanCasesRequestParam TransferPlanCasesRequest
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if err := d.Decode(&transferPlanCasesRequestParam); err != nil {
+		var requiredErr *RequiredError
+		if errors.As(err, &requiredErr) {
+			c.errorHandler(w, r, err, nil)
+			return
+		}
+		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
 		return
 	}
-	result, err := c.service.ChangeTestPlanStatus(r.Context(), idParam, actionParam)
+	if err := AssertTransferPlanCasesRequestRequired(transferPlanCasesRequestParam); err != nil {
+		c.errorHandler(w, r, err, nil)
+		return
+	}
+	if err := AssertTransferPlanCasesRequestConstraints(transferPlanCasesRequestParam); err != nil {
+		c.errorHandler(w, r, err, nil)
+		return
+	}
+	result, err := c.service.TransferPlanCases(r.Context(), idParam, transferPlanCasesRequestParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// ActivateTestPlan - Activate a draft plan with cases
+func (c *TestPlansAPIController) ActivateTestPlan(w http.ResponseWriter, r *http.Request) {
+	idParam := chi.URLParam(r, "id")
+	if idParam == "" {
+		c.errorHandler(w, r, &RequiredError{"id"}, nil)
+		return
+	}
+	result, err := c.service.ActivateTestPlan(r.Context(), idParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// CompleteTestPlan - Complete an active plan with no unfinished runs
+func (c *TestPlansAPIController) CompleteTestPlan(w http.ResponseWriter, r *http.Request) {
+	idParam := chi.URLParam(r, "id")
+	if idParam == "" {
+		c.errorHandler(w, r, &RequiredError{"id"}, nil)
+		return
+	}
+	result, err := c.service.CompleteTestPlan(r.Context(), idParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// CancelTestPlan - Cancel the plan and abort unfinished runs
+func (c *TestPlansAPIController) CancelTestPlan(w http.ResponseWriter, r *http.Request) {
+	idParam := chi.URLParam(r, "id")
+	if idParam == "" {
+		c.errorHandler(w, r, &RequiredError{"id"}, nil)
+		return
+	}
+	result, err := c.service.CancelTestPlan(r.Context(), idParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

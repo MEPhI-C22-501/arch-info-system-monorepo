@@ -1,0 +1,502 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "QaSystemEvent": {
+      "$id": "QaSystemEvent.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "occurredAt",
+        "producer",
+        "correlationId",
+        "payload"
+      ],
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "TestRunStarted",
+            "TestResultRecorded",
+            "TestRunCompleted",
+            "DefectChanged"
+          ]
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "const": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "producer": {
+          "type": "string",
+          "const": "qa-system"
+        },
+        "correlationId": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TestRunStarted": {
+      "$id": "TestRunStarted.v1",
+      "type": "object",
+      "required": [
+        "runId",
+        "runKey",
+        "environment",
+        "trigger",
+        "caseCount",
+        "startedAt"
+      ],
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "runKey": {
+          "type": "string"
+        },
+        "planId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "suiteId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "parentRunId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "environment": {
+          "type": "string"
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "MANUAL",
+            "SCHEDULE",
+            "CI"
+          ]
+        },
+        "caseCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "trackerIterationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "planningMilestoneId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TestResultRecorded": {
+      "$id": "TestResultRecorded.v1",
+      "type": "object",
+      "required": [
+        "runId",
+        "resultId",
+        "testCaseId",
+        "testCaseKey",
+        "caseVersion",
+        "status",
+        "automated"
+      ],
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "resultId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "testCaseId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "testCaseKey": {
+          "type": "string"
+        },
+        "caseVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "module": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "PASSED",
+            "FAILED",
+            "BLOCKED",
+            "SKIPPED",
+            "NOT_RUN"
+          ]
+        },
+        "previousStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "automated": {
+          "type": "boolean"
+        },
+        "executedBy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "durationMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "defectId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TestRunCompleted": {
+      "$id": "TestRunCompleted.v1",
+      "type": "object",
+      "required": [
+        "runId",
+        "runKey",
+        "status",
+        "counts",
+        "finishedAt"
+      ],
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "runKey": {
+          "type": "string"
+        },
+        "planId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "suiteId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "COMPLETED",
+            "ABORTED"
+          ]
+        },
+        "counts": {
+          "type": "object",
+          "required": [
+            "total",
+            "passed",
+            "failed",
+            "blocked",
+            "notRun",
+            "skipped"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "blocked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "notRun": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "trackerIterationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "planningMilestoneId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "planningProjectId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "planningReleaseId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "suitePurpose": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "GENERAL",
+            "SMOKE",
+            "ACCEPTANCE",
+            null
+          ]
+        },
+        "smokeVerdict": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "GREEN",
+            "RED",
+            null
+          ]
+        },
+        "verdict": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "ACCEPTED",
+            "REJECTED",
+            null
+          ]
+        },
+        "autotestsCommitSha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "durationMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "DefectChanged": {
+      "$id": "DefectChanged.v1",
+      "type": "object",
+      "required": [
+        "defectId",
+        "defectKey",
+        "change",
+        "status",
+        "severity",
+        "priority",
+        "reopenCount"
+      ],
+      "properties": {
+        "defectId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "defectKey": {
+          "type": "string"
+        },
+        "change": {
+          "type": "string",
+          "enum": [
+            "CREATED",
+            "STATUS_CHANGED",
+            "FIELDS_CHANGED",
+            "TRACKER_LINKED"
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "AUTO",
+            "MANUAL"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "NEW",
+            "OPEN",
+            "IN_PROGRESS",
+            "FIXED",
+            "READY_FOR_TEST",
+            "CLOSED",
+            "REOPENED"
+          ]
+        },
+        "previousStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "BLOCKER",
+            "CRITICAL",
+            "MAJOR",
+            "MINOR",
+            "TRIVIAL"
+          ]
+        },
+        "priority": {
+          "type": "string"
+        },
+        "reopenCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "trackerWorkItemId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "testCaseId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "runId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "planId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "trackerIterationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "planningReleaseId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trackerStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "statusSource": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "QA",
+            "TRACKER",
+            "SYSTEM",
+            null
+          ]
+        },
+        "epicRef": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "environment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

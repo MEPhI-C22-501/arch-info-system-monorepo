@@ -19,6 +19,7 @@ __version__ = "1.0.0"
 # Define package exports
 __all__ = [
     "AdminApi",
+    "AttachmentsApi",
     "DefaultApi",
     "DefectsApi",
     "HealthApi",
@@ -38,6 +39,7 @@ __all__ = [
     "ApiAttributeError",
     "ApiException",
     "AddDefectCommentRequest",
+    "AttachmentMetadata",
     "BulkChangeResultStatus200Response",
     "BulkChangeResultStatusRequest",
     "CaseFilter",
@@ -115,12 +117,14 @@ __all__ = [
     "TrackerStatusMappingInput",
     "TrackerStatusMappingItem",
     "TrackerStatusMappingRow",
+    "TransferPlanCasesRequest",
     "TransitionDefectRequest",
     "UserProfile",
 ]
 
 # import apis into sdk package
 from qa.v1.api.admin_api import AdminApi as AdminApi
+from qa.v1.api.attachments_api import AttachmentsApi as AttachmentsApi
 from qa.v1.api.default_api import DefaultApi as DefaultApi
 from qa.v1.api.defects_api import DefectsApi as DefectsApi
 from qa.v1.api.health_api import HealthApi as HealthApi
@@ -144,6 +148,7 @@ from qa.v1.exceptions import ApiException as ApiException
 
 # import models into sdk package
 from qa.v1.models.add_defect_comment_request import AddDefectCommentRequest as AddDefectCommentRequest
+from qa.v1.models.attachment_metadata import AttachmentMetadata as AttachmentMetadata
 from qa.v1.models.bulk_change_result_status200_response import BulkChangeResultStatus200Response as BulkChangeResultStatus200Response
 from qa.v1.models.bulk_change_result_status_request import BulkChangeResultStatusRequest as BulkChangeResultStatusRequest
 from qa.v1.models.case_filter import CaseFilter as CaseFilter
@@ -221,5 +226,6 @@ from qa.v1.models.tracker_status_mapping import TrackerStatusMapping as TrackerS
 from qa.v1.models.tracker_status_mapping_input import TrackerStatusMappingInput as TrackerStatusMappingInput
 from qa.v1.models.tracker_status_mapping_item import TrackerStatusMappingItem as TrackerStatusMappingItem
 from qa.v1.models.tracker_status_mapping_row import TrackerStatusMappingRow as TrackerStatusMappingRow
+from qa.v1.models.transfer_plan_cases_request import TransferPlanCasesRequest as TransferPlanCasesRequest
 from qa.v1.models.transition_defect_request import TransitionDefectRequest as TransitionDefectRequest
 from qa.v1.models.user_profile import UserProfile as UserProfile

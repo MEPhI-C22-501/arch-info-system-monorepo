@@ -9,7 +9,6 @@ on:
       - 'task-tracker/docs/block-g-api-and-events/**'
       - 'api/openapi/**'
       - 'qa/api/**'
-      - 'qa/docs/140.event-schema.md'
       - 'planning-system/docs/contracts/**'
       - 'reference-manager/backend/api/openapi/**'
   push:
@@ -20,7 +19,6 @@ on:
       - 'task-tracker/docs/block-g-api-and-events/**'
       - 'api/openapi/**'
       - 'qa/api/**'
-      - 'qa/docs/140.event-schema.md'
       - 'planning-system/docs/contracts/**'
       - 'reference-manager/backend/api/openapi/**'
   workflow_dispatch:

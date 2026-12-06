@@ -14,6 +14,7 @@
 
 # import models into model package
 from qa.v1.models.add_defect_comment_request import AddDefectCommentRequest
+from qa.v1.models.attachment_metadata import AttachmentMetadata
 from qa.v1.models.bulk_change_result_status200_response import BulkChangeResultStatus200Response
 from qa.v1.models.bulk_change_result_status_request import BulkChangeResultStatusRequest
 from qa.v1.models.case_filter import CaseFilter
@@ -91,5 +92,6 @@ from qa.v1.models.tracker_status_mapping import TrackerStatusMapping
 from qa.v1.models.tracker_status_mapping_input import TrackerStatusMappingInput
 from qa.v1.models.tracker_status_mapping_item import TrackerStatusMappingItem
 from qa.v1.models.tracker_status_mapping_row import TrackerStatusMappingRow
+from qa.v1.models.transfer_plan_cases_request import TransferPlanCasesRequest
 from qa.v1.models.transition_defect_request import TransitionDefectRequest
 from qa.v1.models.user_profile import UserProfile

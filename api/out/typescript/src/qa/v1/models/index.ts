@@ -2,6 +2,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export * from './AddDefectCommentRequest';
+export * from './AttachmentMetadata';
 export * from './BulkChangeResultStatus200Response';
 export * from './BulkChangeResultStatusRequest';
 export * from './CaseFilter';
@@ -79,5 +80,6 @@ export * from './TrackerStatusMapping';
 export * from './TrackerStatusMappingInput';
 export * from './TrackerStatusMappingItem';
 export * from './TrackerStatusMappingRow';
+export * from './TransferPlanCasesRequest';
 export * from './TransitionDefectRequest';
 export * from './UserProfile';

@@ -58,6 +58,11 @@ class PlanCasesInput(ApiModel):
     )
 
 
+class PlanCasesTransfer(ApiModel):
+    target_plan_id: uuid.UUID
+    ids: list[uuid.UUID] = Field(min_length=1)
+
+
 class PlanSummaryCase(ApiModel):
     test_case_id: uuid.UUID
     test_case_key: str

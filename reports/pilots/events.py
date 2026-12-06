@@ -6,7 +6,6 @@ Broker offsets are acknowledged by the runner after this module commits.
 import hashlib
 import json
 import os
-import re
 import uuid
 from decimal import Decimal
 from functools import lru_cache
@@ -34,10 +33,7 @@ Validator=validators.extend(Draft202012Validator,{'multipleOf':multiple_of})
 @lru_cache(maxsize=1)
 def schemas():
     tracker=json.loads((CONTRACT_ROOT/'task-tracker/docs/block-g-api-and-events/event-schemas.json').read_text())
-    qa={}
-    for block in re.findall(r'```json\s*(.*?)```',(CONTRACT_ROOT/'qa/docs/140.event-schema.md').read_text(),re.S):
-        value=json.loads(block)
-        if '$id' in value:qa[value['$id'].split('.')[0]]=value
+    qa=json.loads((CONTRACT_ROOT/'qa/api/event-schemas.json').read_text())['$defs']
     planning={p.name.removesuffix('.schema.json'):json.loads(p.read_text()) for p in (CONTRACT_ROOT/'planning-system/docs/contracts/events').glob('*.schema.json')}
     return tracker,qa,planning
 

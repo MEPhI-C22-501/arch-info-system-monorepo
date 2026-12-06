@@ -5,6 +5,7 @@ import { ApiError } from '../api/client';
 import { ResultStatus, Run, RunResult, findRunResult, getRun, recordResult } from '../api/runs';
 import { FieldErrors, fieldErrorsOf } from '../caseForm';
 import { ErrorMessage } from '../components/ErrorMessage';
+import { Attachments } from '../components/Attachments';
 import { Field } from '../components/Field';
 import { StatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
@@ -183,6 +184,7 @@ export function ExecuteCase() {
           <ReadOnlyResult result={current} />
         </>
       )}
+      <Attachments key={current.id} ownerKind="RUN_RESULT" ownerId={current.id} editable={editable} steps={current.steps} />
     </>
   );
 }

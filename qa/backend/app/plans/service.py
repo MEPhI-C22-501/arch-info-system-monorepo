@@ -181,6 +181,38 @@ def remove_case(session: Session, plan_id: uuid.UUID, case_id: uuid.UUID) -> Non
     session.commit()
 
 
+def transfer_cases(
+    session: Session,
+    source_id: uuid.UUID,
+    target_id: uuid.UUID,
+    case_ids: list[uuid.UUID],
+    principal: Principal,
+) -> TestPlan:
+    if source_id == target_id:
+        raise validation_failed([{"field": "targetPlanId", "reason": "same_plan"}])
+    plans = {
+        plan_id: _get(session, plan_id, lock=True) for plan_id in sorted((source_id, target_id))
+    }
+    source, target = plans[source_id], plans[target_id]
+    _ensure_open(source)
+    _ensure_open(target)
+    ids = list(dict.fromkeys(case_ids))
+    if set(ids).difference(_member_ids(session, source.id)):
+        raise not_found("Кейс исходного плана")
+    cases, errors = _selected_cases(session, PlanCasesInput(ids=ids))
+    if errors:
+        raise validation_failed(errors, "Состав плана не прошёл проверку")
+    insert_cases(session, target, cases, principal.subject)
+    session.execute(
+        delete(TestPlanCase).where(
+            TestPlanCase.plan_id == source.id, TestPlanCase.test_case_id.in_(ids)
+        )
+    )
+    source.updated_at = func.now()
+    session.commit()
+    return _plan(session, source)
+
+
 def activate_plan(session: Session, plan_id: uuid.UUID) -> TestPlan:
     plan = _get(session, plan_id, lock=True)
     activate(session, plan)

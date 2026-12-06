@@ -15,5 +15,7 @@ export const getPlan = (id: string) => request<TestPlan>('GET', `/test-plans/${i
 export const createPlan = (input: TestPlanInput) => request<TestPlan>('POST', '/test-plans', input);
 export const addPlanCases = (id: string, input: PlanCasesInput) => request<TestPlan>('POST', `/test-plans/${id}/cases`, input);
 export const removePlanCase = (id: string, caseId: string) => request<void>('DELETE', `/test-plans/${id}/cases/${caseId}`);
+export const transferPlanCases = (id: string, targetPlanId: string, ids: string[]) =>
+  request<TestPlan>('POST', `/test-plans/${id}/cases/transfer`, { targetPlanId, ids });
 export const changePlanStatus = (id: string, action: PlanAction) => request<TestPlan>('POST', `/test-plans/${id}/${action}`);
 export const getPlanSummary = (id: string) => request<PlanSummary>('GET', `/test-plans/${id}/summary`);

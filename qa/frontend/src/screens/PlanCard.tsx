@@ -1,7 +1,7 @@
 import { usePeople } from '../usePeople';
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { PlanAction, PlanSummary, addPlanCases, changePlanStatus, getPlan, getPlanSummary, removePlanCase } from '../api/plans';
+import { PlanAction, PlanSummary, addPlanCases, changePlanStatus, getPlan, getPlanSummary, listAllPlans, removePlanCase, transferPlanCases } from '../api/plans';
 import { Run, listRuns } from '../api/runs';
 import { caseFilterFields, toCaseFilter } from '../caseFilter';
 import { CasePicker } from '../components/CasePicker';
@@ -112,6 +112,14 @@ export function PlanCard() {
   const summary = useLoad(() => getPlanSummary(id), [id]);
   const runs = useLoad(() => listRuns({ planId: id }), [id]);
   const [error, setError] = useState<unknown>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [choosingTarget, setChoosingTarget] = useState(false);
+  const [target, setTarget] = useState('');
+  const [transferring, setTransferring] = useState(false);
+  const targets = useLoad(
+    async () => choosingTarget ? (await listAllPlans()).filter((item) => item.id !== id && isPlanOpen(item.status)) : [],
+    [choosingTarget, id],
+  );
 
   if (!plan.data) return plan.error ? <ErrorMessage error={plan.error} onRetry={plan.reload} /> : <p className="muted" aria-busy="true">Загрузка…</p>;
   const current = plan.data;
@@ -139,6 +147,19 @@ export function PlanCard() {
     } catch (failure) {
       setError(failure);
     }
+  };
+
+  const transfer = async () => {
+    setTransferring(true);
+    setError(null);
+    try {
+      await transferPlanCases(id, target, [...selected]);
+      toast(`Перенесено кейсов: ${selected.size}`);
+      setSelected(new Set());
+      setChoosingTarget(false);
+      setTarget('');
+      refresh();
+    } catch (failure) { setError(failure); } finally { setTransferring(false); }
   };
 
   const caseColumns: Column<SummaryCase>[] = [
@@ -178,10 +199,27 @@ export function PlanCard() {
       {summary.data && <SummaryCounters counters={summary.data.counters} />}
       <div className="panel">
         <h3>Состав плана</h3>
+        {editable && selected.size > 0 && (
+          <div className="bar">
+            {!choosingTarget ? (
+              <button type="button" onClick={() => setChoosingTarget(true)}>Перенести выбранные ({selected.size})</button>
+            ) : (
+              <>
+                <ErrorMessage error={targets.error} onRetry={targets.reload} />
+                <label>Целевой план <select value={target} onChange={(event) => setTarget(event.target.value)} disabled={transferring || targets.loading}>
+                  <option value="">{targets.loading ? 'Загрузка…' : 'Выберите открытый план'}</option>
+                  {targets.data?.map((item) => <option value={item.id} key={item.id}>{item.key} · {item.name}</option>)}
+                </select></label>
+                <button type="button" onClick={transfer} disabled={transferring || !target}>Перенести</button>
+              </>
+            )}
+          </div>
+        )}
         <DataTable
           columns={caseColumns}
           rows={summary.data?.cases}
           rowKey={(row) => row.testCaseId}
+          selection={editable ? { selected, onChange: setSelected } : undefined}
           onOpen={(row) => navigate(`/test-cases/${row.testCaseId}`)}
           loading={summary.loading}
           emptyText="В плане нет кейсов"

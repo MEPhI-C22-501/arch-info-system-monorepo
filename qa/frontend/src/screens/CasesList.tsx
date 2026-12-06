@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { TestCase, copyCases, listCases } from '../api/cases';
-import { caseFilterFields, caseListQuery } from '../caseFilter';
+import { caseFilterFields, caseListQuery, toCaseFilter } from '../caseFilter';
+import { request, requestResponse, saveDownload, withQuery } from '../api/client';
+import type { components } from '../api/schema';
 import { Column, DataTable } from '../components/DataTable';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { FilterBar } from '../components/FilterBar';
@@ -34,6 +36,9 @@ export function CasesList() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [copyError, setCopyError] = useState<unknown>(null);
   const [copying, setCopying] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [importReport, setImportReport] = useState<components['schemas']['ImportReport'] | null>(null);
+  const [exchanging, setExchanging] = useState(false);
   const editable = canEditCase(role);
 
   const copy = async () => {
@@ -51,6 +56,31 @@ export function CasesList() {
     }
   };
 
+  const exchange = async (action: () => Promise<void>) => {
+    setExchanging(true);
+    setCopyError(null);
+    try { await action(); } catch (failure) { setCopyError(failure); } finally { setExchanging(false); }
+  };
+
+  const exportCases = (format: 'csv' | 'xlsx') => exchange(async () => {
+    const response = await requestResponse('POST', '/test-cases/export', { format, filter: toCaseFilter(values) });
+    await saveDownload(response, `test-cases.${format}`);
+  });
+
+  const importCases = (apply: boolean) => exchange(async () => {
+    if (!file) return;
+    const body = new FormData();
+    body.set('file', file);
+    const report = await request<components['schemas']['ImportReport']>(
+      'POST', withQuery('/test-cases/import', { apply }), body,
+    );
+    setImportReport(report);
+    if (apply) {
+      setFile(null);
+      cases.reload();
+    }
+  });
+
   return (
     <>
       <h2>Тест-кейсы</h2>
@@ -61,6 +91,25 @@ export function CasesList() {
           <button type="button" disabled={!selected.size || copying} onClick={copy}>Копировать выбранные ({selected.size})</button>
         </div>
       )}
+      <div className="bar">
+        <button type="button" disabled={exchanging} onClick={() => exportCases('csv')}>Выгрузить CSV</button>
+        <button type="button" disabled={exchanging} onClick={() => exportCases('xlsx')}>Выгрузить Excel</button>
+        {editable && <label>Файл для импорта <input type="file" accept=".csv,.xlsx" disabled={exchanging} onChange={(event) => {
+          setFile(event.currentTarget.files?.[0] ?? null);
+          event.currentTarget.value = '';
+          setImportReport(null);
+        }} /></label>}
+        {file && <button type="button" disabled={exchanging} onClick={() => importCases(false)}>Проверить {file.name}</button>}
+        {file && importReport && !importReport.rejected && (
+          <button type="button" disabled={exchanging || !importReport.created} onClick={() => importCases(true)}>Импортировать</button>
+        )}
+      </div>
+      {importReport && <div className="notice" role="status">
+        {importReport.applied ? 'Создано' : 'Готово к импорту'} {importReport.created}, отклонено {importReport.rejected}.
+        {importReport.errors.length > 0 && <ul>{importReport.errors.map((item, index) => (
+          <li key={index}>Строка {item.row ?? '—'}, {item.field ?? 'файл'}. {item.reason}</li>
+        ))}</ul>}
+      </div>}
       <ErrorMessage error={copyError} />
       <div className="panel">
         <DataTable

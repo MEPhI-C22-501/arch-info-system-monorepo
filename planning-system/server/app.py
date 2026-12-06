@@ -530,7 +530,9 @@ async def contract_handler(req:Request,definition):
                 allowed(a,roles[op])
                 required={'createExport':'reports.export','publicationReceipt':'publication.ack'}.get(op)
                 if required and required not in a.scopes:fail(403,'Право отозвано')
-                if prior['portfolio_id'] not in a.portfolios:fail(404,'Объект не найден')
+                if prior['portfolio_id'] not in a.portfolios:
+                    if op=='createExport':fail(403,'Нет доступа к портфелю для выгрузки')
+                    fail(404,'Объект не найден')
                 if 'R-03' in a.roles and not a.roles & {'R-01','R-02'} and prior['project_id'] and prior['project_id'] not in a.projects:
                     own=db.find(c,'project',prior['project_id'])
                     if not own or own['data']['managerSubject']!=a.subject:fail(404,'Объект не найден')

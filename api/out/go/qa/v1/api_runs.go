@@ -76,11 +76,23 @@ func (c *RunsAPIController) Routes() Routes {
 			"/api/v1/runs/{id}",
 			c.DeleteRun,
 		},
-		"ChangeRunStatus": Route{
-			"ChangeRunStatus",
+		"StartRun": Route{
+			"StartRun",
 			strings.ToUpper("Post"),
-			"/api/v1/runs/{id}/{action}",
-			c.ChangeRunStatus,
+			"/api/v1/runs/{id}/start",
+			c.StartRun,
+		},
+		"CompleteRun": Route{
+			"CompleteRun",
+			strings.ToUpper("Post"),
+			"/api/v1/runs/{id}/complete",
+			c.CompleteRun,
+		},
+		"AbortRun": Route{
+			"AbortRun",
+			strings.ToUpper("Post"),
+			"/api/v1/runs/{id}/abort",
+			c.AbortRun,
 		},
 		"RerunRun": Route{
 			"RerunRun",
@@ -137,10 +149,22 @@ func (c *RunsAPIController) OrderedRoutes() []Route {
 			c.DeleteRun,
 		},
 		Route{
-			"ChangeRunStatus",
+			"StartRun",
 			strings.ToUpper("Post"),
-			"/api/v1/runs/{id}/{action}",
-			c.ChangeRunStatus,
+			"/api/v1/runs/{id}/start",
+			c.StartRun,
+		},
+		Route{
+			"CompleteRun",
+			strings.ToUpper("Post"),
+			"/api/v1/runs/{id}/complete",
+			c.CompleteRun,
+		},
+		Route{
+			"AbortRun",
+			strings.ToUpper("Post"),
+			"/api/v1/runs/{id}/abort",
+			c.AbortRun,
 		},
 		Route{
 			"RerunRun",
@@ -309,19 +333,14 @@ func (c *RunsAPIController) DeleteRun(w http.ResponseWriter, r *http.Request) {
 	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
-// ChangeRunStatus - Start, complete or abort the run
-func (c *RunsAPIController) ChangeRunStatus(w http.ResponseWriter, r *http.Request) {
+// StartRun - Start a created run
+func (c *RunsAPIController) StartRun(w http.ResponseWriter, r *http.Request) {
 	idParam := chi.URLParam(r, "id")
 	if idParam == "" {
 		c.errorHandler(w, r, &RequiredError{"id"}, nil)
 		return
 	}
-	actionParam := chi.URLParam(r, "action")
-	if actionParam == "" {
-		c.errorHandler(w, r, &RequiredError{"action"}, nil)
-		return
-	}
-	result, err := c.service.ChangeRunStatus(r.Context(), idParam, actionParam)
+	result, err := c.service.StartRun(r.Context(), idParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)
@@ -331,7 +350,41 @@ func (c *RunsAPIController) ChangeRunStatus(w http.ResponseWriter, r *http.Reque
 	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
-// RerunRun - Planned, not implemented yet - create a rerun of failed and blocked cases
+// CompleteRun - Complete an in-progress run
+func (c *RunsAPIController) CompleteRun(w http.ResponseWriter, r *http.Request) {
+	idParam := chi.URLParam(r, "id")
+	if idParam == "" {
+		c.errorHandler(w, r, &RequiredError{"id"}, nil)
+		return
+	}
+	result, err := c.service.CompleteRun(r.Context(), idParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// AbortRun - Abort an unfinished run
+func (c *RunsAPIController) AbortRun(w http.ResponseWriter, r *http.Request) {
+	idParam := chi.URLParam(r, "id")
+	if idParam == "" {
+		c.errorHandler(w, r, &RequiredError{"id"}, nil)
+		return
+	}
+	result, err := c.service.AbortRun(r.Context(), idParam)
+	// If an error occurred, encode the error with the status code
+	if err != nil {
+		c.errorHandler(w, r, err, &result)
+		return
+	}
+	// If no error, encode the body and the result code
+	_ = EncodeJSONResponse(result.Body, &result.Code, w)
+}
+
+// RerunRun - Create a rerun of failed and blocked cases with their original case versions
 func (c *RunsAPIController) RerunRun(w http.ResponseWriter, r *http.Request) {
 	idParam := chi.URLParam(r, "id")
 	if idParam == "" {
@@ -461,7 +514,7 @@ func (c *RunsAPIController) RecordResult(w http.ResponseWriter, r *http.Request)
 	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
-// BulkChangeResultStatus - Planned, not implemented yet - change the status of several results atomically
+// BulkChangeResultStatus - Change the status of several results atomically
 func (c *RunsAPIController) BulkChangeResultStatus(w http.ResponseWriter, r *http.Request) {
 	idParam := chi.URLParam(r, "id")
 	if idParam == "" {

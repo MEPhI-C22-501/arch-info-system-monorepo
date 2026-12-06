@@ -1,0 +1,48 @@
+name: Repository security checks
+
+on:
+  workflow_call:
+    inputs:
+      scan_path:
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Scan secrets in the change
+        env:
+          SCAN_PATH: ${{ inputs.scan_path }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          scanner="$(go env GOPATH)/bin/gitleaks"
+          config=()
+          if [[ -f "$SCAN_PATH/.gitleaks.toml" ]]; then config=(--config "$SCAN_PATH/.gitleaks.toml"); fi
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}"; then
+            "$scanner" git --redact --no-banner "${config[@]}" --log-opts="$BASE_SHA..HEAD -- $SCAN_PATH" .
+          else
+            "$scanner" dir --redact --no-banner "${config[@]}" "$SCAN_PATH"
+          fi
+      - name: Record dependency findings
+        env:
+          SCAN_PATH: ${{ inputs.scan_path }}
+        run: |
+          scanner=aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
+          docker run --rm -v "$PWD/$SCAN_PATH:/src:ro" "$scanner" fs --scanners vuln --severity HIGH,CRITICAL /src > dependency-scan.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-scan-${{ inputs.scan_path == '.' && 'monorepo' || inputs.scan_path }}
+          path: dependency-scan.txt

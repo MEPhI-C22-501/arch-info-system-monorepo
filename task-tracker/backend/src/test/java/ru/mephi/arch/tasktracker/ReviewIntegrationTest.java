@@ -93,16 +93,30 @@ class ReviewIntegrationTest {
         assertEquals(2, db.queryForObject("SELECT count(*) FROM event_outbox WHERE aggregate_id=?", Integer.class, id.toString()));
     }
     @Test void rollbackDoesNotLeakAnOutboxEventAndReplayKeepsItsIdentifier() {
-        var outbox=new Outbox(db,"","PLAINTEXT","","","");
+        var unavailable = new MockProducer<>(true, null, new StringSerializer(), new StringSerializer());
+        unavailable.sendException = new TimeoutException("broker unavailable");
+        var outbox = new Outbox(db, unavailable);
         var event=new WorkItemCreated(UUID.randomUUID(),"lead",null,Map.of("title","Task","type","TASK","statusId",UUID.randomUUID().toString(),"priorityId",UUID.randomUUID().toString()));
         assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{outbox.record(event);throw new IllegalStateException("rollback");}));
         assertEquals(0,db.queryForObject("SELECT count(*) FROM event_outbox",Integer.class));
         tx.executeWithoutResult(s->outbox.record(event));
         var id=db.queryForObject("SELECT id FROM event_outbox",UUID.class);
-        db.update("UPDATE event_outbox SET state='DEAD',attempts=5");
+        String payload = db.queryForObject("SELECT payload FROM event_outbox WHERE id=?", String.class, id);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            db.update("UPDATE event_outbox SET next_attempt=now() WHERE id=?", id);
+            tx.executeWithoutResult(status -> outbox.send());
+        }
+        assertEquals(id, db.queryForObject("SELECT id FROM event_outbox WHERE state='DEAD' AND attempts=5", UUID.class));
+        outbox.close();
         var access=org.mockito.Mockito.mock(AccessService.class);
         new Outbox.Admin(db,access).retry(id);
         assertEquals(id,db.queryForObject("SELECT id FROM event_outbox WHERE state='PENDING' AND attempts=0",UUID.class));
+        var available = new MockProducer<>(true, null, new StringSerializer(), new StringSerializer());
+        var resumed = new Outbox(db, available);
+        tx.executeWithoutResult(status -> resumed.send());
+        assertEquals(id, db.queryForObject("SELECT id FROM event_outbox WHERE state='SENT'", UUID.class));
+        assertEquals(List.of(payload), available.history().stream().map(record -> record.value()).toList());
+        resumed.close();
     }
     @Test void failedDeliveryAndRestartPreserveAggregateOrderAndSkipAcknowledgedEvents() {
         UUID item = UUID.randomUUID();
