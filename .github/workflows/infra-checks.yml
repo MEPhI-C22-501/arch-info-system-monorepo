@@ -42,6 +42,7 @@ jobs:
     timeout-minutes: 30
     env:
       COMPOSE_PARALLEL_LIMIT: '2'
+      DEMO_FLOW_OUTPUT: demo-flow.json
       DEMO_PLAYWRIGHT_ROOT: /tmp/arch-demo-browser
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -62,6 +63,23 @@ jobs:
           npm install --prefix "$DEMO_PLAYWRIGHT_ROOT" playwright@1.58.2
           "$DEMO_PLAYWRIGHT_ROOT/node_modules/.bin/playwright" install --with-deps chromium
           node infra/scripts/check-demo.mjs
+      - name: Confirm the QA flow arrived in Reports
+        run: |
+          run="$(jq -er .qa.runId "$DEMO_FLOW_OUTPUT")"
+          result="$(jq -er .qa.resultId "$DEMO_FLOW_OUTPUT")"
+          defect="$(jq -er .qa.defectId "$DEMO_FLOW_OUTPUT")"
+          for attempt in {1..30}; do
+            ready="$(docker compose -f compose.demo.yaml exec -T reports-db psql -U reports -d reports -At -v ON_ERROR_STOP=1 -v run="$run" -v result="$result" -v defect="$defect" <<'SQL'
+          SELECT count(*) = 3 FROM dwh.source_record WHERE source = 'qa' AND (entity, entity_id) IN
+             (('test-runs', :'run'), ('test-results', :'result'), ('defects', :'defect'));
+          SQL
+            )"
+            if [ "$ready" = t ]; then break; fi
+            sleep 3
+          done
+          test "$ready" = t
+          docker compose -f compose.demo.yaml exec -T reports-db psql -U reports -d reports -At -v ON_ERROR_STOP=1 -c "SELECT jsonb_object_agg(source, jsonb_build_object('dataAsOf',data_as_of,'lagSeconds',round(extract(epoch from (now()-data_as_of::timestamptz))))) FROM etl.source_state;" > demo-source-freshness.json
+          jq -e 'keys == ["planning","qa","reference","tracker"]' demo-source-freshness.json
       - name: Record the local release candidate
         run: |
           docker compose -f compose.demo.yaml --profile modules config --format json |
@@ -73,7 +91,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: demo-release
-          path: demo-release.json
+          path: |
+            demo-release.json
+            demo-flow.json
+            demo-source-freshness.json
       - name: Capture service statuses
         if: failure()
         run: docker compose -f compose.demo.yaml --profile modules ps -a

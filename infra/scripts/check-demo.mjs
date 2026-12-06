@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
 const require = createRequire(`${process.env.DEMO_PLAYWRIGHT_ROOT}/package.json`);
@@ -31,10 +32,26 @@ async function verifyQa(page) {
     assert.ok(response.ok(), `${method} ${path}: ${response.status()}`);
     return response.json();
   };
+  const cases = await call('GET', '/test-cases?pageSize=1');
+  await page.goto(`${qaUrl}/test-cases/${cases.items[0].id}`);
+  const attachment = 'demo-attachment.log';
+  await page.getByLabel('Добавить файл').setInputFiles({
+    name: attachment,
+    mimeType: 'text/plain',
+    buffer: Buffer.alloc(2 * 1024 * 1024, 'a'),
+  });
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: attachment, exact: true }).click(),
+  ]);
+  assert.equal(file.suggestedFilename(), attachment);
+  assert.equal((await stat(await file.path())).size, 2 * 1024 * 1024);
+  await page.getByRole('button', { name: `Удалить ${attachment}`, exact: true }).click();
+  await page.getByRole('button', { name: attachment, exact: true }).waitFor({ state: 'hidden' });
   const suites = await call('GET', '/suites?purpose=ACCEPTANCE');
   const run = await call('POST', '/runs', { suiteId: suites.items[0].id, environment: 'dev', start: true });
   const results = await call('GET', `/runs/${run.id}/results?pageSize=100`);
-  assert.ok(results.items.length > 1);
+  assert.ok(results.items.length >= 25, 'Ожидается приёмочный набор минимум из 25 кейсов');
   const [first, ...other] = results.items;
   const failed = await call('POST', `/runs/${run.id}/results/bulk-status`, {
     resultIds: [first.id], status: 'FAILED', comment: 'Демонстрационная проверка',
@@ -50,7 +67,9 @@ async function verifyQa(page) {
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
     const defect = await call('GET', `/defects/${defectId}`);
-    if (defect.trackerWorkItemId && defect.trackerSyncState === 'SYNCED') return;
+    if (defect.trackerWorkItemId && defect.trackerSyncState === 'SYNCED') {
+      return { runId: run.id, resultId: first.id, defectId, trackerWorkItemId: defect.trackerWorkItemId };
+    }
     await new Promise(resolve => setTimeout(resolve, 2000));
   }
   assert.fail('Дефект QA не синхронизирован с Task Tracker');
@@ -81,6 +100,8 @@ async function verifyReports(page) {
   await download.waitFor({ timeout: 90_000 });
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
   assert.equal(file.suggestedFilename(), `R-06-${exportId}.csv`);
+  assert.ok((await stat(await file.path())).size > 0);
+  return { actualHours: result.totals['M-01'], plannedHours: result.totals['M-02'], exportId };
 }
 
 assert.ok(password, 'DEMO_USER_PASSWORD должен соответствовать локальному Keycloak');
@@ -91,13 +112,16 @@ const browser = await chromium.launch({
 try {
   const qa = await browser.newPage();
   qa.setDefaultTimeout(45_000);
-  await verifyQa(qa);
+  const qaFlow = await verifyQa(qa);
   await qa.close();
-  console.log('QA: вход, массовый результат, повторный прогон и задача в Task Tracker');
+  console.log('QA: вход, вложение 2 МиБ, массовый результат, повторный прогон и задача в Task Tracker');
   const reports = await browser.newPage();
   reports.setDefaultTimeout(45_000);
-  await verifyReports(reports);
+  const reportFlow = await verifyReports(reports);
   console.log('Reports: вход, план-факт и скачивание CSV');
+  if (process.env.DEMO_FLOW_OUTPUT) {
+    await writeFile(process.env.DEMO_FLOW_OUTPUT, JSON.stringify({ qa: qaFlow, reports: reportFlow }, null, 2) + '\n');
+  }
 } finally {
   await browser.close();
 }
