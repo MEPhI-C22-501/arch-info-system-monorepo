@@ -187,7 +187,7 @@ async function verifyQa(page) {
   return { flow, qa: call };
 }
 
-async function verifyPlanning(browser) {
+async function verifyPlanning(browser, tracker) {
   const leadPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const adminPage = await browser.newPage();
   const lead = await authenticatedApi(leadPage, planningUrl, '/api/v1/me', 'lead', true);
@@ -215,7 +215,7 @@ async function verifyPlanning(browser) {
   });
   const release = item('RELEASE', 'Релиз нового проекта', null, day, next, 6);
   const epic = item('EPIC', 'Подготовка', release.id, day, day, 6);
-  const feature = item('FEATURE', 'Новая задача для Task Tracker', epic.id, day, day, 6);
+  const feature = item('FEATURE', `Новая задача ${project.code}`, epic.id, day, day, 6);
   const milestone = item('MILESTONE', 'Приёмка', release.id, next, next, 0);
   const demand = { id: randomUUID(), planItemId: feature.id, roleCode: specialties[0].id,
     gradeCode: grades[0].id, periodStart: day, periodEnd: day, hours: 6 };
@@ -240,21 +240,21 @@ async function verifyPlanning(browser) {
   const active = await lead('GET', '/api/v1/' + versionPath);
   assert.equal(active.status, 'ACTIVE');
   await post(lead, 'PATCH', `${versionPath}/timeline`, { itemId: feature.id, start: day, finish: day }, 409, active.revision);
-  const scenarioKey = randomUUID();
-  const scenarioBody = { baseVersionId: active.id, kind: 'SCENARIO', name: 'Что если' };
-  const scenario = await post(lead, 'POST', `projects/${project.id}/versions`, scenarioBody, 201, null, scenarioKey);
-  assert.deepEqual(await post(lead, 'POST', `projects/${project.id}/versions`, scenarioBody, 201, null, scenarioKey), scenario);
-  assert.deepEqual(await lead('GET', '/api/v1/' + versionPath), active);
   await eventually(async () => (await lead('GET', '/api/v1/workspace?projectId=' + project.id)).publication === 'SUCCEEDED',
     'Task Tracker не подтвердил публикацию нового проекта');
+  const projected = await tracker('GET', '/api/v1/work-items?type=TASK&search=' + encodeURIComponent(feature.name));
+  assert.equal(projected.items.length, 1);
+  const [task] = projected.items;
+  await tracker('POST', `/api/v1/work-items/${task.id}/time-logs`, { loggedDate: date.format(), hours: 2,
+    comment: 'Факт для проверки прогноза нового проекта' }, 201);
   await post(lead, 'PUT', `${versionPath}/forecast-inputs`, { etc: 6, rate: 1000, currencyCode: 'RUB' }, 200);
   const forecast = await eventually(async () => {
     const operation = await post(lead, 'POST', `${versionPath}/forecasts`, { contentRevision: active.contentRevision }, 202);
     const result = await lead('GET', '/api/v1/forecasts/' + operation.resultId);
-    return result.quality === 'COMPLETE' ? result : null;
+    return result.quality === 'COMPLETE' && result.actualHours === 2 ? result : null;
   }, 'В прогноз нового проекта не поступил факт Task Tracker');
-  assert.equal(forecast.estimatedTotalCost, 6000);
-  assert.equal(forecast.budgetAdjustment, 1000);
+  assert.equal(forecast.estimatedTotalCost, 8000);
+  assert.equal(forecast.budgetAdjustment, 3000);
   assert.equal(forecast.forecastFinish, next);
   if (process.env.DEMO_SCREENSHOTS) {
     await mkdir(process.env.DEMO_SCREENSHOTS, { recursive: true });
@@ -262,7 +262,15 @@ async function verifyPlanning(browser) {
     await leadPage.goto(`${planningUrl}/#gantt`);
     await leadPage.locator('.gantt-bar').first().waitFor();
     await leadPage.screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-gantt.png')});
+    await leadPage.goto(`${planningUrl}/#forecast`);
+    await leadPage.locator('#forecast-finish').filter({ hasText: next }).waitFor();
+    await leadPage.locator('#content').screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-forecast.png')});
   }
+  const scenarioKey = randomUUID();
+  const scenarioBody = { baseVersionId: active.id, kind: 'SCENARIO', name: 'Что если' };
+  const scenario = await post(lead, 'POST', `projects/${project.id}/versions`, scenarioBody, 201, null, scenarioKey);
+  assert.deepEqual(await post(lead, 'POST', `projects/${project.id}/versions`, scenarioBody, 201, null, scenarioKey), scenario);
+  assert.deepEqual(await lead('GET', '/api/v1/' + versionPath), active);
   const state = await lead('GET', '/api/v1/projects/' + project.id);
   await post(admin, 'POST', `projects/${project.id}/archive`, { reason: 'Приёмочная проверка' }, 200, state.revision);
   await leadPage.close();
@@ -447,7 +455,7 @@ try {
   await verifyTrackerAttachment(trackerPage, qaFlow.trackerWorkItemId);
   await qa.close();
   console.log('QA и Task Tracker: вложение, массовый результат, повторный прогон, дефект, статус и комментарий');
-  const planning = await verifyPlanning(browser);
+  const planning = await verifyPlanning(browser, tracker);
   console.log('Planning: новый проект, ресурсы, согласование, факт, прогноз и архивирование');
   const reports = await browser.newPage();
   reports.setDefaultTimeout(45_000);

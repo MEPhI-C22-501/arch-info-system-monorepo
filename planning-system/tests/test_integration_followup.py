@@ -42,7 +42,9 @@ def test_money_budget_freezes_and_mismatched_currencies_are_incomparable(client)
     call(client, 'PUT', path, body, revision=active['revision'], expected=409)
     forecast_path = f'versions/{VID}/forecasts'
     first = call(client, 'POST', forecast_path, {'contentRevision': active['contentRevision']}, expected=202)
-    assert call(client, 'GET', 'forecasts/'+first['resultId'])['budgetAdjustment'] == 1499.99
+    result = call(client, 'GET', 'forecasts/'+first['resultId'])
+    assert result['actualHours'] == 12
+    assert result['budgetAdjustment'] == 1499.99
     call(client, 'PUT', f'versions/{VID}/forecast-inputs', {'etc': 8, 'rate': 50, 'currencyCode': 'EUR'})
     second = call(client, 'POST', forecast_path, {'contentRevision': active['contentRevision']}, expected=202)
     result = call(client, 'GET', 'forecasts/'+second['resultId'])

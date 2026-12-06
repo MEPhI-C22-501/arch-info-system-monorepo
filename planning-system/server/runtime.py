@@ -77,6 +77,7 @@ def register(app):
             base=base['data'] if base else None
             tasks=[r['data'] for r in db.all_rows(c,'task',project=pid)]
             fcs=[r['data'] for r in db.all_rows(c,'forecast',project=pid)]
+            forecast_input=db.find(c,'forecast_input',v['id']) if v and a.roles & {'R-01','R-02','R-03'} else None
             at=[r['data'] for r in db.all_rows(c,'attachment',project=pid) if r['data']['status']=='AVAILABLE']
             events=[r['action'] for r in c.execute(select(db.audit).where(db.audit.c.project_id==pid).order_by(db.audit.c.occurred_at)).mappings()]
             allocation=next((x for x in v['allocations'] if x['employeeId']=='employees/demo-1'),{}) if v else {}
@@ -104,6 +105,7 @@ def register(app):
                 'attachment':bool(at),'attachments':at,'events':events[-20:],
                 'actualHours':sum(x['actualHours'] for x in tasks if not x['isDeleted']),
                 'forecast':max([f for f in fcs if v and f['planVersionId']==v['id']],key=lambda x:x['calculatedAt'],default=None),
+                'forecastInputs':{k:forecast_input['data'][k] for k in ('etc','rate','currencyCode') if k in forecast_input['data']} if forecast_input else {},
                 'availabilityId':availability.get('id'),'allocationId':allocation.get('id')}
             if main_roles == {'R-04'}:
                 response['attachments']=[];response['attachment']=False;response['forecast']=None;response['actualHours']=None;response['events']=[]
