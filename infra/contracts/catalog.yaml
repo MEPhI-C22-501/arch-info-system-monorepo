@@ -53,9 +53,9 @@ apis:
     path: reports/api/openapi/v1/openapi.yaml
     version: 0.1.0-draft
     base_path: /api/v1
-    implementation: documents-only
+    implementation: server-present
     status: draft
-    validation: none
+    validation: reports-checks
   - id: qa
     owner: qa
     path: qa/api/openapi/v1/openapi.yaml
@@ -73,6 +73,9 @@ events:
     status: draft
   - topic: dev.qa.defect.v1
     publisher: qa
+    status: draft
+  - topic: dev.planning.signals.v1
+    publisher: planning-system
     status: draft
   - topic: dev.infra.examples.v1
     publisher: infra-example

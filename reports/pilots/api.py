@@ -172,5 +172,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    bindings = os.getenv('REPORTS_DEMO_BINDINGS')
+    if bindings:
+        from pathlib import Path
+        db = Database(os.environ['REPORTS_DATABASE_URL'])
+        try:
+            db.initialize()
+            with db.transaction():
+                for statement in Path(bindings).read_text().split(';'):
+                    if statement.strip():
+                        db.execute(statement)
+        finally:
+            db.close()
     Handler.jwks = jwt.PyJWKClient(os.environ["REPORTS_OIDC_JWKS_URL"])
     ThreadingHTTPServer((os.getenv("REPORTS_BIND", "127.0.0.1"), 8081), Handler).serve_forever()

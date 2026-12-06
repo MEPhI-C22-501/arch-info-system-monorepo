@@ -14,6 +14,10 @@ BASE = os.environ["KEYCLOAK_INTERNAL_URL"].rstrip("/")
 REALM_FILE = os.environ.get("KEYCLOAK_DESIRED", "/realm/desired.json")
 ADMIN_USER = os.environ["KC_BOOTSTRAP_ADMIN_USERNAME"]
 ADMIN_PASSWORD = os.environ["KC_BOOTSTRAP_ADMIN_PASSWORD"]
+DEMO_GRANTS_MIGRATION = "arch-info.demo.grants.v1"
+DEMO_MIGRATION_CLIENTS = {
+    "planning-service", "reports-client", "reports-directory", "tracker-directory", "qa-executor",
+}
 
 
 def request(method: str, path: str, token: str | None = None, body: dict | None = None, ok=(200, 201, 204)):
@@ -248,10 +252,13 @@ def main() -> None:
     realm = spec["realm"]
     base = f"/admin/realms/{realm}"
     token = wait_ready()
-    try:
-        request("GET", f"/admin/realms/{realm}", token)
-    except RuntimeError:
+    status, current_realm = request("GET", base, token, ok=(200, 404))
+    if status == 404:
         request("POST", "/admin/realms", token, {"realm": realm, "enabled": True, "sslRequired": "none"}, ok=(201,))
+        current_realm = {}
+    realm_attributes = current_realm.get("attributes") or {}
+    demo = os.environ.get("KEYCLOAK_MIGRATE_DEMO_GRANTS") == "true"
+    migrate_demo = demo and DEMO_GRANTS_MIGRATION not in realm_attributes
     request("PUT", base, token, {"accessTokenLifespan": 300}, ok=(204,))
     request("PUT", f"{base}/events/config", token, {
         "adminEventsEnabled": True, "adminEventsDetailsEnabled": False,
@@ -266,6 +273,9 @@ def main() -> None:
         current, created = by_id[client["clientId"]]
         path = f"{base}/clients/{current['id']}"
         grants = dict(client.get("clientRoles", {}))
+        if demo:
+            for target, roles in client.get("demoClientRoles", {}).items():
+                grants[target] = sorted(set(grants.get(target, [])) | set(roles))
         if client.get("realmManagementRoles"):
             grants["realm-management"] = client["realmManagementRoles"]
         mappings = {target: set(roles) for target, roles in grants.items()}
@@ -276,11 +286,14 @@ def main() -> None:
         for target, roles in mappings.items():
             scope_roles(token, realm, path, target, sorted(roles))
         ensure_claim_mappers(token, realm, current["id"], client.get("attributeClaims", []))
-        # Keycloak admins own assignments after creation. A converge must never restore a revocation.
-        if created and grants:
+        # Backfill pre-#194 demo accounts once. Subsequent runs preserve admin revocations.
+        if grants and (created or (migrate_demo and client["clientId"] in DEMO_MIGRATION_CLIENTS)):
             _, service_user = request("GET", f"{path}/service-account-user", token)
             for target, roles in grants.items():
                 assign_client_roles(token, realm, service_user["id"], target, roles)
+            if demo and client.get("demoAttributes"):
+                attributes = {**client["demoAttributes"], **(service_user.get("attributes") or {})}
+                request("PUT", f"{base}/users/{service_user['id']}", token, {"attributes": attributes}, ok=(204,))
     ensure_client_scopes(token, realm, by_id)
     protect_scope_attributes(token, base, {name for c in spec["clients"] for name in c.get("attributeClaims", [])})
 
@@ -293,6 +306,8 @@ def main() -> None:
         if found:
             if found[0]["id"] != user["id"]:
                 print(f"demo user {user['username']} already has another subject; skipped", file=sys.stderr)
+            elif migrate_demo and found[0].get("enabled") and "cost.read" in user.get("clientRoles", {}).get("reports", []):
+                assign_client_roles(token, realm, user["id"], "reports", ["cost.read"])
             continue
         seeds.append({
             "id": user["id"], "username": user["username"], "enabled": True,
@@ -308,6 +323,10 @@ def main() -> None:
             _, found = request("GET", f"{base}/users/{user['id']}", token)
             if found["id"] != user["id"]:
                 raise RuntimeError(f"unexpected subject for {user['username']}")
+    if migrate_demo:
+        _, current_realm = request("GET", base, token)
+        attributes = {**(current_realm.get("attributes") or {}), DEMO_GRANTS_MIGRATION: "applied"}
+        request("PUT", base, token, {"attributes": attributes}, ok=(204,))
     print("keycloak realm converged")
 
 

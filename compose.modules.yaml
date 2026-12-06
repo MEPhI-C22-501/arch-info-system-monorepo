@@ -32,11 +32,24 @@ services:
       DIRECTORY_URL: http://reference-manager:8080
       DIRECTORY_TOKEN_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/token
       DIRECTORY_CLIENT_SECRET: ${KC_TRACKER_DIRECTORY_SECRET:-localdemotrackerdirectory}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_SECURITY_PROTOCOL: SASL_SSL
+      KAFKA_SASL_JAAS_CONFIG: 'org.apache.kafka.common.security.plain.PlainLoginModule required username="task_tracker" password="${KAFKA_TASK_TRACKER_PASSWORD:-localdemokafkatt}";'
+      KAFKA_SSL_TRUSTSTORE_LOCATION: /kafka/kafka.truststore.p12
+      KAFKA_SSL_TRUSTSTORE_PASSWORD: ${KAFKA_SSL_PASSWORD:-localdemokafkassl}
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: task-tracker
+      S3_SECRET_KEY: ${S3_TASK_TRACKER_SECRET:-localdemos3tasktracker}
+    volumes: [kafka-client-certs:/kafka:ro]
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       task-tracker-db:
         condition: service_healthy
       keycloak-bootstrap:
+        condition: service_completed_successfully
+      kafka-bootstrap:
+        condition: service_completed_successfully
+      minio-bootstrap:
         condition: service_completed_successfully
       reference-manager-seed:
         condition: service_completed_successfully
@@ -87,6 +100,23 @@ services:
     networks: [data]
     restart: "no"
 
+  reference-manager-db-role:
+    profiles: ["modules"]
+    image: postgres:18.6@sha256:fc973eb97c9fd04bfa1840e0f510719a584ccb3be8debfe6a4144637a9dfe8cf
+    entrypoint: ["sh", "/scripts/10-app-role.sh"]
+    environment:
+      PGHOST: reference-manager-db
+      PGPASSWORD: reference_manager
+      POSTGRES_USER: reference_manager
+      POSTGRES_DB: reference_manager
+      POSTGRES_APP_PASSWORD: ${RM_DB_APP_PASSWORD:-localdemoreferenceapp}
+    volumes:
+      - ./reference-manager/deployments/postgres/init/10-app-role.sh:/scripts/10-app-role.sh:ro
+    depends_on:
+      reference-manager-migrations: {condition: service_completed_successfully}
+    networks: [data]
+    restart: "no"
+
   reference-manager-seed:
     profiles: ["modules"]
     image: postgres:18.6@sha256:fc973eb97c9fd04bfa1840e0f510719a584ccb3be8debfe6a4144637a9dfe8cf
@@ -110,16 +140,17 @@ services:
       dockerfile: ../deployments/docker/reference-manager.dockerfile
     command: ["--configs", "/app/configs/reference-manager"]
     environment:
-      POSTGRES_PASSWORD: reference_manager
+      POSTGRES_PASSWORD: ${RM_DB_APP_PASSWORD:-localdemoreferenceapp}
       KEYCLOAK_PROVISIONER_SECRET: ${KC_PROVISIONER_SECRET:-localdemoprovisioner}
+      TELEMETRY_EXPORTER_ENDPOINT: otel-collector:4317
     ports: ["127.0.0.1:8082:8080"]
     volumes:
       - ./infra/config/reference-manager/auth.yaml:/app/configs/reference-manager/auth.yaml:ro
       - ./infra/config/reference-manager/databases.yaml:/app/configs/reference-manager/databases.yaml:ro
-      - ./reference-manager/deployments/configs/reference-manager/local/transport.yaml:/app/configs/reference-manager/transport.yaml:ro
+      - ./infra/config/reference-manager/transport.yaml:/app/configs/reference-manager/transport.yaml:ro
       - ./reference-manager/deployments/configs/reference-manager/local/telemetry.yaml:/app/configs/reference-manager/telemetry.yaml:ro
     depends_on:
-      reference-manager-migrations:
+      reference-manager-db-role:
         condition: service_completed_successfully
       keycloak-bootstrap:
         condition: service_completed_successfully
@@ -129,6 +160,20 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  reference-manager-ui:
+    profiles: ["modules"]
+    build:
+      context: ./reference-manager/frontend
+      dockerfile: ../deployments/docker/reference-manager-ui.dockerfile
+    ports: ["127.0.0.1:8084:8080"]
+    volumes:
+      - ./infra/config/reference-manager/ui-config.js:/usr/share/nginx/html/js/config.js:ro
+      - ./infra/config/reference-manager/ui-nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      reference-manager: {condition: service_healthy}
+      reference-manager-seed: {condition: service_completed_successfully}
+    networks: [edge]
 
   planning-db:
     profiles: ["modules"]
@@ -159,7 +204,14 @@ services:
       OIDC_AUDIENCE: planning-system
       OIDC_CLIENT_ID: planning-system
       OIDC_LOCAL_HTTP: "true"
-      INTEGRATION_MODE: mock
+      INTEGRATION_MODE: real
+      TT_MAPPING_APPROVED: "true"
+      TT_FACTS_POLL: "true"
+      TT_LOCAL_HTTP: "true"
+      TT_BASE_URL: http://task-tracker-backend:8080/api/v1
+      TT_TOKEN_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/token
+      TT_CLIENT_ID: planning-service
+      TT_CLIENT_SECRET: ${KC_PLANNING_SERVICE_SECRET:-localdemoplan}
       HR_MODE: real
       RM_LOCAL_HTTP: "true"
       RM_BASE_URL: http://reference-manager:8080/v1
@@ -167,17 +219,22 @@ services:
       RM_CLIENT_ID: planning-service
       RM_CLIENT_SECRET: ${KC_PLANNING_SERVICE_SECRET:-localdemoplan}
       DEMO_SEED: "true"
+      DEMO_ACTIVE_PLAN: "true"
       DEMO_PORTFOLIO_OWNER_SUBJECT: 33333333-3333-3333-3333-333333333333
       DEMO_PROJECT_MANAGER_SUBJECT: 22222222-2222-2222-2222-222222222222
-      STORAGE_MODE: local
-      LOCAL_FILES: /data/files
+      STORAGE_MODE: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: arch-dev-planning-system
+      AWS_ACCESS_KEY_ID: planning-system
+      AWS_SECRET_ACCESS_KEY: ${S3_PLANNING_SECRET:-localdemos3planning}
       ALLOWED_ORIGINS: http://localhost:8085
-    volumes: ["planning-files:/data/files"]
     ports: ["127.0.0.1:8085:8000"]
     depends_on:
       planning-db:
         condition: service_healthy
       keycloak-bootstrap:
+        condition: service_completed_successfully
+      minio-bootstrap:
         condition: service_completed_successfully
     networks: [edge, data]
     healthcheck:
@@ -190,15 +247,24 @@ services:
     profiles: ["modules"]
     image: planning-system:local
     pull_policy: never
-    environment: *planning-runtime
+    environment:
+      <<: *planning-runtime
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_CA: /kafka/kafka.crt
+      KAFKA_PASSWORD: ${KAFKA_PLANNING_PASSWORD:-localdemokafkapl}
+    volumes: [kafka-client-certs:/kafka:ro]
     command: ["python", "-m", "server.worker"]
     depends_on:
       planning-api:
         condition: service_healthy
+      task-tracker-seed:
+        condition: service_completed_successfully
       reference-manager-seed:
         condition: service_completed_successfully
       reference-manager:
         condition: service_healthy
+      kafka-bootstrap:
+        condition: service_completed_successfully
     networks: [edge, data]
 
   qa-db:
@@ -230,8 +296,17 @@ services:
       RM_TOKEN_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/token
       RM_CLIENT_ID: qa-executor
       RM_CLIENT_SECRET: ${KC_QA_EXECUTOR_SECRET:-localdemoqaexec}
-      TRACKER_SYNC_ENABLED: "false"
+      TRACKER_SYNC_ENABLED: "true"
+      PLANNING_BASE_URL: http://planning-api:8000/api/v1
+      TRACKER_BASE_URL: http://task-tracker-backend:8080/api/v1
       UI_BASE_URL: http://localhost:8091
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:9000
+      S3_BUCKET: arch-dev-qa
+      AWS_ACCESS_KEY_ID: qa-system
+      AWS_SECRET_ACCESS_KEY: ${S3_QA_SECRET:-localdemos3qa}
+      AWS_REGION: us-east-1
+      QA_KAFKA_BOOTSTRAP: kafka:9092
     depends_on:
       qa-db:
         condition: service_healthy
@@ -262,6 +337,8 @@ services:
         condition: service_completed_successfully
       qa-seed:
         condition: service_completed_successfully
+      minio-bootstrap:
+        condition: service_completed_successfully
       reference-manager:
         condition: service_healthy
       reference-manager-seed:
@@ -281,10 +358,31 @@ services:
         condition: service_healthy
     networks: [edge]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/v1/readyz"]
       interval: 5s
       timeout: 3s
       retries: 20
+
+  qa-worker:
+    profiles: ["modules"]
+    image: qa-system:local
+    pull_policy: never
+    command: ["python", "-m", "app", "worker"]
+    environment:
+      <<: *qa-runtime
+      TRACKER_UI_BASE_URL: http://localhost:3000
+      TRACKER_TOKEN_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/token
+      TRACKER_CLIENT_ID: testing-client
+      TRACKER_CLIENT_SECRET: ${KC_TESTING_CLIENT_SECRET:-localdemotesting}
+      QA_KAFKA_CA: /kafka/kafka.crt
+      QA_KAFKA_PASSWORD: ${KAFKA_QA_PASSWORD:-localdemokafkaqa}
+    volumes: [kafka-client-certs:/kafka:ro]
+    depends_on:
+      qa-api: {condition: service_healthy}
+      task-tracker-seed: {condition: service_completed_successfully}
+      kafka-bootstrap: {condition: service_completed_successfully}
+    networks: [edge, data]
+    restart: unless-stopped
 
   reports-api:
     profiles: ["modules"]
@@ -302,10 +400,20 @@ services:
       REPORTS_OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/arch-info-system
       REPORTS_LOCAL_OIDC: "1"
       REPORTS_DIRECTORY_CLIENT_SECRET: ${KC_REPORTS_DIRECTORY_SECRET:-localdemoreportsdirectory}
+      REPORTS_DEMO_BINDINGS: /demo/bindings.sql
+    volumes:
+      - ./infra/seed/reports-bindings.sql:/demo/bindings.sql:ro
     ports: ["127.0.0.1:8095:8081"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/livez')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     depends_on:
       reports-db:
         condition: service_healthy
+      reports-seed:
+        condition: service_completed_successfully
       keycloak-bootstrap:
         condition: service_completed_successfully
     networks: [edge, data]
@@ -318,14 +426,40 @@ services:
     environment: *reports-runtime
     volumes:
       - ./reports/docs/contracts/events:/docs/contracts/events:ro
-    depends_on: [reports-api]
+    depends_on:
+      reports-api: {condition: service_healthy}
     networks: [edge, data]
+
+  reports-events:
+    profiles: ["modules"]
+    image: reports-modules:local
+    pull_policy: never
+    command: ["python", "event_runner.py"]
+    environment:
+      <<: *reports-runtime
+      REPORTS_KAFKA_BOOTSTRAP: kafka:9092
+      REPORTS_KAFKA_CA: /kafka/kafka.crt
+      REPORTS_KAFKA_USERNAME: reports
+      REPORTS_KAFKA_PASSWORD: ${KAFKA_REPORTS_PASSWORD:-localdemokafkarep}
+      REPORTS_KAFKA_GROUP: reports-task-tracker
+      REPORTS_CONTRACT_ROOT: /contracts
+    volumes:
+      - kafka-client-certs:/kafka:ro
+      - ./task-tracker/docs/block-g-api-and-events:/contracts/task-tracker/docs/block-g-api-and-events:ro
+      - ./qa/docs/140.event-schema.md:/contracts/qa/docs/140.event-schema.md:ro
+      - ./planning-system/docs/contracts/events:/contracts/planning-system/docs/contracts/events:ro
+      - ./reports/docs/contracts/events:/docs/contracts/events:ro
+    depends_on:
+      reports-api: {condition: service_healthy}
+      kafka-bootstrap: {condition: service_completed_successfully}
+    networks: [edge, data]
+    restart: unless-stopped
 
   reports-load-qa:
     profiles: ["modules"]
     image: reports-modules:local
     pull_policy: never
-    command: ["python", "etl.py", "--source", "qa", "--url", "http://qa-api:8000", "--allow-http", "--every", "900"]
+    command: ["python", "etl.py", "--source", "qa", "--url", "http://qa-api:8000", "--allow-http", "--every", "3600"]
     environment: &reports-load-runtime
       <<: *reports-runtime
       REPORTS_SOURCE_TOKEN_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/token
@@ -333,7 +467,7 @@ services:
       REPORTS_SOURCE_CLIENT_SECRET: ${KC_REPORTS_CLIENT_SECRET:-localdemoreports}
     depends_on:
       reports-api:
-        condition: service_started
+        condition: service_healthy
       qa-api:
         condition: service_healthy
     networks: [edge, data]
@@ -342,13 +476,13 @@ services:
     profiles: ["modules"]
     image: reports-modules:local
     pull_policy: never
-    command: ["python", "etl.py", "--source", "tracker", "--url", "http://task-tracker-backend:8080", "--allow-http", "--every", "900"]
+    command: ["python", "etl.py", "--source", "tracker", "--url", "http://task-tracker-backend:8080", "--allow-http", "--every", "3600"]
     environment:
       <<: *reports-load-runtime
       REPORTS_TRACKER_CONTRACT: /contracts/openapi.yaml
     volumes: ["./api/openapi/task-tracker/v1:/contracts:ro"]
     depends_on:
-      reports-api: {condition: service_started}
+      reports-api: {condition: service_healthy}
       task-tracker-seed: {condition: service_completed_successfully}
     networks: [edge, data]
 
@@ -356,15 +490,26 @@ services:
     profiles: ["modules"]
     image: reports-modules:local
     pull_policy: never
-    command: ["python", "etl.py", "--source", "reference", "--url", "http://reference-manager:8080", "--allow-http", "--every", "900"]
+    command: ["python", "etl.py", "--source", "reference", "--url", "http://reference-manager:8080", "--allow-http", "--every", "3600"]
     environment: *reports-load-runtime
     depends_on:
       reports-api:
-        condition: service_started
+        condition: service_healthy
       reference-manager:
         condition: service_healthy
       reference-manager-seed:
         condition: service_completed_successfully
+    networks: [edge, data]
+
+  reports-load-planning:
+    profiles: ["modules"]
+    image: reports-modules:local
+    pull_policy: never
+    command: ["python", "etl.py", "--source", "planning", "--url", "http://planning-api:8000", "--portfolio-id", "10000000-0000-4000-8000-000000000001", "--allow-http", "--planning-daily", "--every", "60"]
+    environment: *reports-load-runtime
+    depends_on:
+      reports-api: {condition: service_healthy}
+      planning-api: {condition: service_healthy}
     networks: [edge, data]
 
 volumes:
@@ -372,4 +517,3 @@ volumes:
   reference-manager-db:
   qa-db:
   planning-db:
-  planning-files:

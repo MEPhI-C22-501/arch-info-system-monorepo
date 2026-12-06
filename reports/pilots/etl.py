@@ -10,6 +10,7 @@ import uuid
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 
 from adapters import Client, HR_RESOURCES, QA_RESOURCES, NoRedirect, Rejected, numbered, planning, reference, reference_profiles
@@ -312,6 +313,12 @@ def run_once(args):
             pending = pending_planning_requests(db)
             if getattr(args, 'only_if_requested', False) and not pending:
                 return {"status": "SKIPPED", "reason": "NO_PLANNING_SIGNAL"}
+            if getattr(args, 'planning_daily', False) and not pending:
+                previous = db.execute('SELECT loaded_at FROM etl.source_state WHERE source=?', ('planning',)).fetchone()
+                now_local = datetime.now(ZoneInfo('Europe/Moscow'))
+                due = now_local.replace(hour=2, minute=0, second=0, microsecond=0)
+                if previous and (now_local < due or datetime.fromisoformat(previous[0]) >= due):
+                    return {"status": "SKIPPED", "reason": "BEFORE_NEXT_DAILY_LOAD"}
             extract = lambda: planning_extract(client, args.portfolio_id, getattr(args, 'export_slot', None))
             try:
                 result = load(db, args.source, extract, scope=args.portfolio_id)
@@ -346,6 +353,8 @@ def main():
     parser.add_argument('--portfolio-id')
     parser.add_argument('--only-if-requested', action='store_true',
                         help='Planning: run only when a Planning signal is pending (hourly CronJob)')
+    parser.add_argument('--planning-daily', action='store_true',
+                        help='Planning: load on first startup, from 02:00 Europe/Moscow, or after a reload request')
     parser.add_argument('--export-slot', help='Planning: Idempotency-Key slot, default is the current UTC hour')
     parser.add_argument('--allow-http', action='store_true', help='Only for an isolated local stand')
     parser.add_argument('--every', type=float, help='Repeat at this interval in seconds; skip missed ticks')

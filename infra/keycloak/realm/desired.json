@@ -28,6 +28,7 @@
         "testing-service",
         "reports-service",
         "qa-tracker-reader",
+        "qa-iteration-reader",
         "planning-service"
       ]
     },
@@ -96,6 +97,27 @@
       ]
     },
     {
+      "clientId": "reference-manager-ui",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:8084/admin/*"],
+      "postLogoutRedirectUris": ["http://localhost:8084/admin/*"],
+      "webOrigins": ["http://localhost:8084"],
+      "pkce": "S256",
+      "audiences": ["reference-manager"],
+      "scopeRoles": {
+        "reference-manager": [
+          "reference-reader",
+          "reference-hr-reader",
+          "reference-admin",
+          "reference-hr-admin",
+          "reference-profile-reader"
+        ]
+      }
+    },
+    {
       "clientId": "reports",
       "publicClient": true,
       "standardFlowEnabled": true,
@@ -124,6 +146,7 @@
         "reports-admin",
         "reports-service",
         "reports-embed",
+        "reports-bi-service",
         "cost.read"
       ],
       "postLogoutRedirectUris": [
@@ -219,6 +242,11 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
       "secretEnv": "KC_REPORTS_CLIENT_SECRET",
+      "demoAttributes": {
+        "portfolio_ids": ["10000000-0000-4000-8000-000000000001"],
+        "project_ids": ["10000000-0000-4000-8000-000000000002"]
+      },
+      "demoClientRoles": {"planning-system": ["cost.read"]},
       "clientRoles": {
         "task-tracker": [
           "reports-service"
@@ -301,6 +329,10 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
       "secretEnv": "KC_QA_EXECUTOR_SECRET",
+      "demoAttributes": {
+        "portfolio_ids": ["10000000-0000-4000-8000-000000000001"],
+        "project_ids": ["10000000-0000-4000-8000-000000000002"]
+      },
       "audiences": [
         "task-tracker",
         "reference-manager",
@@ -311,7 +343,8 @@
       "roles": [],
       "clientRoles": {
         "task-tracker": [
-          "qa-tracker-reader"
+          "qa-tracker-reader",
+          "qa-iteration-reader"
         ],
         "reference-manager": [
           "reference-profile-reader"
@@ -458,7 +491,8 @@
           "qa-lead"
         ],
         "reports": [
-          "reports-project-manager"
+          "reports-project-manager",
+          "cost.read"
         ]
       },
       "attributes": {

@@ -358,15 +358,18 @@ def dispatch(c,op,req,a,b):
             if v.get('resourceSnapshot')!=resource_snapshot(c,v):fail(409,'Ресурсные входы изменились после согласования')
             if b['projectRevision']!=p['revision']:fail(412,'Редакция проекта изменилась')
             check_resources(v,*resource_inputs(c,v))
-            if p['activePlanVersionId']:
-                old=version(c,p['activePlanVersionId'],a);old['status']='SUPERSEDED';old['revision']+=1
+            previous_version_id = p['activePlanVersionId']
+            if previous_version_id:
+                old=version(c,previous_version_id,a);old['status']='SUPERSEDED';old['revision']+=1
                 save(c,'plan',old,a,p['portfolioId'],p['id'])
             v.update(status='ACTIVE',dataAsOf=db.now());p.update(status='ACTIVE',activePlanVersionId=v['id'],revision=p['revision']+1)
             save(c,'project',p,a,p['portfolioId'],p['id'])
             pub={'id':db.uid(),'publicationId':None,'projectId':p['id'],'planVersionId':v['id'],'idempotencyKey':p['id']+':'+v['id'],
                  'plan':plan_public(v),'status':'PENDING','attempts':0,'externalReceipt':None}
             pub['publicationId']=pub['id'];save(c,'publication',pub,a,p['portfolioId'],p['id'])
-            save(c,'outbox',{'id':db.uid(),'eventType':'PlanActivated','projectId':p['id'],'planVersionId':v['id'],'status':'PENDING','occurredAt':db.now()},a,p['portfolioId'],p['id'])
+            save(c,'outbox',{'id':db.uid(),'eventType':'PlanActivated','projectId':p['id'],'planVersionId':v['id'],
+                 'previousPlanVersionId':previous_version_id,'versionNumber':v['versionNumber'],
+                 'contentRevision':v['contentRevision'],'status':'PENDING','occurredAt':v['dataAsOf']},a,p['portfolioId'],p['id'])
         if op=='calculateForecast':
             allowed(a,['R-02','R-03'])
             if b['contentRevision']!=v['contentRevision']:fail(409,'Содержимое изменилось')
@@ -402,6 +405,7 @@ def dispatch(c,op,req,a,b):
     if op=='createExport':
         allowed(a,['S-06'])
         if 'reports.export' not in a.scopes:fail(403,'Нужен reports.export')
+        if b['portfolioId'] not in a.portfolios:fail(403,'Нет доступа к портфелю для выгрузки')
         get(c,'portfolio',b['portfolioId'],a)
         rows=[]
         visible_plans=set()

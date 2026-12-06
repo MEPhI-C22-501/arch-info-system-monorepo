@@ -19,8 +19,15 @@ jobs:
           docker compose -f compose.yaml config --quiet
           docker compose -f compose.yaml -f compose.dev.yaml config --quiet
           docker compose -f compose.yaml -f compose.dev.yaml -f compose.examples.yaml config --quiet
+          docker compose -f compose.demo.yaml --profile modules config --quiet
       - name: Whitespace
         run: git diff --check "origin/${{ github.base_ref || 'main' }}...HEAD"
+      - name: Reject placeholder connection passwords
+        run: |
+          if git grep -lE '://[^[:space:]@]+:(\*\*\*|password|secret)@' -- 'compose*.yaml' 'infra/compose.fragments/*.yaml'; then
+            echo "Replace placeholder passwords in the listed Compose files with environment references."
+            exit 1
+          fi
       - name: Contracts
         run: |
           python3 -m pip install --user jsonschema==4.26.0 PyYAML==6.0.3

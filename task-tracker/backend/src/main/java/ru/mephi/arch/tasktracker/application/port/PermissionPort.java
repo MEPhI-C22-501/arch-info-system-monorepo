@@ -6,6 +6,7 @@ public interface PermissionPort {
     String currentSubject();
     boolean ownOnly(String permission);
     void require(String permission);
+    default void requireIterationCatalog() { require("iteration.read"); }
     void requireItemReadable(String assigneeExternalId);
     boolean requireItemReadableOrQa(WorkItem item);
     void requireItemWritable(String assigneeExternalId);

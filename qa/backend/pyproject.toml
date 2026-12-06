@@ -11,6 +11,10 @@ dependencies = [
     "pyjwt[crypto]==2.10.1",
     "sqlalchemy==2.0.45",
     "uvicorn==0.34.2",
+    "boto3==1.38.0",
+    "openpyxl==3.1.5",
+    "python-multipart==0.0.20",
+    "confluent-kafka==2.11.1",
 ]
 
 [dependency-groups]

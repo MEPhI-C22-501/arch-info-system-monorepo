@@ -1,9 +1,12 @@
 """Durable publication delivery. Mock receipts are always marked as mock."""
 import copy
+import hashlib
 import json
 import logging
 import os
 import time
+from urllib.parse import urlsplit
+
 import httpx
 from sqlalchemy import select
 from . import storage as db
@@ -20,19 +23,134 @@ def tt_payload(plan):
         epics.append({'externalId':item['logicalItemId'],'title':item['name'],'startDate':item['start'],'dueDate':item['finish'],'tasks':tasks})
     return {'version':plan['versionNumber'],'title':plan['name'],'startDate':plan['horizonStart'],'dueDate':plan['horizonEnd'],'epics':epics}
 
+def tracker_url(value):
+    url = urlsplit(value)
+    local_http = (os.environ.get('APP_ENV') == 'development'
+                  and os.environ.get('TT_LOCAL_HTTP') == 'true'
+                  and url.hostname in {'task-tracker-backend', 'keycloak', 'localhost', '127.0.0.1', '::1'})
+    if (not url.hostname or url.username or url.password or url.query or url.fragment
+            or not (url.scheme == 'https' or (url.scheme == 'http' and local_http))):
+        raise RuntimeError('TT TLS required')
+    return value.rstrip('/')
+
+
+def tracker_token(client):
+    if not os.environ.get('TT_TOKEN_URL'):
+        return os.environ['TT_TOKEN']
+    response = client.post(tracker_url(os.environ['TT_TOKEN_URL']), data={
+        'grant_type': 'client_credentials',
+        'client_id': os.environ['TT_CLIENT_ID'],
+        'client_secret': os.environ['TT_CLIENT_SECRET'],
+    })
+    response.raise_for_status()
+    return response.json()['access_token']
+
+
 def deliver(pub,transport=None):
     if os.environ.get('INTEGRATION_MODE','real')=='mock':
         if os.environ.get('APP_ENV')!='development':raise RuntimeError('Mock requires development')
         return 'mock:'+pub['id']
     if os.environ.get('TT_MAPPING_APPROVED')!='true':raise RuntimeError('D-01 mapping not approved')
-    base=os.environ['TT_BASE_URL'].rstrip('/')
-    if not base.startswith('https://'):raise RuntimeError('TT TLS required')
-    with httpx.Client(timeout=10,transport=transport) as client:
-        r=client.put(base+'/planning/projects/'+pub['projectId'],json=tt_payload(pub['plan']),headers={'Authorization':'Bearer '+os.environ['TT_TOKEN'],'Idempotency-Key':pub['idempotencyKey']})
+    base = tracker_url(os.environ['TT_BASE_URL'])
+    payload = tt_payload(pub['plan'])
+    bindings = pub.get('trackerBindings', {})
+    payload.update(bindings.get(pub['projectId'], {}))
+    for epic in payload['epics']:
+        epic.update(bindings.get(epic['externalId'], {}))
+        for task in epic['tasks']:
+            task.update(bindings.get(task['externalId'], {}))
+    with httpx.Client(timeout=10, transport=transport, follow_redirects=False) as client:
+        r=client.put(base+'/planning/projects/'+pub['projectId'],json=payload,headers={'Authorization':'Bearer '+tracker_token(client),'Idempotency-Key':pub['idempotencyKey']})
         r.raise_for_status();receipt=r.json()
     if receipt['externalProjectId']!=pub['projectId'] or receipt['version']!=pub['plan']['versionNumber'] or receipt['status'] not in {'applied','already-applied'}:
         raise RuntimeError('Unexpected TT receipt')
     return json.dumps(receipt,sort_keys=True)
+
+
+def refresh_tracker_facts():
+    with db.engine.connect() as c:
+        published = {
+            row['project_id']: row['portfolio_id'] for row in db.all_rows(c, 'publication')
+            if row['data']['status'] == 'SUCCEEDED' and row['data'].get('integrationMode') == 'real'
+        }
+    if not published:
+        return
+    base = tracker_url(os.environ['TT_BASE_URL'])
+    with httpx.Client(timeout=10, follow_redirects=False) as client:
+        headers = {'Authorization': 'Bearer ' + tracker_token(client)}
+        for project_id, portfolio_id in published.items():
+            rows, page = [], 1
+            while True:
+                response = client.get(f'{base}/planning/projects/{project_id}/facts',
+                                      params={'page': page, 'pageSize': 100}, headers=headers)
+                response.raise_for_status()
+                data = response.json()
+                rows.extend(data['items'])
+                if page >= data['totalPages']:
+                    break
+                page += 1
+            with db.engine.begin() as c:
+                c.execute(select(db.schema_versions).with_for_update()).all()
+                for row in rows:
+                    if row['type'] != 'TASK' or not row.get('externalId'):
+                        continue
+                    identifier = hashlib.sha256(row['id'].encode()).hexdigest()[:32]
+                    old = db.find(c, 'task', identifier)
+                    if old and (old['project_id'] != project_id or old['data']['sourceRevision'] >= row['version']):
+                        continue
+                    db.put(c, 'task', {
+                        'id': identifier, 'externalTaskId': row['id'], 'sourceRevision': row['version'],
+                        'sourceChangedAt': row['updatedAt'], 'logicalItemId': row['externalId'],
+                        'taskStatus': row['status'], 'actualHours': row['actualHours'],
+                        'sourceRemainingHours': row.get('remainingHours'), 'remainingHours': None,
+                        'isDeleted': False,
+                    }, portfolio_id, project_id)
+
+
+def publish_activations(producer):
+    with db.engine.begin() as c:
+        c.execute(select(db.schema_versions).with_for_update()).all()
+        pending = sorted(db.all_rows(c, 'outbox'), key=lambda row: row['data']['occurredAt'])
+        for row in pending:
+            signal = row['data']
+            if signal['status'] != 'PENDING' or signal['eventType'] != 'PlanActivated':
+                continue
+            plan = signal
+            if 'versionNumber' not in signal:
+                plan = db.find(c, 'plan', signal['planVersionId'])['data']
+            event = {
+                'eventId': signal['id'], 'eventType': signal['eventType'],
+                'occurredAt': signal['occurredAt'], 'producer': 'PlanningSystem',
+                'schemaVersion': '1.0.0', 'correlationId': signal['id'],
+                'projectId': signal['projectId'],
+                'payload': {
+                    'planVersionId': signal['planVersionId'],
+                    'previousPlanVersionId': signal.get('previousPlanVersionId'),
+                    'versionNumber': plan['versionNumber'], 'contentRevision': plan['contentRevision'],
+                },
+            }
+            delivery = []
+            producer.produce('dev.planning.signals.v1', key=signal['projectId'], value=json.dumps(event),
+                             on_delivery=lambda error, _: delivery.append(error))
+            if producer.flush(6) or delivery != [None]:
+                raise RuntimeError('Planning signal delivery failed')
+            db.put(c, 'outbox', {**signal, 'status': 'SENT'}, row['portfolio_id'], row['project_id'])
+            break
+
+
+def kafka_producer():
+    if not os.getenv('KAFKA_BOOTSTRAP_SERVERS'):
+        return None
+    from confluent_kafka import Producer
+
+    return Producer({
+        'bootstrap.servers': os.environ['KAFKA_BOOTSTRAP_SERVERS'],
+        'security.protocol': 'SASL_SSL', 'ssl.ca.location': os.environ['KAFKA_CA'],
+        'sasl.mechanism': 'PLAIN', 'sasl.username': 'planning',
+        'sasl.password': os.environ['KAFKA_PASSWORD'],
+        'acks': 'all', 'message.timeout.ms': 5000,
+    })
+
 
 def tick():
     with db.engine.begin() as c:
@@ -61,7 +179,9 @@ def tick():
 
 if __name__=='__main__':
     logging.basicConfig(level=logging.INFO);db.migrate()
+    producer = kafka_producer()
     next_refresh = 0
+    next_facts = 0
     while True:
         if os.environ.get('RM_BASE_URL') and time.monotonic() >= next_refresh:
             from .reference_manager import ReferenceManagerClient, refresh_cache
@@ -72,4 +192,15 @@ if __name__=='__main__':
             next_refresh = time.monotonic() + 900
         try:tick()
         except Exception:log.exception('worker tick failed')
+        if producer is not None:
+            try:
+                publish_activations(producer)
+            except Exception:
+                log.warning('Planning activation signal remains queued')
+        if os.environ.get('TT_FACTS_POLL') == 'true' and time.monotonic() >= next_facts:
+            try:
+                refresh_tracker_facts()
+            except Exception:
+                log.warning('Task Tracker facts refresh failed; keeping previous snapshot')
+            next_facts = time.monotonic() + 30
         time.sleep(2)

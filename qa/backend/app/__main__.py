@@ -1,7 +1,4 @@
-"""Точки входа образа qa-system (ADR-002): `python -m app api | migrate`.
-
-Точка входа `worker` появится вместе с исполнителем.
-"""
+"""Точки входа образа qa-system (ADR-002)."""
 
 import sys
 from pathlib import Path
@@ -28,7 +25,13 @@ def seed() -> None:
     load_demo_data()
 
 
-COMMANDS = {"api": api, "migrate": migrate, "seed": seed}
+def worker() -> None:
+    from app.defects.tracker import run
+
+    run()
+
+
+COMMANDS = {"api": api, "migrate": migrate, "seed": seed, "worker": worker}
 
 
 def main(argv: list[str]) -> int:

@@ -1,0 +1,4 @@
+name: arch-info-demo
+
+include:
+  - path: [compose.yaml, compose.dev.yaml, compose.modules.yaml]

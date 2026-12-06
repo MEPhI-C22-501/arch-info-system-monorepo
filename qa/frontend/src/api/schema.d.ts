@@ -122,7 +122,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Planned, not implemented yet - export filtered test cases as CSV or XLSX */
+        /** Export filtered test cases as CSV or XLSX */
         post: operations["exportTestCases"];
         delete?: never;
         options?: never;
@@ -139,9 +139,46 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Planned, not implemented yet - validate and, when apply=true, import a CSV or XLSX file */
+        /** Validate and optionally import new cases from a CSV or XLSX file */
         post: operations["importTestCases"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Store an attachment for an existing QA record */
+        post: operations["uploadAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attachments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Redirect to a short-lived URL for the attachment */
+        get: operations["downloadAttachment"];
+        put?: never;
+        post?: never;
+        /** Mark an attachment uploaded by the caller as deleted */
+        delete: operations["deleteAttachment"];
         options?: never;
         head?: never;
         patch?: never;
@@ -563,7 +600,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Planned, not implemented yet - create a rerun of failed and blocked cases */
+        /** Create a rerun of failed and blocked cases with their original case versions */
         post: operations["rerunRun"];
         delete?: never;
         options?: never;
@@ -624,7 +661,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Planned, not implemented yet - change the status of several results atomically */
+        /** Change the status of several results atomically */
         post: operations["bulkChangeResultStatus"];
         delete?: never;
         options?: never;
@@ -946,6 +983,20 @@ export interface components {
             page: number;
             pageSize: number;
             totalPages: number;
+        };
+        AttachmentMetadata: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            ownerKind: "CASE" | "STEP" | "RUN_RESULT" | "DEFECT";
+            /** Format: uuid */
+            ownerId: string;
+            fileName: string;
+            contentType: string;
+            sizeBytes: number;
+            checksum: string;
+            /** Format: date-time */
+            uploadedAt: string;
         };
         ImportReport: {
             applied: boolean;
@@ -1773,6 +1824,84 @@ export interface operations {
                 };
             };
             422: components["responses"]["Error"];
+        };
+    };
+    uploadAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @enum {string} */
+                    ownerKind: "CASE" | "STEP" | "RUN_RESULT" | "DEFECT";
+                    /** Format: uuid */
+                    ownerId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Attachment metadata */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentMetadata"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    downloadAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Download URL in the Location header */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listTemplates: {

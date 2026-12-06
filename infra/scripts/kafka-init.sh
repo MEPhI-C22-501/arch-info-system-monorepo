@@ -4,6 +4,7 @@
 set -euo pipefail
 
 CERT_DIR=/var/lib/kafka/certs
+CLIENT_CERT_DIR=/var/lib/kafka/client-certs
 DATA_DIR=/var/lib/kafka/data
 CFG_DIR=/var/lib/kafka/config
 CLUSTER_ID=5L6g3nShT-eMCtK--X86sw
@@ -32,6 +33,10 @@ if [[ ! -f "$CERT_DIR/kafka.keystore.p12" ]]; then
     -file "$CERT_DIR/kafka.crt" \
     -keystore "$CERT_DIR/kafka.truststore.p12" -storetype PKCS12 \
     -storepass "$KAFKA_SSL_PASSWORD"
+fi
+
+if [[ -d "$CLIENT_CERT_DIR" ]]; then
+  install -m 644 "$CERT_DIR/kafka.crt" "$CERT_DIR/kafka.truststore.p12" "$CLIENT_CERT_DIR/"
 fi
 
 jaas() {
@@ -87,13 +92,17 @@ ssl.truststore.password=${KAFKA_SSL_PASSWORD}
 ssl.endpoint.identification.algorithm=HTTPS
 EOF
 
-chown -R 1000:1000 "$CERT_DIR" "$DATA_DIR" "$CFG_DIR"
+chown -R 1000:1000 "$CERT_DIR" "$CFG_DIR"
+chown 1000:1000 "$DATA_DIR"
 chmod 750 "$CERT_DIR" "$CFG_DIR"
 chmod 640 "$CERT_DIR"/kafka.keystore.p12 "$CERT_DIR"/kafka.truststore.p12 "$CFG_DIR"/*.properties
 chmod 644 "$CERT_DIR/kafka.crt"
 
-/opt/kafka/bin/kafka-storage.sh format \
-  --config "$CFG_DIR/server.properties" \
-  --cluster-id "$CLUSTER_ID" \
-  --ignore-formatted
-chown -R 1000:1000 "$DATA_DIR"
+if [[ ! -f "$DATA_DIR/meta.properties" ]]; then
+  /opt/kafka/bin/kafka-storage.sh format \
+    --config "$CFG_DIR/server.properties" \
+    --cluster-id "$CLUSTER_ID" \
+    --ignore-formatted
+fi
+# On a warm start the broker may be replacing checkpoint files concurrently.
+chown 1000:1000 "$DATA_DIR/meta.properties" "$DATA_DIR/bootstrap.checkpoint"

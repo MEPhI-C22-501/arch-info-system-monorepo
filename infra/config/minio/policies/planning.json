@@ -3,8 +3,13 @@
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": ["s3:*"],
-      "Resource": ["arn:aws:s3:::arch-dev-planning-system", "arn:aws:s3:::arch-dev-planning-system/*"]
+      "Action": ["s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::arch-dev-planning-system"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": ["arn:aws:s3:::arch-dev-planning-system/*"]
     }
   ]
 }

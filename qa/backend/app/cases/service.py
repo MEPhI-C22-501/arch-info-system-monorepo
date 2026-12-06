@@ -227,6 +227,12 @@ def list_versions(session: Session, case_id: uuid.UUID) -> list[TestCaseVersionI
 
 
 def create_case(session: Session, data: TestCaseInput, principal: Principal) -> TestCase:
+    case = insert_case(session, data, principal)
+    session.commit()
+    return case
+
+
+def insert_case(session: Session, data: TestCaseInput, principal: Principal) -> TestCase:
     content = content_of(data)
     if content["automated"] or content["autotest_key"]:
         _require_automation_role(principal)
@@ -259,7 +265,6 @@ def create_case(session: Session, data: TestCaseInput, principal: Principal) -> 
     session.add(case)
     session.flush()
     version = insert_version(session, case, 1, content, steps, [], principal.subject)
-    session.commit()
     return _out(session, case, version, with_last_result=False)
 
 

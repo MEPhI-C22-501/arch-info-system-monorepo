@@ -5,9 +5,28 @@ from . import storage as db
 from .auth import DEMO_PORTFOLIO as PORT, DEMO_PROJECT as PROJECT
 
 def stable(name):return str(uuid.uuid5(uuid.NAMESPACE_URL,'planning-demo:'+name))
+
+
+def seed_demo_forecast(c, version_id):
+    if not db.all_rows(c, 'forecast', PORT, PROJECT):
+        stamp = db.now()
+        db.put(c, 'forecast', {
+            'id': stable('initial-forecast'), 'planVersionId': version_id,
+            'calculatedAt': stamp, 'dataAsOf': stamp, 'forecastFinish': '2026-12-18',
+            'remainingHours': 8, 'estimatedTotalCost': 20000, 'budgetAdjustment': 2000,
+            'currencyCode': 'RUB', 'quality': 'COMPLETE', 'missingInputs': [],
+        }, PORT, PROJECT)
+
+
 def seed():
     with db.engine.begin() as c:
-        if db.find(c,'project',PROJECT):return
+        active = os.environ.get('DEMO_ACTIVE_PLAN') == 'true'
+        key = stable('initial-publication')
+        project = db.find(c, 'project', PROJECT)
+        if project:
+            if active and project['data'].get('activePlanVersionId') == stable('plan') and db.find(c, 'publication', key):
+                seed_demo_forecast(c, stable('plan'))
+            return
         owner = os.getenv('DEMO_PORTFOLIO_OWNER_SUBJECT','demo-R-01')
         manager = os.getenv('DEMO_PROJECT_MANAGER_SUBJECT','demo-R-03')
         db.put(c,'portfolio',{'id':PORT,'code':'DEMO','name':'Портфель ERP','status':'ACTIVE','ownerSubject':owner},PORT)
@@ -27,6 +46,22 @@ def seed():
             'baselineBudget':18000,'currencyCode':'RUB','reviewers':[],'decisions':[]}
         if os.environ.get('HR_MODE') == 'real':
             plan['allocations'] = []
+        if active:
+            project = db.find(c, 'project', PROJECT)['data']
+            db.put(c, 'project', {**project, 'status': 'ACTIVE', 'activePlanVersionId': vid}, PORT, PROJECT)
+            plan.update(status='ACTIVE', dataAsOf=db.now())
+            db.put(c, 'publication', {
+                'id': key, 'publicationId': key, 'projectId': PROJECT, 'planVersionId': vid,
+                'idempotencyKey': f'{PROJECT}:{vid}', 'plan': plan, 'status': 'PENDING',
+                'attempts': 0, 'externalReceipt': None,
+                'trackerBindings': {
+                    PROJECT: {'localWorkItemId': 'dddddddd-0000-0000-0000-000000000001', 'assigneeId': manager},
+                    stable('logical-epic'): {'localWorkItemId': 'dddddddd-0000-0000-0000-000000000002', 'assigneeId': manager},
+                    stable('logical-feature'): {'localWorkItemId': 'dddddddd-0000-0000-0000-000000000003',
+                                                'assigneeId': '11111111-1111-1111-1111-111111111111'},
+                },
+            }, PORT, PROJECT)
+            seed_demo_forecast(c, vid)
         db.put(c,'plan',plan,PORT,PROJECT)
         if os.environ.get('HR_MODE') == 'real':
             return
