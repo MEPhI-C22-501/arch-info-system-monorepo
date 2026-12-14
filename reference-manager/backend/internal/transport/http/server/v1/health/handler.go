@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/go-chi/render"
-	"github.com/hashicorp/go-multierror"
 
 	healthv1 "github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/api/v1/health"
 	"github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/ready"
@@ -43,8 +42,15 @@ func (h *Handler) GetReadiness(w http.ResponseWriter, r *http.Request) {
 
 	// the answer names the failed checks only: the error text can carry addresses and driver details, the readiness
 	// manager already writes it to the log (NFR-RM-33, security check S-4)
-	failedDependencies := make([]healthv1.FailedDependency, 0)
-	for _, err := range multierror.Append(nil, err).Errors {
+	// the manager joins the errors of the failed checks, every one of them is named
+	failures := []error{err}
+	var joined interface{ Unwrap() []error }
+	if errors.As(err, &joined) {
+		failures = joined.Unwrap()
+	}
+
+	failedDependencies := make([]healthv1.FailedDependency, 0, len(failures))
+	for _, err := range failures {
 		failure := healthv1.FailedDependency{Name: "unknown", Error: unavailableText}
 
 		if customErr, ok := errors.AsType[*ready.Error](err); ok {

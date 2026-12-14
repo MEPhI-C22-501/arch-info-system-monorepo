@@ -8,7 +8,12 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+# the version of the build (NFR-RM-24): service.version of the telemetry and of every log line, empty keeps the value
+# of telemetry.yaml
+ARG VERSION=""
+# extra flags of the service binary, the integration tests build it with coverage
+ARG SERVICE_GOFLAGS=""
+RUN CGO_ENABLED=0 GOOS=linux GOFLAGS="${SERVICE_GOFLAGS}" go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
   -o /reference-manager ./cmd/reference-manager \
   && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
   -o /healthcheck ./cmd/healthcheck
@@ -27,6 +32,9 @@ USER 65532:65532
 ENTRYPOINT [ "/app/demoaccounts" ]
 
 FROM gcr.io/distroless/static-debian12:nonroot
+
+ARG VERSION=""
+LABEL org.opencontainers.image.version=$VERSION
 
 WORKDIR /app
 
