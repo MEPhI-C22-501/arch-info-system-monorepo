@@ -61,6 +61,10 @@ jobs:
       - name: Build Docker image
         run: task build
 
+      # the packages of the base images and the modules of the binaries, govulncheck reads the Go code only
+      - name: Known vulnerabilities of the images (trivy)
+        run: task scan
+
   tests:
     name: Tests
     runs-on: ubuntu-latest
@@ -116,9 +120,115 @@ jobs:
           go install github.com/go-task/task/v3/cmd/task@latest
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      # a clean environment on every run: PostgreSQL with all migrations, Keycloak with the realm, the collector
-      - name: Run integration tests
-        run: task tests:integration
+      # a clean environment on every run: PostgreSQL with all migrations, Keycloak with the realm, the collector;
+      # the coverage of the unit and the integration tests together has a threshold (NFR-RM-37)
+      - name: Run integration tests with coverage
+        run: task tests:coverage
+
+  # the contract and the schema stay compatible with the version in main (NFR-RM-06, NFR-RM-17)
+  compatibility:
+    name: Compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        working-directory: reference-manager
+
+    env:
+      BUILDX_BAKE_ENTITLEMENTS_FS: '0'
+      COMPOSE_BAKE: 'false'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # the checks compare the branch with the base branch
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: reference-manager/backend/go.mod
+          cache-dependency-path: reference-manager/backend/go.sum
+
+      - name: Install development tools
+        run: |
+          go install github.com/go-task/task/v3/cmd/task@latest
+          go install github.com/oasdiff/oasdiff@v1.41.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: OpenAPI contract
+        run: task api:compat BASE=origin/${{ github.base_ref }}
+
+      # the specs, the handlers, the create migrations and the API code come from the generator, a manual edit is lost
+      - name: Generated code
+        run: |
+          task generate
+          git add --intent-to-add .
+          git diff --exit-code --stat -- .
+
+      - name: Migrations are reversible
+        run: task tests:migrations
+
+      - name: The service of the base branch works on the new schema
+        run: task tests:migrations:compat BASE=origin/${{ github.base_ref }}
+
+  # the acceptance environment (NFR-RM-49): a clean cluster, the manifests, the HR cycle, the network policy, the panel
+  minikube:
+    name: Minikube
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        working-directory: reference-manager
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Task and minikube
+        run: |
+          go install github.com/go-task/task/v3/cmd/task@latest
+          curl -fsSLO --output-dir /tmp https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-linux-amd64
+          echo "$(curl -fsSL https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-linux-amd64.sha256)  /tmp/minikube-linux-amd64" | sha256sum --check
+          sudo install /tmp/minikube-linux-amd64 /usr/local/bin/minikube
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Start a clean cluster
+        run: task k8s:start
+
+      - name: Deploy the module
+        run: task k8s:up
+
+      - name: Acceptance check
+        run: task k8s:check
+
+      - name: Browser tests of the panel
+        env:
+          E2E_BASE_URL: http://reference.localhost:8480
+          E2E_KEYCLOAK_URL: http://keycloak.localhost:8480
+        run: |
+          (cd frontend/e2e && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium)
+          task k8s:open > /tmp/port-forward.log 2>&1 &
+          curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-all-errors "$E2E_BASE_URL/admin/"
+          task tests:e2e
+
+      - name: State of the cluster
+        if: failure()
+        run: |
+          kubectl get pods,jobs,pvc,ingress --all-namespaces
+          kubectl get events --all-namespaces --sort-by=.lastTimestamp | tail -40
+          for pod in $(kubectl -n arch-reference-manager get pods -o name) $(kubectl -n arch-infra get pods -o name); do
+            ns=arch-reference-manager; kubectl -n $ns get "$pod" >/dev/null 2>&1 || ns=arch-infra
+            echo "== $pod"; kubectl -n $ns logs "$pod" --all-containers --tail=40 || true
+          done
 
   # security check of the module (documents/security-check.md): known vulnerabilities of the dependencies and secrets
   security:

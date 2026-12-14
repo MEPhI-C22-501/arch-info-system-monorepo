@@ -12,18 +12,24 @@ services:
     build:
       context: ..
       dockerfile: ../deployments/docker/reference-manager.dockerfile
+      args:
+        # without the main package in the list the binary writes no coverage at all
+        SERVICE_GOFLAGS: "-cover -covermode=atomic -coverpkg=./cmd/reference-manager,./internal/..."
 
     command: [ "--configs", "/app/configs/reference-manager" ]
 
     environment:
       POSTGRES_PASSWORD: reference_manager_app
       KEYCLOAK_PROVISIONER_SECRET: test-provisioner-secret
+      # the service writes its coverage here when it stops, `task tests:coverage` adds it to the one of the unit tests
+      GOCOVERDIR: /coverage
 
     ports:
       - "8080"
 
     volumes:
       - ../../deployments/configs/reference-manager/local/:/app/configs/reference-manager:ro
+      - ../coverage/integration:/coverage
 
     depends_on:
       reference-manager-migrations:
@@ -41,7 +47,7 @@ services:
       start_period: 5s
 
   reference-manager-migrations:
-    image: migrate/migrate:latest
+    image: migrate/migrate:v4.20.1
 
     volumes:
       - ../../deployments/migrations:/migrations:ro
