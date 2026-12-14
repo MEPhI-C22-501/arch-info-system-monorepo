@@ -107,7 +107,7 @@ The service endpoints need no token and are not published outside the cluster on
 | Endpoint | Answer |
 | --- | --- |
 | `GET /v1/health/livez` | `200` without a body while the process runs (FR-RM-30) |
-| `GET /v1/health/readyz` | `200` `{"ready": true}` when the database answers, otherwise `503` `{"ready": false, "failedDependencies": [{"name": "postgres", "error": "unavailable"}]}` (FR-RM-31). The answer names the failed check only, the error text goes to the log. The schema version is not checked yet (K-02, issue #46) |
+| `GET /v1/health/readyz` | `200` `{"ready": true}` when the database answers and its schema has the version this build needs, otherwise `503` `{"ready": false, "failedDependencies": [{"name": "schema", "error": "unavailable"}]}` with every failed check, `postgres` and `schema` (FR-RM-31). The answer names the checks only, the error text goes to the log. A schema newer than needed is accepted, so the previous version of the service works during a rollout (NFR-RM-17) |
 
 ### Logging
 
@@ -119,7 +119,7 @@ Records worth knowing:
 | --- | --- | --- |
 | `access denied` | `WARN` | A request lacks the roles for the operation (FR-RM-65), with `method`, `path`, `group`, `level`, `sub`, `roles` and `azp` of the token |
 | `account operation is pending` | `WARN` | Keycloak did not confirm an operation with an employee account, the record stays `PENDING` |
-| `readiness check failed` | `ERROR` | `/v1/health/readyz` found the database down |
+| `readiness check failed` | `ERROR` | `/v1/health/readyz` found the database down or its schema older than the service needs |
 
 ### Work with databases
 
@@ -210,7 +210,7 @@ Telemetry is configured under `telemetry`.
 | Parameter                  | Type       | Description                                                                      |
 | -------------------------- | ---------- | -------------------------------------------------------------------------------- |
 | `resource.service_name`    | `string`   | `service.name` of the telemetry                                                  |
-| `resource.service_version` | `string`   | `service.version` of the telemetry, `0.0.0` by default                           |
+| `resource.service_version` | `string`   | `service.version` of the telemetry, `0.0.0` by default, an image built with `--build-arg VERSION` (`task build`, the release) reports that version instead |
 | `resource.environment`     | `string`   | `deployment.environment.name` of the telemetry                                   |
 | `exporter.enabled`         | `bool`     | Send telemetry to the collector, `false` by default: logs go to stdout only      |
 | `exporter.endpoint`        | `string`   | Collector OTLP gRPC address `host:port`, `localhost:4317` by default, overridden by `TELEMETRY_EXPORTER_ENDPOINT` |
@@ -231,7 +231,9 @@ task up
 
 When `deployments/.env` is missing, the command creates it from `deployments/.env.example`, which holds every secret of the environment (`POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_PROVISIONER_SECRET`, `KEYCLOAK_CONSUMER_SECRET`), the configuration files hold none. Then it builds the images and starts `deployments/docker-compose.yaml`: the database, the one-shot jobs of the migrations, the demonstration data set and the Keycloak accounts of its employees, Keycloak, the collector, the service and the admin panel. The service account of the database is created on the first start of the database, so run `task down` before `task up` on an environment created before this version.
 
-`task up` keeps the order the schema needs. The one-shot job of the migrations (`migrate up` over `deployments/migrations`) starts when the database is healthy. After it finishes successfully, the demonstration data set and the service start, the service also waits for a healthy Keycloak. The admin panel waits for a healthy service, the accounts job for a healthy service and a loaded data set. There is therefore no separate `task migrate`. `task migration -- <name>` only creates the files of a new migration. On the shared stand the schema changes run as a separate job before the service (issue #35).
+`task up` keeps the order the schema needs. The one-shot job of the migrations (`migrate up` over `deployments/migrations`) starts when the database is healthy. After it finishes successfully, the demonstration data set and the service start, the service also waits for a healthy Keycloak. The admin panel waits for a healthy service, the accounts job for a healthy service and a loaded data set. There is therefore no separate `task migrate`. On the shared stand and in minikube the schema changes run as a separate job too.
+
+`task migration -- <name>` creates the files of a new migration. A new migration also needs two edits, both are checked: the constant `schemaVersion` in `backend/internal/app/reference-manager/schema.go` (the service is not ready until the schema has this version, a unit test compares it with the folder) and the list of files in `deployments/k8s/module/kustomization.yaml` (`task k8s:lint`). `task tests:migrations` then checks that the down file restores the previous schema.
 
 The host ports leave room for the stands of the other modules and the shared environment of Infra, which take 8080, 8081, 8180, 4317 and 4318:
 
@@ -275,11 +277,25 @@ The data set is loaded once: a second run finds the employees and changes nothin
 
 ### Integration tests
 
-`task tests:integration` starts PostgreSQL with all migrations on an empty database, Keycloak with the realm and the collector through testcontainers, then runs the godog scenarios of `backend/tests/` (see [backend/tests/README.md](backend/tests/README.md)). CI runs the same target in the job `Integration tests` of every pull request that changes `reference-manager/`, so every run starts from a clean environment. Last local run, 2026-11-24: 248 scenarios and 2300 steps, all passed, about one minute after the images are built.
+`task tests:integration` starts PostgreSQL with all migrations on an empty database, Keycloak with the realm and the collector through testcontainers, then runs the godog scenarios of `backend/tests/` (see [backend/tests/README.md](backend/tests/README.md)). Every run starts from a clean environment. Last local run, 2026-12-14: 264 scenarios and 2527 steps, all passed, about one minute after the images are built.
+
+`task tests:coverage` runs the unit and the integration tests and merges their coverage: the service of the integration tests is built with `-cover` and writes its data when it stops. The task fails when the domains, the services or the repositories are covered by less than 80 percent each (`COVERAGE_MIN`, NFR-RM-37). On 2026-12-14 they have 87, 89 and 84 percent. CI runs this target in the job `Integration tests` of every pull request that changes `reference-manager/`.
+
+### Compatibility checks
+
+CI compares every pull request with the base branch in the job `Compatibility`. The same checks run locally against `BASE`, `origin/main` by default:
+
+| Command | What it checks |
+| --- | --- |
+| `task api:compat` | No spec breaks the contract of the base branch inside `/v1` (NFR-RM-06). Needs `go install github.com/oasdiff/oasdiff@v1.41.0` |
+| `task tests:migrations` | Every migration applies, its down file restores the previous schema, and it applies again (NFR-RM-17) |
+| `task tests:migrations:compat` | The service of the base branch passes its own integration tests on the schema of this branch, skipped when the migrations are the same |
+
+CI also runs `task generate` and fails when the generated code differs from the committed one.
 
 ### Browser tests
 
-`task tests:e2e` runs the Playwright tests of the admin panel in `frontend/e2e/` against the running environment (not in CI). It needs Node 18+ and a Chromium: `npx playwright install chromium` in `frontend/e2e/`, or `E2E_CHROMIUM` with the path of a Chromium already on the machine. `E2E_BASE_URL` points the tests at another stand.
+`task tests:e2e` runs the Playwright tests of the admin panel in `frontend/e2e/` against the running environment. CI runs them against the module in minikube. It needs Node 18+ and a Chromium: `npx playwright install chromium` in `frontend/e2e/`, or `E2E_CHROMIUM` with the path of a Chromium already on the machine. `E2E_BASE_URL` and `E2E_KEYCLOAK_URL` point the tests at another stand.
 
 To stop the local environment and remove its associated volumes:
 
@@ -288,3 +304,19 @@ task down
 ```
 
 After making changes to the application, run `task up` again to rebuild the binary and Docker images and restart the local environment.
+
+## Run in minikube
+
+minikube is the acceptance environment of the module (NFR-RM-49). It needs Docker, `kubectl`, `jq` and [minikube](https://minikube.sigs.k8s.io/):
+
+```bash
+task k8s:start   # a cluster with the ingress controller and Calico, the current kubectl context stays as it was
+task k8s:up      # builds and loads the images, creates the missing secrets, applies the manifests, waits for the rollout
+task k8s:check   # the acceptance check: routing, refusals, the HR cycle, the network policy, data after the loss of the database pod
+task k8s:open    # publishes the panel at http://reference.localhost:8480/admin/ until Ctrl+C
+task k8s:delete  # deletes the cluster with its data
+```
+
+Repeat `task k8s:up` after a change. The secrets get random values on the first run and stay in the cluster, nothing is written to files. The users are the same as in the local environment.
+
+The manifests are in `deployments/k8s`: `module` is the module itself, `infra` stands in for Keycloak and the collector of Infra on a cluster without them, `minikube` joins both and loads the demonstration data. They read the configuration, the migrations, the realm and the seed from the files Compose uses, so `kubectl apply -k` refuses them and the tasks render them with `--load-restrictor LoadRestrictionsNone`. `task k8s:lint`, a part of `task lint`, validates the rendered manifests against the Kubernetes schemas. Details are in [documents/165.deployment-diagram.md](documents/165.deployment-diagram.md), sections 3 and 6.
