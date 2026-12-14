@@ -97,6 +97,8 @@ tasks:
         done
         exit $stale
 
+  # stricter than the defaults of oasdiff: a renamed query parameter is only a warning there and a removed optional field
+  # of an answer (nextPageToken, grade_id) is not reported, both break the consumers
   api:compat:
     desc: Fail when a spec breaks the contract of BASE inside /v1 (NFR-RM-06), a removed spec included
     dir: '{{.BACKEND_DIR}}'
@@ -109,7 +111,7 @@ tasks:
           git show "{{.BASE}}:./$spec" > "$base/openapi.yaml"
           if cmp -s "$base/openapi.yaml" "$spec"; then continue; fi
           echo "== $spec"
-          oasdiff breaking --fail-on ERR "$base/openapi.yaml" "$spec" || failed=1
+          oasdiff breaking --fail-on WARN --severity-levels api/oasdiff-levels.txt "$base/openapi.yaml" "$spec" || failed=1
         done
         rm -rf "$base"
         exit $failed
