@@ -10,7 +10,16 @@ vars:
   DOCKERFILES_DIR: deployments/docker
   IMAGE_REGISTRY: erp
   IMAGE_TAG: latest
-  # the version written into the UI image (NFR-RM-24), the short commit, "dev" outside a git checkout
+  # the minikube profile of the module, every kubectl call names its context and never touches another cluster
+  K8S_PROFILE: reference-manager
+  KUBECTL: kubectl --context {{.K8S_PROFILE}}
+  # the manifests read configs, migrations and seed of the module outside of their own folder
+  K8S_RENDER: kubectl kustomize --load-restrictor LoadRestrictionsNone deployments/k8s/minikube
+  # the share of each of the domains, services and repositories the tests have to cover, percent (NFR-RM-37)
+  COVERAGE_MIN: 80
+  # the revision a change is compared with
+  BASE: origin/main
+  # the version written into both images (NFR-RM-24), the short commit, "dev" outside a git checkout
   VERSION:
     sh: git rev-parse --short HEAD 2>/dev/null || echo dev
   IMAGES:
@@ -44,6 +53,7 @@ tasks:
     cmds:
       - task: lint:backend
       - task: lint:docker
+      - task: k8s:lint
       - task: api:check
 
   lint:backend:
@@ -87,6 +97,25 @@ tasks:
         done
         exit $stale
 
+  # stricter than the defaults of oasdiff: a renamed query parameter is only a warning there and a removed optional field
+  # of an answer (nextPageToken, grade_id) is not reported, both break the consumers
+  api:compat:
+    desc: Fail when a spec breaks the contract of BASE inside /v1 (NFR-RM-06), a removed spec included
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - |
+        base=$(mktemp -d)
+        failed=0
+        for spec in $(git ls-tree -r --name-only {{.BASE}} api/openapi/v1 | grep 'openapi\.yaml$'); do
+          if [ ! -f "$spec" ]; then echo "$spec is removed"; failed=1; continue; fi
+          git show "{{.BASE}}:./$spec" > "$base/openapi.yaml"
+          if cmp -s "$base/openapi.yaml" "$spec"; then continue; fi
+          echo "== $spec"
+          oasdiff breaking --fail-on WARN --severity-levels api/oasdiff-levels.txt "$base/openapi.yaml" "$spec" || failed=1
+        done
+        rm -rf "$base"
+        exit $failed
+
   tests:
     desc: Run all tests
     cmds:
@@ -103,8 +132,57 @@ tasks:
     desc: Run backend integration tests, the environment from docker-compose.test.yaml is started by testcontainers
     dir: '{{.BACKEND_DIR}}'
     cmds:
+      # the container of the service runs as another user and writes its coverage into the folder
+      - mkdir -p coverage/integration && chmod 777 coverage/integration
       # a single package, with a package list go test buffers the output until the package finishes even with -v
       - go test -v -tags integration -count=1 ./tests {{.CLI_ARGS}}
+
+  tests:coverage:
+    desc: Run the unit and integration tests, fail when they cover less than COVERAGE_MIN percent of the domains, the services or the repositories
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - rm -rf coverage && mkdir -p coverage/unit
+      - go test -cover -covermode=atomic -coverpkg=./internal/... ./internal/... -args -test.gocoverdir="$PWD/coverage/unit"
+      - task: tests:integration
+      - go tool covdata textfmt -i=coverage/unit,coverage/integration -o coverage/all.txt
+      # a block counts as covered when any of the tests has run it, the generated code and the mocks are left out
+      - |
+        awk -v min={{.COVERAGE_MIN}} '
+          $1 !~ /internal\/(domains|services|repositories)\// || $1 ~ /\.gen\.go:|\/mocks\// { next }
+          { statements[$1] = $2; if ($3 > 0) hit[$1] = 1 }
+          END {
+            for (block in statements) {
+              layer = block; sub(/.*internal\//, "", layer); sub(/\/.*/, "", layer)
+              total[layer] += statements[block]; all += statements[block]
+              if (block in hit) { covered[layer] += statements[block]; done += statements[block] }
+            }
+            for (layer in total) {
+              share = 100 * covered[layer] / total[layer]
+              low = share < min; failed += low
+              printf "%-14s %5.1f%%%s\n", layer, share, low ? " FAIL" : ""
+            }
+            printf "%-14s %5.1f%%, at least %d%% of every layer is required\n", "all", 100 * done / all, min
+            exit (failed > 0 || all == 0)
+          }' coverage/all.txt
+
+  tests:migrations:
+    desc: Check that every migration applies to an empty database, reverts to the schema before it and applies again
+    cmds:
+      - ./deployments/postgres/check-migrations.sh
+
+  tests:migrations:compat:
+    desc: Run the integration tests of the service of BASE on the schema of this branch (NFR-RM-17), skipped when the migrations are the same
+    status:
+      - git diff --quiet {{.BASE}} -- deployments/migrations
+    cmds:
+      - |
+        set -e
+        base=$(mktemp -d)
+        git archive {{.BASE}} . | tar -x -C "$base"
+        rm -rf "$base/deployments/migrations"
+        cp -R deployments/migrations "$base/deployments/migrations"
+        mkdir -p "$base/backend/coverage/integration" && chmod 777 "$base/backend/coverage/integration"
+        cd "$base/backend" && go test -v -tags integration -count=1 ./tests
 
   tests:frontend:
     desc: Run the unit tests of the admin panel (Node 18+, no dependencies)
@@ -130,6 +208,15 @@ tasks:
       - for: { var: IMAGES }
         task: build:{{.KEY}}
 
+  scan:
+    desc: Fail when a built image holds a package or a module with a known serious vulnerability that has a fix (NFR-RM-34)
+    cmds:
+      - for: { var: IMAGES }
+        cmd: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/aquasecurity/trivy:0.77.0
+          image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+          {{.IMAGE_REGISTRY}}/{{.KEY}}:{{.IMAGE_TAG}}
+
   build:*:
     desc: Build one Docker image by its name, e.g., 'task build:reference-manager-ui'
     vars:
@@ -140,7 +227,7 @@ tasks:
     cmds:
       - >-
         docker build {{.CLI_ARGS}}
-        {{if eq .NAME "reference-manager-ui"}}--build-arg VERSION={{.VERSION}}{{end}}
+        --build-arg VERSION={{.VERSION}}
         -f {{.DOCKERFILES_DIR}}/{{.NAME}}.dockerfile
         -t {{.IMAGE_REGISTRY}}/{{.NAME}}:{{.IMAGE_TAG}}
         {{index .IMAGES .NAME}}
@@ -188,3 +275,83 @@ tasks:
     cmds:
       - docker compose -f deployments/docker-compose.yaml --profile swagger up -d reference-manager-swagger
       - 'echo "Swagger UI at http://localhost:${SWAGGER_PORT:-8089}/, Authorize logs in as a user of the local realm"'
+
+  k8s:start:
+    desc: Create the minikube cluster of the module with the ingress controller and Calico, which enforces the network policies
+    cmds:
+      # the current kubectl context of the developer stays as it was
+      - minikube start -p {{.K8S_PROFILE}} --keep-context --cni=calico --addons=ingress --cpus=2 --memory=4096 {{.CLI_ARGS}}
+
+  k8s:images:
+    desc: Build the images of the module and load them into the minikube cluster
+    cmds:
+      - task: build
+      - for: { var: IMAGES }
+        cmd: minikube -p {{.K8S_PROFILE}} image load {{.IMAGE_REGISTRY}}/{{.KEY}}:{{.IMAGE_TAG}}
+      # the tag stays the same, so the pods of a running deployment are replaced explicitly
+      - for: { var: IMAGES }
+        cmd: |
+          if {{.KUBECTL}} -n arch-reference-manager get deployment {{.KEY}} >/dev/null 2>&1; then
+            {{.KUBECTL}} -n arch-reference-manager rollout restart deployment/{{.KEY}}
+          fi
+
+  k8s:secrets:
+    desc: Create the missing secrets of the module in the cluster with random values, existing ones stay
+    cmds:
+      - '{{.KUBECTL}} apply -f deployments/k8s/module/namespace.yaml -f deployments/k8s/infra/namespace.yaml'
+      # the values go through the standard input, so they never reach a command line or a file
+      - |
+        {{.KUBECTL}} -n arch-reference-manager get secret reference-manager-secrets >/dev/null 2>&1 || {
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+          echo "POSTGRES_APP_PASSWORD=$(openssl rand -hex 24)"
+          echo "KEYCLOAK_PROVISIONER_SECRET=$(openssl rand -hex 24)"
+        } | {{.KUBECTL}} -n arch-reference-manager create secret generic reference-manager-secrets --from-env-file=/dev/stdin
+      - |
+        {{.KUBECTL}} -n arch-infra get secret keycloak-secrets >/dev/null 2>&1 || {
+          echo "KC_BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+          echo "KEYCLOAK_CONSUMER_SECRET=$(openssl rand -hex 24)"
+          # the same secret the service logs in to Keycloak with
+          echo "KEYCLOAK_PROVISIONER_SECRET=$({{.KUBECTL}} -n arch-reference-manager get secret reference-manager-secrets -o 'jsonpath={.data.KEYCLOAK_PROVISIONER_SECRET}' | base64 -d)"
+        } | {{.KUBECTL}} -n arch-infra create secret generic keycloak-secrets --from-env-file=/dev/stdin
+
+  k8s:up:
+    desc: Build, load and deploy the module into the minikube cluster ('task k8s:start' first), repeat it after a change
+    cmds:
+      - task: k8s:images
+      - task: k8s:secrets
+      # the template of a job is immutable, the finished jobs of the previous rollout are replaced
+      - '{{.KUBECTL}} -n arch-reference-manager delete job reference-manager-migrations reference-manager-seed --ignore-not-found'
+      - '{{.K8S_RENDER}} | {{.KUBECTL}} apply -f -'
+      - '{{.KUBECTL}} -n arch-infra rollout status deployment/keycloak --timeout=600s'
+      - '{{.KUBECTL}} -n arch-reference-manager wait --for=condition=complete job/reference-manager-migrations --timeout=300s'
+      - '{{.KUBECTL}} -n arch-reference-manager rollout status deployment/reference-manager deployment/reference-manager-ui --timeout=300s'
+
+  k8s:open:
+    desc: Publish the cluster at http://reference.localhost:8480/admin/ and http://keycloak.localhost:8480 until Ctrl+C
+    cmds:
+      - '{{.KUBECTL}} -n ingress-nginx port-forward service/ingress-nginx-controller 8480:80'
+
+  k8s:check:
+    desc: Run the acceptance check of the deployed module (routing, refusals, HR cycle, network policy, data on the volume)
+    env:
+      K8S_CONTEXT: '{{.K8S_PROFILE}}'
+    cmds:
+      - ./deployments/k8s/check.sh
+
+  k8s:delete:
+    desc: Delete the minikube cluster of the module with its data
+    cmds:
+      - minikube delete -p {{.K8S_PROFILE}}
+
+  k8s:lint:
+    desc: Render the manifests, validate them against the Kubernetes schemas and check that every migration is listed
+    cmds:
+      - |
+        missing=0
+        for file in deployments/migrations/*.sql; do
+          if ! grep -qF "migrations/$(basename "$file")" deployments/k8s/module/kustomization.yaml; then
+            echo "$file is missing in deployments/k8s/module/kustomization.yaml"; missing=1
+          fi
+        done
+        exit $missing
+      - '{{.K8S_RENDER}} | docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary -'

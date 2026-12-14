@@ -49,6 +49,24 @@ func TestReadinessReportsTheDatabaseDown(t *testing.T) {
 	}
 }
 
+func TestReadinessNamesEveryFailedCheck(t *testing.T) {
+	t.Parallel()
+
+	failed := func(context.Context) error { return errors.New("unavailable") }
+	manager := ready.NewManager(slog.New(slog.DiscardHandler), ready.NewCheck("postgres", failed), ready.NewCheck("schema", failed))
+	recorder := httptest.NewRecorder()
+	NewHandler(manager).GetReadiness(recorder, httptest.NewRequest(http.MethodGet, "/v1/health/readyz", nil))
+
+	var body healthv1.Readiness
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode readiness %q: %v", recorder.Body.String(), err)
+	}
+
+	if len(body.FailedDependencies) != 2 || body.FailedDependencies[0].Name != "postgres" || body.FailedDependencies[1].Name != "schema" {
+		t.Errorf("expected both failed checks, got %+v", body.FailedDependencies)
+	}
+}
+
 func TestReadinessWhenTheDatabaseAnswers(t *testing.T) {
 	t.Parallel()
 

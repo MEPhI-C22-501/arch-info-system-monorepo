@@ -1,0 +1,34 @@
+# one address for the panel and the API, so the browser makes no cross-origin requests (NFR-RM-35)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: reference-manager
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: reference.localhost
+      http:
+        paths:
+          # the service endpoints stay inside the cluster (070, section 4): the longer path wins over /v1,
+          # the panel has nothing under it and answers 404
+          - path: /v1/health
+            pathType: Prefix
+            backend: &ui
+              service:
+                name: reference-manager-ui
+                port:
+                  name: http
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: reference-manager
+                port:
+                  name: http
+          - path: /admin
+            pathType: Prefix
+            backend: *ui
+          # redirects to /admin/
+          - path: /
+            pathType: Exact
+            backend: *ui

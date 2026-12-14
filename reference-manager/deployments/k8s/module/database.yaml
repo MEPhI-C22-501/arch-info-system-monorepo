@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: reference-manager-database
+spec:
+  clusterIP: None
+  selector:
+    app: reference-manager-database
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: reference-manager-database
+spec:
+  serviceName: reference-manager-database
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reference-manager-database
+  template:
+    metadata:
+      labels:
+        app: reference-manager-database
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: reference_manager
+            # the account of the schema changes, the owner of the schema
+            - name: POSTGRES_USER
+              value: reference_manager
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reference-manager-secrets
+                  key: POSTGRES_PASSWORD
+            # the account of the service, created by 10-app-role.sh with data rights only (K-08)
+            - name: POSTGRES_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reference-manager-secrets
+                  key: POSTGRES_APP_PASSWORD
+          readinessProbe:
+            exec:
+              command: [ "pg_isready", "-h", "127.0.0.1", "-U", "reference_manager", "-d", "reference_manager" ]
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init
+          configMap:
+            name: reference-manager-database-init
+            defaultMode: 0555
+  # the data outlive the pod, they are deleted only together with the claim
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ "ReadWriteOnce" ]
+        resources:
+          requests:
+            storage: 1Gi

@@ -1,0 +1,62 @@
+# applies the schema changes before the new version of the service gets traffic (NFR-RM-21, ADR-007): the service answers
+# 503 on /v1/health/readyz until the schema has the version it needs, so a failed job stops the rollout
+#
+# the template of a Job is immutable, `task k8s:up` deletes the finished job before it applies the manifests again
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: reference-manager-migrations
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: reference-manager-migrations
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-database
+          image: postgres:18-alpine
+          command: [ "sh", "-c", "until pg_isready -h reference-manager-database -U reference_manager -d reference_manager; do sleep 1; done" ]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ "ALL" ]
+          resources: &small
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+      containers:
+        - name: migrate
+          image: migrate/migrate:v4.20.1
+          # the password is hexadecimal (`task k8s:secrets`), so it needs no escaping in the URL
+          args:
+            - -path=/migrations
+            - -database=postgres://reference_manager:$(POSTGRES_PASSWORD)@reference-manager-database:5432/reference_manager?sslmode=disable
+            - up
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reference-manager-secrets
+                  key: POSTGRES_PASSWORD
+          securityContext: *restricted
+          resources: *small
+          volumeMounts:
+            - name: migrations
+              mountPath: /migrations
+      volumes:
+        - name: migrations
+          configMap:
+            name: reference-manager-migrations

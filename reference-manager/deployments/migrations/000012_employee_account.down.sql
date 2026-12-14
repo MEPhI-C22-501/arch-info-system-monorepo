@@ -46,6 +46,9 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) cur ON TRUE;
 
+COMMENT ON VIEW v_expanded_employee IS
+    'Read-only view that enriches each employee with its latest revision number, last changer UUID, and lifecycle timestamps derived from the revision log.';
+
 DROP INDEX IF EXISTS idx_employees_account_state;
 DROP INDEX IF EXISTS uq_employees_account_user_id;
 

@@ -11,6 +11,9 @@ import (
 	"github.com/MEPhI-C22-501/arch-info-system-monorepo/reference-manager/pkg/errors"
 )
 
+// version is the version of the build, the image sets it with -ldflags -X main.version (NFR-RM-24).
+var version string
+
 func main() {
 	var configs string
 
@@ -18,6 +21,10 @@ func main() {
 	flag.Parse()
 
 	cfg := errors.Must(config.Read[app.Config](configs))
+	if version != "" {
+		cfg.Telemetry.Resource.ServiceVersion = version
+	}
+
 	app := errors.Must(app.NewApp(cfg))
 
 	startupCtx, startupCancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

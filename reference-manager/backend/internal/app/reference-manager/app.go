@@ -42,7 +42,7 @@ func NewApp(cfg *Config) (*App, error) {
 		return nil, fmt.Errorf("failed to initialize postgres client: %w", err)
 	}
 
-	readinessManager := ready.NewManager(log, postgresClient.ReadinessCheck())
+	readinessManager := ready.NewManager(log, postgresClient.ReadinessCheck(), postgresClient.SchemaCheck(schemaVersion))
 
 	verifier, err := keycloak.NewVerifier(&cfg.Auth.Keycloak, log)
 	if err != nil {

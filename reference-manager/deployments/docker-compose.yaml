@@ -38,7 +38,7 @@ services:
 
   reference-manager-migrations:
     container_name: reference_manager_migrations
-    image: migrate/migrate:latest
+    image: migrate/migrate:v4.20.1
 
     volumes:
       - ./migrations:/migrations:ro

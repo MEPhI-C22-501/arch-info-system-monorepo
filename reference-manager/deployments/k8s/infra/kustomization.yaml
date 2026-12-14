@@ -1,0 +1,23 @@
+# stand-ins for the shared services of Infra on a cluster that holds this module only: Keycloak with the local realm of
+# the module and the collector that prints what it receives. They answer under the names and labels of infra/k8s/base
+# (keycloak and otel-collector in arch-infra), so with the services of Infra in the cluster this layer is left out and
+# only the issuer in deployments/configs/reference-manager/minikube/auth.yaml and the config of the panel change
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: arch-infra
+
+resources:
+  - namespace.yaml
+  - keycloak.yaml
+  - otel-collector.yaml
+
+configMapGenerator:
+  - name: keycloak-realm
+    files:
+      - ../../configs/keycloak/arch-info-system-realm.json
+      - ../../configs/keycloak/import-realm.sh
+
+  - name: otel-collector-config
+    files:
+      - ../../configs/otel-collector/local/otel-collector.yaml

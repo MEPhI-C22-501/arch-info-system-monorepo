@@ -1,0 +1,73 @@
+# the module itself: database, schema changes, service, admin panel, routing and network policies (NFR-RM-49),
+# Keycloak and the collector belong to Infra and are expected in the namespace arch-infra
+#
+# the configuration, the migrations and the init script are the files Compose uses, they lie outside of this folder,
+# so the manifests are built with --load-restrictor LoadRestrictionsNone (`task k8s:up`), `kubectl apply -k` refuses them
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: arch-reference-manager
+
+resources:
+  - namespace.yaml
+  - database.yaml
+  - migrations.yaml
+  - service.yaml
+  - ui.yaml
+  - ingress.yaml
+  - network-policy.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: reference-manager
+
+# a changed file changes the name of its ConfigMap, so the pods that read it are replaced
+configMapGenerator:
+  - name: reference-manager-config
+    files:
+      - ../../configs/reference-manager/minikube/auth.yaml
+      - ../../configs/reference-manager/minikube/telemetry.yaml
+      # the database answers under the same name as in Compose, the limits are the same
+      - ../../configs/reference-manager/local/databases.yaml
+      - ../../configs/reference-manager/local/transport.yaml
+
+  - name: reference-manager-ui-config
+    files:
+      - ../../configs/reference-manager-ui/minikube/config.js
+      - ../../configs/reference-manager-ui/minikube/reference-manager-ui.conf
+
+  - name: reference-manager-database-init
+    files:
+      - ../../postgres/init/10-app-role.sh
+
+  # every file of deployments/migrations, `task k8s:lint` fails when one is missing here
+  - name: reference-manager-migrations
+    files:
+      - ../../migrations/000001_create_currency_database_objects.down.sql
+      - ../../migrations/000001_create_currency_database_objects.up.sql
+      - ../../migrations/000002_create_country_database_objects.down.sql
+      - ../../migrations/000002_create_country_database_objects.up.sql
+      - ../../migrations/000003_create_project_role_database_objects.down.sql
+      - ../../migrations/000003_create_project_role_database_objects.up.sql
+      - ../../migrations/000004_create_grade_database_objects.down.sql
+      - ../../migrations/000004_create_grade_database_objects.up.sql
+      - ../../migrations/000005_create_org_unit_database_objects.down.sql
+      - ../../migrations/000005_create_org_unit_database_objects.up.sql
+      - ../../migrations/000006_create_position_database_objects.down.sql
+      - ../../migrations/000006_create_position_database_objects.up.sql
+      - ../../migrations/000007_create_employee_database_objects.down.sql
+      - ../../migrations/000007_create_employee_database_objects.up.sql
+      - ../../migrations/000008_create_assignment_database_objects.down.sql
+      - ../../migrations/000008_create_assignment_database_objects.up.sql
+      - ../../migrations/000009_create_salary_database_objects.down.sql
+      - ../../migrations/000009_create_salary_database_objects.up.sql
+      - ../../migrations/000010_create_absence_database_objects.down.sql
+      - ../../migrations/000010_create_absence_database_objects.up.sql
+      - ../../migrations/000011_employee_current_assignment.down.sql
+      - ../../migrations/000011_employee_current_assignment.up.sql
+      - ../../migrations/000012_employee_account.down.sql
+      - ../../migrations/000012_employee_account.up.sql
+      - ../../migrations/000013_user_profiles.down.sql
+      - ../../migrations/000013_user_profiles.up.sql
+      - ../../migrations/000014_assignment_grade.down.sql
+      - ../../migrations/000014_assignment_grade.up.sql

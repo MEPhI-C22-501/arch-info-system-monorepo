@@ -5,7 +5,7 @@ openapi: 3.1.0
 info:
   title: Reference Manager {{.Title}} API
   description: {{printf "%q" .Description}}
-  version: 1.2.0
+  version: {{.SpecVersion}}
 
 security:
   - KeycloakOAuth2: []

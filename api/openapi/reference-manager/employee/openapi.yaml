@@ -5,7 +5,7 @@ openapi: 3.1.0
 info:
   title: Reference Manager Employee API
   description: "HR profiles of employees. The unit and the position come from the assignment in effect today."
-  version: 1.2.0
+  version: 1.3.0
 
 security:
   - KeycloakOAuth2: []

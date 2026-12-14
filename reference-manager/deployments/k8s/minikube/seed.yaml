@@ -1,0 +1,67 @@
+# the demonstration data set, loaded once: a repeated run finds the employees and changes nothing
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: reference-manager-seed
+  namespace: arch-reference-manager
+spec:
+  backoffLimit: 20
+  template:
+    metadata:
+      labels:
+        app: reference-manager-seed
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # a ready service means a schema of the needed version, a failed probe restarts the container
+        - name: wait-for-schema
+          image: erp/reference-manager:latest
+          imagePullPolicy: IfNotPresent
+          command: [ "/app/healthcheck", "-url", "http://reference-manager:8080/v1/health/readyz" ]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ "ALL" ]
+          resources: &small
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+      containers:
+        - name: psql
+          image: postgres:18-alpine
+          command:
+            - psql
+            - --set=ON_ERROR_STOP=1
+            - --set=issuer=http://keycloak.localhost:8480/realms/arch-info-system
+            - --host=reference-manager-database
+            - --username=reference_manager
+            - --dbname=reference_manager
+            - --file=/seed/demo.sql
+            - --file=/seed/profiles.sql
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reference-manager-secrets
+                  key: POSTGRES_PASSWORD
+          securityContext: *restricted
+          resources: *small
+          volumeMounts:
+            - name: seed
+              mountPath: /seed
+              readOnly: true
+      volumes:
+        - name: seed
+          configMap:
+            name: reference-manager-seed

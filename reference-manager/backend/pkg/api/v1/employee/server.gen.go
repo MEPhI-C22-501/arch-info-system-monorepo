@@ -833,7 +833,7 @@ var swaggerSpec = []string{
 	"O0WjYWs0DoGVT+p2flBLsG+56Xj1/viVtsnUS8glF8Zn3lNJpxZQXHAlLfS6IscklZcuWm8uzAsZ48LD",
 	"9yoNdoOZMfnu+rrtbia12f1h/MPmuuWmXu8Kw3qupJGRTNdljoLHg8hJzzp1bOtlZG7FlNIXNMn7HMN2",
 	"aCNnu24vFMYOwrWrSXn4oRtJGWa1zxZ3UAc9ubtjyJVMuJeiqrgI3nmfxadjKoMayWyl8IFQ1nBjMfbY",
-	"izW8LsW6Kr/ce3sYhMEFKmcHg/FwYziyDlaOguWcfMTheDgKLALPLBvXL8brFa3r9GTqisgqDTiMyTRw",
+	"izW8LsW6Kr/ce3sYhMEFKmcHg/FwcziyDlaOguWcfMTheDgKLALPLBvXL8brFa3r9GTqisgqDTiMyTRw",
 	"bQ4apTzN01RL9kfrJuutsx7X4crt35US8NkPylNGK7T0Rx5WaNo6I7ZC++pQwPVpp1p4YzRaFkVX7dZv",
 	"rNG6DoOtVTpxefNuAdJzFsOxQ6shHAoHU+7cUeiObnAxDV0xksMqqXyZvxt6fNeh3wuPQRgP4TXX2g7F",
 	"HRE0OtU+WTBkbUsW1fpeErF5VyJeSjXhcYzCKWNZEpQyOtfl7UYNykbardSGCtPw23dn/7IqbjL4RZZR",

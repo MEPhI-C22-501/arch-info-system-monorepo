@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 	"uuid"
 
 	"github.com/MicahParks/keyfunc/v3"
@@ -22,10 +21,6 @@ import (
 
 // accessTokenType is the "typ" claim of Keycloak access tokens, ID and refresh tokens have other types.
 const accessTokenType = "Bearer"
-
-// unknownKeyWait is how long a request may wait for the refresh caused by an unknown key.
-// It is short on purpose: a request is rejected rather than held while the refreshes are rate limited.
-const unknownKeyWait = time.Millisecond
 
 // ErrInvalidToken is returned for any token that can not be trusted, the wrapped error tells the reason.
 var ErrInvalidToken = errors.New("invalid token")
@@ -58,9 +53,12 @@ func NewVerifier(cfg *Config, log *slog.Logger) (*Verifier, error) {
 	// keys are not required at startup, so that the service starts while Keycloak is unavailable,
 	// they are fetched again by the first token with an unknown key
 	kf, err := keyfunc.NewDefaultOverrideCtx(ctx, []string{jwksURL}, keyfunc.Override{
-		Client:            &http.Client{Timeout: cfg.JWKS.RequestTimeout},
-		HTTPTimeout:       cfg.JWKS.RequestTimeout,
-		RateLimitWaitMax:  unknownKeyWait,
+		Client:      &http.Client{Timeout: cfg.JWKS.RequestTimeout},
+		HTTPTimeout: cfg.JWKS.RequestTimeout,
+		// the limit covers the wait for the limiter together with the fetch itself, so it has to leave time for the
+		// fetch. A request is not held while the refreshes are rate limited: the limiter refuses at once when the
+		// next refresh is further away than this
+		RateLimitWaitMax:  cfg.JWKS.RequestTimeout,
 		RefreshInterval:   cfg.JWKS.RefreshInterval,
 		RefreshUnknownKID: rate.NewLimiter(rate.Every(cfg.JWKS.UnknownKeyRefreshInterval), 1),
 		RefreshErrorHandlerFunc: func(string) func(ctx context.Context, err error) {
