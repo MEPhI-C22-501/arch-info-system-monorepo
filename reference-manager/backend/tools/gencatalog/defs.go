@@ -78,7 +78,10 @@ type Catalog struct {
 	Group string
 	// Migration is the sequence number of the migration files.
 	Migration int
-	Fields    []Field
+	// SpecVersion is info.version of the spec, the version of the generator (specVersion) when empty. A change of one
+	// catalog raises the version of that catalog only.
+	SpecVersion string
+	Fields      []Field
 	// Constraints are extra table constraints, Indexes extra statements, Extensions required extensions.
 	Constraints []string
 	Indexes     []string
@@ -171,7 +174,7 @@ var Catalogs = []Catalog{
 		},
 	},
 	{
-		Singular: "employee", Plural: "employees", Title: "Employee", Group: "GroupHR", Migration: 7,
+		Singular: "employee", Plural: "employees", Title: "Employee", Group: "GroupHR", Migration: 7, SpecVersion: "1.3.0",
 		Description: "HR profiles of employees. The unit and the position come from the assignment in effect today.",
 		Fields: []Field{
 			{Name: "personnel_number", Kind: KindString, Required: true, Unique: true, Pattern: `^[0-9]{1,10}$`, MinLen: 1, MaxLen: 10, Description: "Personnel number, 1 to 10 digits.", Example: "1024"},

@@ -68,7 +68,14 @@ type enumView struct {
 	Description string
 }
 
+// specVersion is the version of the specs whose catalog does not set its own.
+const specVersion = "1.2.0"
+
 func newCatalogView(c Catalog) catalogView {
+	if c.SpecVersion == "" {
+		c.SpecVersion = specVersion
+	}
+
 	compact := strings.ReplaceAll(c.Singular, "_", "")
 	v := catalogView{
 		Catalog:     c,
