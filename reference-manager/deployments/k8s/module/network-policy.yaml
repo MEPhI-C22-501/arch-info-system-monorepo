@@ -1,0 +1,81 @@
+# the cluster needs a network plugin that enforces the policies, `task k8s:start` creates it with Calico
+#
+# outgoing connections of the service: the database, Keycloak, the collector (NFR-RM-01, NFR-RM-32) and the cluster DNS
+# that resolves their names
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: reference-manager-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: reference-manager
+  policyTypes: [ "Egress" ]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: reference-manager-database
+      ports:
+        - port: 5432
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: arch-infra
+          podSelector:
+            matchLabels:
+              app: keycloak
+      ports:
+        - port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: arch-infra
+          podSelector:
+            matchLabels:
+              app: otel-collector
+      ports:
+        - port: 4317
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+---
+# the panel is static files, it calls nobody
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: reference-manager-ui-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: reference-manager-ui
+  policyTypes: [ "Egress" ]
+---
+# the database belongs to the module: the service and the jobs of the module, nobody else
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: reference-manager-database-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: reference-manager-database
+  policyTypes: [ "Ingress" ]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [ "reference-manager", "reference-manager-migrations", "reference-manager-seed" ]
+      ports:
+        - port: 5432

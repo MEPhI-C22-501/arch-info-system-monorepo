@@ -71,15 +71,17 @@
       "serviceAccountsEnabled": false,
       "redirectUris": [
         "http://localhost:8084/*",
-        "http://localhost:8089/*"
+        "http://localhost:8089/*",
+        "http://reference.localhost:8480/*"
       ],
       "webOrigins": [
         "http://localhost:8084",
-        "http://localhost:8089"
+        "http://localhost:8089",
+        "http://reference.localhost:8480"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:8084/*"
+        "post.logout.redirect.uris": "http://localhost:8084/*##http://reference.localhost:8480/*"
       },
       "protocol": "openid-connect",
       "protocolMappers": [

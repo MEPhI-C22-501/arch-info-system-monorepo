@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: reference-manager
+spec:
+  selector:
+    app: reference-manager
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reference-manager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reference-manager
+  template:
+    metadata:
+      labels:
+        app: reference-manager
+    spec:
+      automountServiceAccountToken: false
+      # longer than the longest request (write timeout 5s) and the export of the last telemetry (5s), NFR-RM-23
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: reference-manager
+          # built by `task build` and loaded by `task k8s:images`; the published image is
+          # ghcr.io/mephi-c22-501/arch-info-system-monorepo/reference-manager:<commit SHA>
+          image: erp/reference-manager:latest
+          imagePullPolicy: IfNotPresent
+          args: [ "--configs", "/app/configs/reference-manager" ]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # the variable is the password of the service account, not of the owner of the schema
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reference-manager-secrets
+                  key: POSTGRES_APP_PASSWORD
+            - name: KEYCLOAK_PROVISIONER_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: reference-manager-secrets
+                  key: KEYCLOAK_PROVISIONER_SECRET
+          # 503 until the database answers and the job has brought the schema to the version of this build
+          readinessProbe:
+            httpGet:
+              path: /v1/health/readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /v1/health/livez
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ "ALL" ]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /app/configs/reference-manager
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: reference-manager-config

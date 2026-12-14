@@ -1,0 +1,15 @@
+# the acceptance environment (NFR-RM-49): the module, the stand-ins for the services of Infra and the demonstration data
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../infra
+  - ../module
+  - seed.yaml
+
+configMapGenerator:
+  - name: reference-manager-seed
+    namespace: arch-reference-manager
+    files:
+      - ../../seed/demo.sql
+      - ../../seed/profiles.sql

@@ -1,0 +1,23 @@
+auth:
+  keycloak:
+    # the issuer is the address of Keycloak in the browser, through the port-forward of `task k8s:open`,
+    # it is set in Keycloak by KC_HOSTNAME
+    issuer_url: http://keycloak.localhost:8480/realms/arch-info-system
+    # the service reaches Keycloak inside the cluster
+    jwks_url: http://keycloak.arch-infra:8080/realms/arch-info-system/protocol/openid-connect/certs
+    audience: reference-manager
+    client_id: reference-manager
+
+    algorithms: [ RS256 ]
+    leeway: 30s
+
+    jwks:
+      refresh_interval: 1h
+      unknown_key_refresh_interval: 1m
+      request_timeout: 5s
+
+    # the service client the accounts of employees are managed with (FR-RM-53..58),
+    # its secret comes from KEYCLOAK_PROVISIONER_SECRET of the environment
+    provisioner:
+      client_id: reference-manager-provisioner
+      request_timeout: 5s

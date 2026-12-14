@@ -14,6 +14,9 @@ async function login(page, user, path) {
   await expect(page.locator('#who')).toContainText(DISPLAY_NAMES[user] ? new RegExp(`${user}|${DISPLAY_NAMES[user]}`) : user);
 }
 
+// the Keycloak of the stand, E2E_BASE_URL of another stand comes with its own
+const KEYCLOAK_URL = process.env.E2E_KEYCLOAK_URL || 'http://localhost:8183';
+
 test('the root of the panel redirects to /admin/ on the same port', async ({ page, baseURL }) => {
   const response = await page.request.get('/', { maxRedirects: 0 });
   expect(response.status()).toBe(302);
@@ -23,7 +26,7 @@ test('the root of the panel redirects to /admin/ on the same port', async ({ pag
   expect(bare.headers().location).toBe('/admin/');
 
   await page.goto('/');
-  await expect(page).toHaveURL(new RegExp(`^(${baseURL}/admin/|http://localhost:8183/)`));
+  await expect(page).toHaveURL(new RegExp(`^(${baseURL}/admin/|${KEYCLOAK_URL}/)`));
 });
 
 test('the files of the panel are revalidated, so a new version never runs with scripts of the old one', async ({ page }) => {
