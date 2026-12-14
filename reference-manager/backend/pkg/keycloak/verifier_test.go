@@ -58,6 +58,9 @@ func (k signingKey) sign(t *testing.T, claims jwt.MapClaims) string {
 	return signed
 }
 
+// jwksDelay is the time the key server takes to answer, a Keycloak on the network does not answer within a millisecond.
+const jwksDelay = 30 * time.Millisecond
+
 // jwksServer serves the public parts of its keys like the certs endpoint of a Keycloak realm.
 type jwksServer struct {
 	*httptest.Server
@@ -92,6 +95,8 @@ func (s *jwksServer) setDown(down bool) {
 }
 
 func (s *jwksServer) serveHTTP(w http.ResponseWriter, _ *http.Request) {
+	time.Sleep(jwksDelay)
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -119,6 +124,12 @@ func (s *jwksServer) serveHTTP(w http.ResponseWriter, _ *http.Request) {
 func newVerifier(t *testing.T, jwksURL string) *keycloak.Verifier {
 	t.Helper()
 
+	return newVerifierWithRefresh(t, jwksURL, time.Millisecond)
+}
+
+func newVerifierWithRefresh(t *testing.T, jwksURL string, unknownKeyRefreshInterval time.Duration) *keycloak.Verifier {
+	t.Helper()
+
 	v, err := keycloak.NewVerifier(&keycloak.Config{
 		IssuerURL:  issuer,
 		JWKSURL:    jwksURL,
@@ -128,7 +139,7 @@ func newVerifier(t *testing.T, jwksURL string) *keycloak.Verifier {
 		Leeway:     time.Second,
 		JWKS: keycloak.JWKSConfig{
 			RefreshInterval:           time.Hour,
-			UnknownKeyRefreshInterval: time.Millisecond,
+			UnknownKeyRefreshInterval: unknownKeyRefreshInterval,
 			RequestTimeout:            time.Second,
 		},
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -286,11 +297,27 @@ func TestVerifierPicksUpRotatedKey(t *testing.T) {
 
 	server.setKeys(newKey)
 
-	// the unknown key triggers a refresh, which the limiter may delay beyond the wait of one request
-	require.Eventually(t, func() bool {
-		_, err := verifier.Authenticate(context.Background(), newKey.sign(t, accessTokenClaims()))
-		return err == nil
-	}, 5*time.Second, 10*time.Millisecond, "the rotated key is not picked up")
+	// the first token with the new key fetches the keys and is accepted
+	_, err = verifier.Authenticate(context.Background(), newKey.sign(t, accessTokenClaims()))
+	require.NoError(t, err)
+}
+
+func TestVerifierDoesNotHoldRequestsWhileRefreshesAreLimited(t *testing.T) {
+	t.Parallel()
+
+	verifier := newVerifierWithRefresh(t, newJWKSServer(t, newSigningKey(t, "key-1")).URL, time.Hour)
+	foreignKey := newSigningKey(t, "foreign")
+
+	// the only refresh of the hour
+	_, err := verifier.Authenticate(context.Background(), foreignKey.sign(t, accessTokenClaims()))
+	require.ErrorIs(t, err, keycloak.ErrInvalidToken)
+
+	token := foreignKey.sign(t, accessTokenClaims())
+	start := time.Now()
+	_, err = verifier.Authenticate(context.Background(), token)
+	require.ErrorIs(t, err, keycloak.ErrInvalidToken)
+	// a held request would wait for the whole second of RequestTimeout
+	require.Less(t, time.Since(start), 500*time.Millisecond, "the request waits for a refresh it is not allowed to make")
 }
 
 func TestVerifierUsesCachedKeysWhileKeycloakIsDown(t *testing.T) {
@@ -320,11 +347,8 @@ func TestVerifierStartsWhileKeycloakIsDown(t *testing.T) {
 
 	server.setDown(false)
 
-	// the first request has used the refresh allowed by the limiter, the next refresh may come after a wait
-	require.Eventually(t, func() bool {
-		_, err := verifier.Authenticate(context.Background(), key.sign(t, accessTokenClaims()))
-		return err == nil
-	}, 5*time.Second, 10*time.Millisecond, "the keys are not fetched once Keycloak is back")
+	_, err = verifier.Authenticate(context.Background(), key.sign(t, accessTokenClaims()))
+	require.NoError(t, err)
 }
 
 func TestVerifierWithoutClientRoles(t *testing.T) {
