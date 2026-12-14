@@ -177,7 +177,8 @@ jobs:
   # the acceptance environment (NFR-RM-49): a clean cluster, the manifests, the HR cycle, the network policy, the panel
   minikube:
     name: Minikube
-    runs-on: ubuntu-latest
+    # the newest release Playwright 1.58 installs a browser on
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     defaults:
@@ -223,11 +224,14 @@ jobs:
       - name: State of the cluster
         if: failure()
         run: |
-          kubectl get pods,jobs,pvc,ingress --all-namespaces
-          kubectl get events --all-namespaces --sort-by=.lastTimestamp | tail -40
-          for pod in $(kubectl -n arch-reference-manager get pods -o name) $(kubectl -n arch-infra get pods -o name); do
-            ns=arch-reference-manager; kubectl -n $ns get "$pod" >/dev/null 2>&1 || ns=arch-infra
-            echo "== $pod"; kubectl -n $ns logs "$pod" --all-containers --tail=40 || true
+          # task k8s:start leaves the current context alone, so the cluster is named here too
+          kube() { kubectl --context reference-manager "$@"; }
+          kube get pods,jobs,pvc,ingress --all-namespaces
+          kube get events --all-namespaces --sort-by=.lastTimestamp | tail -40
+          for ns in arch-infra arch-reference-manager; do
+            for pod in $(kube -n $ns get pods -o name); do
+              echo "== $pod"; kube -n $ns logs "$pod" --all-containers --tail=40 || true
+            done
           done
 
   # security check of the module (documents/security-check.md): known vulnerabilities of the dependencies and secrets
