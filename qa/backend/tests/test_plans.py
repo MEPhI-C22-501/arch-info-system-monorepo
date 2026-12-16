@@ -2,6 +2,7 @@
 
 import pytest
 from factories import (
+    CASES,
     PLANS,
     RUNS,
     SUITES,
@@ -11,6 +12,7 @@ from factories import (
     finish_run,
     new_case,
     new_plan,
+    new_run,
     record,
     run_results,
 )
@@ -337,6 +339,37 @@ def test_summary(client, lead, dev, cases):
     assert by_key[third["key"]]["lastResult"] is None
     assert [d["key"] for d in summary["openDefects"]] == [failed["defect"]["key"]]
     assert summary["openDefects"][0]["testCaseId"] == cases[0]["id"]
+
+
+def test_summary_does_not_inherit_results_from_another_plan(client, lead, dev, cases):
+    first = new_plan(client, lead, cases, activate=True)
+    run = plan_run(client, lead, first)
+    for result in run_results(client, lead, run).values():
+        assert record(client, lead, run, result, status="PASSED").status_code == 200
+
+    draft = new_plan(client, lead, cases)
+    summary = client.get(f"{PLANS}/{draft['id']}/summary", headers=lead).json()
+
+    assert summary["counters"]["passed"] == 0
+    assert summary["counters"]["notRun"] == 2
+    assert all(case["lastResult"] is None for case in summary["cases"])
+
+
+def test_summary_keeps_plan_result_after_newer_suite_run(client, lead, dev, cases):
+    case = cases[0]
+    plan = new_plan(client, lead, [case], activate=True)
+    run = plan_run(client, lead, plan)
+    fail(client, lead, run, run_results(client, lead, run)[case["key"]])
+
+    suite_run = new_run(client, lead, [case])
+    result = run_results(client, lead, suite_run)[case["key"]]
+    assert record(client, lead, suite_run, result, status="PASSED").status_code == 200
+
+    summary = client.get(f"{PLANS}/{plan['id']}/summary", headers=lead).json()
+    assert summary["counters"]["failed"] == 1
+    assert summary["cases"][0]["lastResult"]["runId"] == run["id"]
+    card = client.get(f"{CASES}/{case['id']}", headers=lead).json()
+    assert card["lastResult"]["runId"] == suite_run["id"]
 
 
 def test_lists_and_pagination(client, lead):

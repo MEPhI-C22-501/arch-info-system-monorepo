@@ -186,11 +186,13 @@ def _in_suite(session: Session, suite_id: uuid.UUID, depth: int) -> ColumnElemen
     return TestCaseRow.id.in_(nested)
 
 
-def last_results(session: Session, case_ids: list[uuid.UUID]) -> dict[uuid.UUID, LastResult]:
-    """Последний результат каждого кейса со статусом, отличным от NOT_RUN (FR-TC-10)."""
+def last_results(
+    session: Session, case_ids: list[uuid.UUID], *, plan_id: uuid.UUID | None = None
+) -> dict[uuid.UUID, LastResult]:
+    """Последний фактический результат каждого кейса во всех прогонах или в выбранном плане."""
     if not case_ids:
         return {}
-    rows = session.execute(
+    stmt = (
         select(
             RunResult.test_case_id,
             RunResult.run_id,
@@ -210,8 +212,13 @@ def last_results(session: Session, case_ids: list[uuid.UUID]) -> dict[uuid.UUID,
             RunResult.status != ResultStatus.NOT_RUN,
             RunResult.finished_at.is_not(None),
         )
-        .order_by(RunResult.test_case_id, RunResult.finished_at.desc())
-        .distinct(RunResult.test_case_id)
+    )
+    if plan_id is not None:
+        stmt = stmt.where(TestRun.plan_id == plan_id)
+    rows = session.execute(
+        stmt.order_by(RunResult.test_case_id, RunResult.finished_at.desc()).distinct(
+            RunResult.test_case_id
+        )
     )
     return {row.test_case_id: LastResult.model_validate(row._asdict()) for row in rows}
 
