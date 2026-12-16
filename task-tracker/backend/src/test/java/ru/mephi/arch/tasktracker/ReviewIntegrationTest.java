@@ -95,7 +95,9 @@ class ReviewIntegrationTest {
         assertTrue(iterations.findResultSnapshot(id).isPresent());
         assertEquals(2, db.queryForObject("SELECT count(*) FROM event_outbox WHERE aggregate_id=?", Integer.class, id.toString()));
     }
-    @Test void rollbackDoesNotLeakAnOutboxEventAndReplayKeepsItsIdentifier() {
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    @Test void rollbackDoesNotLeakAnOutboxEventAndReplayKeepsItsIdentifier(
+            org.springframework.boot.test.system.CapturedOutput output) {
         var unavailable = new MockProducer<>(true, null, new StringSerializer(), new StringSerializer());
         unavailable.sendException = new TimeoutException("broker unavailable");
         var outbox = new Outbox(db, unavailable);
@@ -110,6 +112,8 @@ class ReviewIntegrationTest {
             tx.executeWithoutResult(status -> outbox.send());
         }
         assertEquals(id, db.queryForObject("SELECT id FROM event_outbox WHERE state='DEAD' AND attempts=5", UUID.class));
+        assertTrue(output.getAll().contains("event=outbox_delivery_exhausted eventId=" + id + " attempts=5"));
+        assertFalse(output.getAll().contains("broker unavailable"));
         outbox.close();
         var access=org.mockito.Mockito.mock(AccessService.class);
         new Outbox.Admin(db,access).retry(id);
@@ -261,6 +265,8 @@ class ReviewIntegrationTest {
             String origin="http://127.0.0.1:"+server.getAddress().getPort();
             var service=new DirectoryService(db,tx,origin,origin+"/token","test","test",false);
             assertThrows(ApiException.class,service::sync);
+            assertEquals("directory_error:IllegalStateException", db.queryForObject(
+                "SELECT message FROM sync_log WHERE NOT success ORDER BY occurred_at DESC LIMIT 1", String.class));
             assertEquals(1,db.queryForObject("SELECT count(*) FROM user_cache WHERE external_user_id='existing' AND active",Integer.class));
         } finally { server.stop(0); }
     }
