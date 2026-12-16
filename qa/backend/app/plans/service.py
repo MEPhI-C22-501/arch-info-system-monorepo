@@ -265,7 +265,7 @@ def read_summary(session: Session, plan_id: uuid.UUID) -> PlanSummary:
         .order_by(TestCase.key)
     ).all()
     case_ids = [row.id for row in rows]
-    results = last_results(session, case_ids)
+    results = last_results(session, case_ids, plan_id=plan.id)
     cases = [
         PlanSummaryCase(
             test_case_id=row.id,
