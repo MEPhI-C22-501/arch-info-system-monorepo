@@ -1,126 +1,128 @@
-/* theme of the interfaces of the system: the variables of the common style (review of 2026-11-01, part A2),
-   light values by default, dark ones by the system setting or by data-theme="dark" on the html element;
-   the file holds tokens only, so another interface can take it as is and keep its own rules;
-   break points cannot be variables in media queries: 900px (tablet), 600px (narrow screen) */
 :root {
   color-scheme: light;
-
-  /* colors */
-  --bg: #f4f5f7;
+  --bg: #fbfafd;
+  --sidebar: #f0eef6;
   --card: #ffffff;
-  --line: #d8dde4;
-  --text: #1c2430;
-  --muted: #5f6b7c;
-  --accent: #1d4ed8;
-  --accent-soft: #e8eefc;
-  --accent-strong: #1e40af;
+  --surface: #f5f4f9;
+  --line: #dcd9e5;
+  --control: #908a9e;
+  --text: #242136;
+  --muted: #615e70;
+  --accent: #6340b6;
+  --accent-soft: #e7defa;
+  --accent-strong: #56339f;
   --on-accent: #ffffff;
-  --ok: #067647;
-  --ok-soft: #e6f4ea;
-  --ok-line: #bfe3cc;
-  --warn: #b54708;
-  --warn-soft: #fff4e5;
-  --warn-line: #f5d3a8;
-  --danger: #b42318;
-  --danger-soft: #fdecea;
-  --danger-line: #f5c6c1;
-  --hover: #e3e9f4;
-  --stripe: #eef1f5;
-  --chip: #eef0f3;
-  --chip-text: #344054;
+  --ok: #186844;
+  --ok-soft: #dff2e8;
+  --ok-line: #b7ddc9;
+  --warn: #825212;
+  --warn-soft: #fcf0d7;
+  --warn-line: #e4c98e;
+  --danger: #a93143;
+  --danger-soft: #fde8ec;
+  --danger-line: #edbdc5;
+  --hover: #ece9f3;
+  --stripe: #f7f5fa;
+  --chip: #ece9f3;
+  --chip-text: #4c465d;
   --field: #ffffff;
-  --field-readonly: #f3f4f6;
-  --field-readonly-text: #475467;
-  --code: #f1f3f6;
-  --overlay: rgba(0, 0, 0, 0.3);
-
-  /* type */
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --field-readonly: #f5f4f9;
+  --field-readonly-text: #494455;
+  --code: #efedf4;
+  --overlay: #211b34a8;
+  --scrim: #211b34a8;
+  --shade: #241c3910;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: Menlo, Consolas, "DejaVu Sans Mono", monospace;
   --text-xs: 12px;
   --text-sm: 14px;
   --text-md: 16px;
-  --text-lg: 20px;
-  --text-xl: 24px;
-  --leading-text: 1.4;
+  --text-lg: 22px;
+  --text-xl: 28px;
+  --leading-text: 1.5;
   --leading-heading: 1.2;
-
-  /* spacing scale, no values outside it */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-
-  /* radii: fields and buttons, cards, dialogs */
-  --radius-field: 6px;
-  --radius-card: 10px;
-  --radius-dialog: 14px;
-
-  --focus-ring: 2px solid var(--accent);
+  --radius-field: 8px;
+  --radius-card: 13px;
+  --radius-dialog: 16px;
+  --focus-ring: 3px solid var(--accent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0f141b;
-    --card: #171d26;
-    --line: #2c3542;
-    --text: #e6e9ee;
-    --muted: #9aa4b2;
-    --accent: #7aa2ff;
-    --accent-soft: #1c2740;
-    --accent-strong: #a7c0ff;
-    --on-accent: #0b1020;
-    --ok: #4cc38a;
-    --ok-soft: #10291d;
-    --ok-line: #1f4d36;
-    --warn: #f0a24b;
-    --warn-soft: #2d200f;
-    --warn-line: #5a3e18;
-    --danger: #ff7b72;
-    --danger-soft: #2d1414;
-    --danger-line: #5c2626;
-    --hover: #283244;
-    --stripe: #1c232d;
-    --chip: #232b37;
-    --chip-text: #c9d1dc;
-    --field: #10151c;
-    --field-readonly: #1a2029;
-    --field-readonly-text: #a9b3c1;
-    --code: #1f2631;
-    --overlay: rgba(0, 0, 0, 0.6);
+    --bg: #191821;
+    --sidebar: #201d2a;
+    --card: #25232f;
+    --surface: #2e2b39;
+    --line: #43404f;
+    --control: #777182;
+    --text: #f3effa;
+    --muted: #bcb5ca;
+    --accent: #c6a9ff;
+    --accent-soft: #423255;
+    --accent-strong: #d5bfff;
+    --on-accent: #241634;
+    --ok: #9ce3bd;
+    --ok-soft: #233e33;
+    --ok-line: #365e49;
+    --warn: #f2cf89;
+    --warn-soft: #443923;
+    --warn-line: #665535;
+    --danger: #ffadb9;
+    --danger-soft: #482e38;
+    --danger-line: #70434e;
+    --hover: #393545;
+    --stripe: #2a2734;
+    --chip: #393545;
+    --chip-text: #ded6eb;
+    --field: #25232f;
+    --field-readonly: #2e2b39;
+    --field-readonly-text: #d1cadc;
+    --code: #302c3c;
+    --overlay: #0a0913bc;
+    --scrim: #0a0913bc;
+    --shade: #09081033;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f141b;
-  --card: #171d26;
-  --line: #2c3542;
-  --text: #e6e9ee;
-  --muted: #9aa4b2;
-  --accent: #7aa2ff;
-  --accent-soft: #1c2740;
-  --accent-strong: #a7c0ff;
-  --on-accent: #0b1020;
-  --ok: #4cc38a;
-  --ok-soft: #10291d;
-  --ok-line: #1f4d36;
-  --warn: #f0a24b;
-  --warn-soft: #2d200f;
-  --warn-line: #5a3e18;
-  --danger: #ff7b72;
-  --danger-soft: #2d1414;
-  --danger-line: #5c2626;
-  --hover: #283244;
-  --stripe: #1c232d;
-  --chip: #232b37;
-  --chip-text: #c9d1dc;
-  --field: #10151c;
-  --field-readonly: #1a2029;
-  --field-readonly-text: #a9b3c1;
-  --code: #1f2631;
-  --overlay: rgba(0, 0, 0, 0.6);
+  --bg: #191821;
+  --sidebar: #201d2a;
+  --card: #25232f;
+  --surface: #2e2b39;
+  --line: #43404f;
+  --control: #777182;
+  --text: #f3effa;
+  --muted: #bcb5ca;
+  --accent: #c6a9ff;
+  --accent-soft: #423255;
+  --accent-strong: #d5bfff;
+  --on-accent: #241634;
+  --ok: #9ce3bd;
+  --ok-soft: #233e33;
+  --ok-line: #365e49;
+  --warn: #f2cf89;
+  --warn-soft: #443923;
+  --warn-line: #665535;
+  --danger: #ffadb9;
+  --danger-soft: #482e38;
+  --danger-line: #70434e;
+  --hover: #393545;
+  --stripe: #2a2734;
+  --chip: #393545;
+  --chip-text: #ded6eb;
+  --field: #25232f;
+  --field-readonly: #2e2b39;
+  --field-readonly-text: #d1cadc;
+  --code: #302c3c;
+  --overlay: #0a0913bc;
+  --scrim: #0a0913bc;
+  --shade: #09081033;
 }

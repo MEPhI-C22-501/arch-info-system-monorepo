@@ -3,9 +3,10 @@
   'use strict';
 
   const { el, replace, clear, $ } = RM.dom;
-  const { CATALOGS, GROUPS, COMMON, can, hasAnyRole, fieldByName, queryFields, fieldLabel, listColumns, recordLabel, shortLabel, toBody, updateMask, normalize } = RM.catalogs;
+  const icon = RM.icons.create;
+  const { CATALOGS, GROUPS, COMMON, can, hasAnyRole, fieldByName, queryFields, fieldLabel, listColumns, primaryColumn, recordLabel, shortLabel, toBody, updateMask, normalize } = RM.catalogs;
   const { ApiError } = RM.api;
-  const { stateAt, fieldOf } = RM.jsonpatch;
+  const { stateAt, changesAt, fieldOf } = RM.jsonpatch;
   const fmt = RM.format;
   const views = RM.views;
 
@@ -48,6 +49,64 @@
     try { return text ? JSON.parse(text) : null; } catch (e) { return null; }
   }
 
+  function preferenceGet(key) {
+    try { return localStorage.getItem(`rm.${key}`); } catch (e) { return null; }
+  }
+
+  function preferenceSet(key, value) {
+    try { localStorage.setItem(`rm.${key}`, value); } catch (e) { /* the preference is optional */ }
+  }
+
+  function applySidebar(collapsed) {
+    $('#appShell').dataset.sidebar = collapsed ? 'collapsed' : 'expanded';
+    const toggle = $('#sidebarToggle');
+    const label = collapsed ? 'Развернуть навигацию' : 'Свернуть навигацию';
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+  }
+
+  function initShell() {
+    replace($('#brandIcon'), icon('home'));
+    replace($('#logout'), icon('logout'));
+    replace($('#sidebarToggle'), icon('chevron'));
+    const theme = $('#theme');
+    replace(theme, icon('appearance'), el('span', { 'data-theme-label': true }, theme.textContent));
+    const stored = preferenceGet('sidebar');
+    applySidebar(stored ? stored === 'collapsed' : window.matchMedia('(max-width: 1100px)').matches);
+    $('#sidebarToggle').addEventListener('click', () => {
+      const collapsed = $('#appShell').dataset.sidebar !== 'collapsed';
+      applySidebar(collapsed);
+      preferenceSet('sidebar', collapsed ? 'collapsed' : 'expanded');
+    });
+  }
+
+  function renderNavigation() {
+    const current = route();
+    const nav = $('#appNavigation');
+    const home = el('a', {
+      class: `nav-link ${!current.collection ? 'active' : ''}`,
+      href: href('/'),
+      'aria-current': !current.collection ? 'page' : null,
+      title: 'Все справочники',
+    }, icon('home'), el('span', { class: 'nav-label' }, 'Все справочники'));
+    const groups = [];
+    for (const [groupId, group] of Object.entries(GROUPS)) {
+      const collections = group.collections.filter((collection) => can(session.user, collection, 'R'));
+      if (!collections.length) continue;
+      groups.push(el('section', { class: 'nav-group', 'aria-labelledby': `nav-${groupId}` },
+        el('div', { class: 'nav-group-title', id: `nav-${groupId}` }, group.title),
+        collections.map((collection) => el('a', {
+          class: `nav-link ${current.collection === collection ? 'active' : ''}`,
+          href: href(`/${collection}`),
+          'aria-current': current.collection === collection ? 'page' : null,
+          'aria-label': CATALOGS[collection].title,
+          title: CATALOGS[collection].title,
+        }, icon(collection), el('span', { class: 'nav-label' }, CATALOGS[collection].title)))));
+    }
+    replace(nav, home, groups);
+  }
+
   // ---- routes: /admin/, /admin/{collection}?filter=..., /admin/{collection}/{id}, /admin/{collection}/new ----
 
   function route() {
@@ -86,7 +145,7 @@
   // ---- small presentational helpers ----
 
   function badge(value) {
-    return el('span', { class: `badge badge-${String(value)}` }, String(value));
+    return el('span', { class: `badge badge-${String(value)}`, title: String(value) }, views.statusLabel(value));
   }
 
   function stateBadge(rec) {
@@ -116,6 +175,7 @@
     if (model.kind === 'date') return fmtDate(value);
     if (model.kind === 'time') return fmtTime(value);
     if (model.kind === 'state' || model.kind === 'id') return fmtValue(value);
+    if (model.kind === 'enum') return views.statusLabel(value);
     return model.text;
   }
 
@@ -193,6 +253,14 @@
     replace(nav, list);
   }
 
+  function pageHeader(title, description, actions, technical) {
+    return el('div', { class: 'section-heading' },
+      el('div', {},
+        el('div', { class: 'page-title' }, el('h2', {}, title), technical ? el('span', { class: 'mono small' }, technical) : null),
+        description ? el('p', {}, description) : null),
+      actions && actions.childNodes.length ? el('div', { class: 'actions' }, actions) : null);
+  }
+
   // a modal confirmation, the safe answer has the focus
   function confirmDialog(text, title) {
     return new Promise((resolve) => {
@@ -253,7 +321,11 @@
     }
     return el('table', { class: 'responsive' },
       caption ? el('caption', { class: 'sr-only' }, caption) : null,
-      el('thead', {}, el('tr', {}, headers.map((h) => el('th', { scope: 'col', class: h.class || null }, h.label || el('span', { class: 'sr-only' }, h.srLabel || ''))))),
+      el('thead', {}, el('tr', {}, headers.map((h) => el('th', {
+        scope: 'col',
+        class: h.class || null,
+        'aria-sort': h.sortState || null,
+      }, h.content || h.label || el('span', { class: 'sr-only' }, h.srLabel || ''))))),
       body);
   }
 
@@ -306,6 +378,7 @@
     const view = $('#view');
     showFlash();
     const current = route();
+    renderNavigation();
     view.setAttribute('aria-busy', 'true');
     // a slow screen shows the loading state, a fast one replaces the previous screen at once
     const loadingTimer = setTimeout(() => { if (sequence === renderSequence) replace(view, loadingBlock()); }, 200);
@@ -356,39 +429,44 @@
   // S-01: catalogs by group with the number of active records
   async function screenCatalogs() {
     crumbs([['Справочники', null]]);
-    const search = el('input', { type: 'search', id: 'catalogSearch', placeholder: 'Название справочника' });
+    const search = el('input', { type: 'search', id: 'catalogSearch', placeholder: 'Например, сотрудники или валюты' });
     const sections = [];
     for (const [groupId, group] of Object.entries(GROUPS)) {
       const collections = group.collections.filter((c) => can(session.user, c, 'R'));
       if (!collections.length) continue;
-      const rows = collections.map((collection) => {
+      const cards = collections.map((collection) => {
         const cat = CATALOGS[collection];
-        const count = el('td', { class: 'num', 'aria-busy': 'true' }, el('span', { class: 'loading inline' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), el('span', { class: 'sr-only' }, 'загрузка')));
+        const count = el('span', { class: 'catalog-card-count', 'aria-label': 'Активных записей', 'aria-busy': 'true' },
+          el('span', { class: 'loading inline' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), el('span', { class: 'sr-only' }, 'загрузка')));
         api.list(collection, { pageSize: 100 })
           .then((page) => { replace(count, `${page.items.length}${page.nextPageToken ? '+' : ''}`); })
-          .catch((error) => { replace(count, el('span', { class: 'muted', title: views.errorState(error).title }, '-')); })
+          .catch((error) => { replace(count, el('span', { class: 'muted', title: views.errorState(error).title }, '—')); })
           .finally(() => count.setAttribute('aria-busy', 'false'));
-        return el('tr', { class: 'clickable', dataset: { title: cat.title.toLowerCase(), href: href(`/${collection}`) } },
-          el('td', {}, el('a', { href: href(`/${collection}`) }, cat.title)),
-          el('td', {}, el('span', { class: 'mono muted' }, `/v1/${collection}/`)),
+        return el('a', { class: 'catalog-card', href: href(`/${collection}`), dataset: { title: cat.title.toLowerCase() } },
+          el('span', { class: 'catalog-card-icon' }, icon(collection)),
+          el('span', { class: 'catalog-card-title' }, cat.title),
+          el('span', { class: 'catalog-card-description' }, cat.description),
+          el('span', { class: 'catalog-card-path mono' }, `/v1/${collection}/`),
           count);
       });
-      sections.push(el('section', { class: 'card', 'aria-labelledby': `group-${groupId}` },
-        el('h2', { id: `group-${groupId}` }, group.title, ' ', el('span', { class: 'muted small' }, groupId)),
-        table([{ label: 'Справочник' }, { label: 'Коллекция' }, { label: 'Активных записей', class: 'num' }], rows, `${group.title}: справочники и число активных записей`)));
+      sections.push(el('section', { class: 'catalog-group', 'aria-labelledby': `group-${groupId}` },
+        el('h2', { id: `group-${groupId}` }, group.title, el('span', {}, groupId)),
+        el('div', { class: 'catalog-grid' }, cards)));
     }
-    const nothing = el('div', { class: 'card state', role: 'status', hidden: true }, el('h3', {}, 'Ничего не найдено'), el('p', {}, 'Нет справочника с таким названием. Измените строку поиска.'));
+    const nothing = el('div', { class: 'card state', role: 'status', hidden: true },
+      icon('inbox'), el('h3', {}, 'Ничего не найдено'), el('p', {}, 'Нет справочника с таким названием. Измените строку поиска.'));
     const root = el('div', {},
-      el('div', { class: 'toolbar', role: 'search' }, el('label', { for: 'catalogSearch' }, 'Поиск справочника'), search),
+      pageHeader('Справочники', 'Единый источник общих классификаторов и кадровых данных. Выберите раздел, чтобы найти или изменить записи.'),
+      el('div', { class: 'panel search-panel', role: 'search' }, icon('search'), el('label', { for: 'catalogSearch' }, 'Поиск справочника'), search),
       sections,
       nothing,
-      el('p', { class: 'hint' }, 'Справочники salaries и absences видны только ролям reference-hr-reader и reference-hr-admin. Число записей считается по первой странице, "100+" означает, что страниц больше.'));
+      el('p', { class: 'hint catalog-note' }, 'Доступные разделы зависят от роли. Счётчик показывает активные записи первой страницы; «100+» означает, что есть следующие страницы.'));
     search.addEventListener('input', () => {
       const needle = search.value.trim().toLowerCase();
       let shown = 0;
-      for (const row of root.querySelectorAll('tbody tr')) {
-        row.hidden = needle !== '' && !row.dataset.title.includes(needle);
-        if (!row.hidden) shown += 1;
+      for (const card of root.querySelectorAll('.catalog-card')) {
+        card.hidden = needle !== '' && !card.dataset.title.includes(needle);
+        if (!card.hidden) shown += 1;
       }
       nothing.hidden = shown > 0;
     });
@@ -409,10 +487,22 @@
     return examples[collection] || 'name:"евро"';
   }
 
-  function orderOptions(collection, selected) {
-    const options = [];
-    for (const field of queryFields(collection)) options.push(field, `${field} desc`);
-    return [el('option', { value: '', selected: !selected }, 'порядок создания'), ...options.map((o) => el('option', { value: o, selected: o === selected }, o))];
+  function sortHeader(collection, column, params) {
+    const label = fieldLabel(collection, column);
+    if (!queryFields(collection).includes(column)) return { label };
+    const ascending = params.orderBy === column;
+    const descending = params.orderBy === `${column} desc`;
+    const next = ascending ? `${column} desc` : descending ? '' : column;
+    const state = ascending ? 'по возрастанию' : descending ? 'по убыванию' : 'не отсортировано';
+    return {
+      label,
+      sortState: ascending ? 'ascending' : descending ? 'descending' : 'none',
+      content: el('a', {
+        class: 'sort-link',
+        href: tableHref(collection, { ...params, orderBy: next }, ''),
+        'aria-label': `${label}: ${state}. Изменить сортировку`,
+      }, label, ascending || descending ? el('span', { class: 'sort-indicator', 'aria-hidden': 'true' }, ascending ? '↑' : '↓') : null),
+    };
   }
 
   function tableParams(query) {
@@ -449,15 +539,17 @@
   function cellFor(collection, rec, column) {
     const value = rec[column];
     const model = views.cell(collection, column, value);
+    const primary = primaryColumn(collection) === column;
     switch (model.kind) {
       case 'id':
-        return el('td', { class: 'nowrap' }, el('a', { href: recordHref(collection, rec.id), class: 'mono' }, model.text));
+        return el('td', { class: primary ? 'nowrap primary-cell' : 'nowrap' },
+          primary ? el('a', { href: recordHref(collection, rec.id), class: 'mono' }, model.text) : el('span', { class: 'mono muted' }, model.text));
       case 'state':
         return el('td', { class: 'nowrap' }, stateBadge(rec));
       case 'enum':
         return el('td', { class: 'nowrap' }, badge(value));
       case 'ref': {
-        const cell = el('td', {}, el('span', { class: 'mono muted small' }, model.text));
+        const cell = el('td', { class: primary ? 'primary-cell' : null }, el('span', { class: 'mono muted small' }, model.text));
         refCell(fieldByName(collection, column), value, true).then((node) => replace(cell, node));
         return cell;
       }
@@ -468,9 +560,10 @@
       case 'time':
         return el('td', { class: 'nowrap' }, fmtTime(value));
       case 'empty':
-        return el('td', {}, fmtValue(value));
+        return el('td', { class: primary ? 'primary-cell' : null }, fmtValue(value));
       default:
-        return el('td', {}, model.text);
+        return el('td', { class: primary ? 'primary-cell' : null },
+          primary ? el('a', { href: recordHref(collection, rec.id) }, model.text) : model.text);
     }
   }
 
@@ -481,14 +574,14 @@
     const params = tableParams(current.query);
     crumbs([['Справочники', href('/')], [cat.title, null]]);
 
-    const filterInput = el('input', { type: 'text', id: 'filter', name: 'filter', class: 'mono wide', value: params.filter, placeholder: filterPlaceholder(collection), 'aria-describedby': 'filterHint filterError' });
-    const filterError = el('div', { id: 'filterError', class: 'error', role: 'alert' });
-    const orderSelect = el('select', { id: 'orderBy', name: 'order_by' }, orderOptions(collection, params.orderBy));
+    const filterInput = el('input', { type: 'text', id: 'filter', name: 'filter', class: 'mono', value: params.filter, placeholder: filterPlaceholder(collection), 'aria-describedby': 'filterHint filterError' });
+    const filterError = el('div', { id: 'filterError', class: 'filter-error', role: 'alert' });
     const allowDeleted = el('input', { type: 'checkbox', id: 'allowDeleted', checked: params.allowDeleted });
     const readTime = el('input', { type: 'datetime-local', id: 'readTime', value: localInputValue(params.readTime), 'aria-describedby': 'readTimeHint' });
-    const pageSize = el('select', { id: 'pageSize' }, PAGE_SIZES.map((n) => el('option', { value: n, selected: n === params.pageSize }, `${n} на странице`)));
+    const pageSize = el('select', { id: 'pageSize' }, PAGE_SIZES.map((n) => el('option', { value: n, selected: n === params.pageSize }, `${n} записей`)));
     const form = el('form', {
-      class: 'toolbar',
+      class: 'filter-form',
+      id: 'catalogFilters',
       role: 'search',
       'aria-label': `Отбор записей: ${cat.title}`,
       on: {
@@ -496,39 +589,51 @@
           event.preventDefault();
           session.pager[collection] = [];
           const moment = readTime.value ? new Date(readTime.value).toISOString() : '';
-          go(tableHref(collection, { filter: filterInput.value.trim(), orderBy: orderSelect.value, allowDeleted: allowDeleted.checked, readTime: moment, pageSize: Number(pageSize.value) }, ''));
+          go(tableHref(collection, { filter: filterInput.value.trim(), orderBy: params.orderBy, allowDeleted: allowDeleted.checked, readTime: moment, pageSize: Number(pageSize.value) }, ''));
         },
       },
     },
-    el('label', { for: 'filter' }, 'Фильтр'), filterInput,
-    el('label', { for: 'orderBy' }, 'Сортировка'), orderSelect,
-    el('span', { class: 'check' }, allowDeleted, el('label', { for: 'allowDeleted' }, 'Показывать удалённые')),
-    el('label', { for: 'readTime' }, 'На момент'), readTime,
-    el('label', { for: 'pageSize', class: 'sr-only' }, 'Размер страницы'), pageSize,
-    el('button', { type: 'submit', class: 'primary' }, 'Применить'),
-    views.hasSelection(params) || params.orderBy || params.readTime ? el('a', { class: 'button', href: href(`/${collection}`) }, 'Сбросить') : null);
+    el('div', { class: 'filter-main' },
+      el('label', { for: 'filter' }, 'Фильтр AIP-160'),
+      el('div', { class: 'filter-input-wrap' }, icon('filter'), filterInput),
+      filterError),
+    el('div', { class: 'filter-controls' },
+      el('div', { class: 'filter-control' }, el('label', { for: 'readTime' }, 'На момент'), readTime),
+      el('div', { class: 'filter-control' }, el('label', { for: 'pageSize' }, 'Размер страницы'), pageSize),
+      el('span', { class: 'check' }, allowDeleted, el('label', { for: 'allowDeleted' }, 'Показывать удалённые')),
+      el('button', { type: 'submit', class: 'primary' }, 'Применить')),
+    el('details', { class: 'filter-help' },
+      el('summary', {}, 'Поля и синтаксис фильтра'),
+      el('p', { class: 'hint', id: 'filterHint' },
+        'Доступные поля: ', queryFields(collection).join(', '), '. Операторы: =, !=, :, <, <=, >, >=, AND, OR, NOT, скобки, поле:* (есть значение), строки в кавычках.'),
+      el('p', { class: 'hint', id: 'readTimeHint' },
+        '«На момент» восстанавливает записи из ревизий на выбранное время. Изменения после этого момента не учитываются.')));
 
     const resultBox = el('div', { id: 'tableBanner' });
-    const actions = el('div', { class: 'toolbar' });
+    const actions = el('div', {});
     const narrowed = Boolean(params.filter || params.orderBy || params.readTime);
     if (can(user, collection, 'X')) {
       actions.appendChild(el('button', { type: 'button', id: 'export', on: { click: () => exportCatalog(collection, params, resultBox) } },
-        narrowed ? 'Выгрузить отобранное в Excel' : 'Выгрузить в Excel'));
+        icon('download'), narrowed ? 'Выгрузить отобранное в Excel' : 'Выгрузить в Excel'));
     }
-    if (can(user, collection, 'C') && !params.readTime) actions.appendChild(el('a', { class: 'button primary', id: 'create', href: href(`/${collection}/new`) }, 'Создать запись'));
-    const hint = el('p', { class: 'hint', id: 'filterHint' },
-      'Поля фильтра (параметр filter): ', queryFields(collection).join(', '), '. Синтаксис AIP-160: =, !=, :, <, <=, >, >=, AND, OR, NOT, скобки, поле:* (есть значение), строки в кавычках. Сортировка (параметр order_by): поле или "поле desc". Выгрузка содержит неудалённые записи текущего отбора без истории.');
-    const readTimeHint = el('p', { class: 'hint', id: 'readTimeHint' },
-      '"На момент" (параметр readTime) показывает записи в состоянии на выбранный момент, восстановленном из ревизий: запись, созданная позже, не видна, изменения после момента не учтены.');
+    if (can(user, collection, 'C') && !params.readTime) actions.appendChild(el('a', { class: 'button primary', id: 'create', href: href(`/${collection}/new`) }, icon('plus'), 'Создать запись'));
 
-    const root = el('div', {},
-      el('h2', {}, cat.title, ' ', el('span', { class: 'muted mono small' }, `/v1/${collection}/`)),
-      resultBox, form, filterError, hint, readTimeHint, actions);
+    const root = el('div', {}, pageHeader(cat.title, cat.description, actions, `/v1/${collection}/`), resultBox);
+    const chips = [];
+    if (params.filter) chips.push(el('span', { class: 'filter-chip' }, `Фильтр: ${params.filter}`));
+    if (params.orderBy) chips.push(el('span', { class: 'filter-chip' }, `Сортировка: ${fieldLabel(collection, params.orderBy.replace(/ desc$/, ''))}${params.orderBy.endsWith(' desc') ? ' по убыванию' : ' по возрастанию'}`));
+    if (params.allowDeleted) chips.push(el('span', { class: 'filter-chip' }, 'Включая удалённые'));
+    if (params.readTime) chips.push(el('span', { class: 'filter-chip' }, `Срез: ${fmt.dateTime(params.readTime)}`));
+    if (chips.length) root.appendChild(el('div', { class: 'active-filters', 'aria-label': 'Активный отбор' },
+      el('span', { class: 'muted small' }, 'Активный отбор:'), chips,
+      el('a', { class: 'button', href: href(`/${collection}`) }, 'Сбросить всё')));
 
     if (params.readTime) {
       const derived = collection === 'employees' ? ' Подразделение и должность сотрудника в срезе не заполняются, их даёт срез назначений.' : '';
-      root.insertBefore(banner('warn', el('b', {}, `Срез на ${fmt.dateTime(params.readTime)}. `), `Записи показаны в состоянии на этот момент, восстановленном из ревизий.${derived}`), form);
+      root.appendChild(el('div', { class: 'banner banner-warn readtime-banner', role: 'status' }, icon('history'),
+        el('div', {}, el('b', {}, `Срез на ${fmt.dateTime(params.readTime)}. `), `Записи показаны в состоянии на этот момент.${derived}`)));
     }
+    root.appendChild(el('div', { class: 'filter-panel' }, form));
 
     let page;
     try {
@@ -551,7 +656,6 @@
       throw error;
     }
 
-    // the state column says only ACTIVE until deleted rows are shown
     const columns = listColumns(collection).filter((column) => column !== 'is_deleted' || params.allowDeleted);
     const rows = page.items;
     if (!rows.length && !params.pageToken) {
@@ -561,21 +665,22 @@
     const body = rows.map((rec) => el('tr', { class: rec.is_deleted ? 'clickable deleted' : 'clickable', dataset: { href: recordHref(collection, rec.id) } },
       columns.map((column) => cellFor(collection, rec, column))));
     root.appendChild(el('div', { class: 'table-wrap', role: 'region', 'aria-label': `Записи: ${cat.title}` },
-      table(columns.map((c) => ({ label: fieldLabel(collection, c) })), body, `${cat.title}: ${views.selectionText(params)}`)));
+      table(columns.map((column) => sortHeader(collection, column, params)), body, `${cat.title}: ${views.selectionText(params)}`)));
 
     const stack = session.pager[collection] || [];
     const pager = el('nav', { class: 'pager', 'aria-label': 'Страницы' },
-      el('span', { class: 'muted', role: 'status' }, `На странице: ${rows.length}, размер страницы: ${params.pageSize}`),
-      el('button', {
-        type: 'button',
-        disabled: !stack.length,
-        on: { click: () => { const token = stack.pop(); session.pager[collection] = stack; go(tableHref(collection, params, token)); } },
-      }, 'Назад'),
-      el('button', {
-        type: 'button',
-        disabled: !page.nextPageToken,
-        on: { click: () => { stack.push(params.pageToken); session.pager[collection] = stack; go(tableHref(collection, params, page.nextPageToken)); } },
-      }, 'Вперёд'));
+      el('span', { class: 'muted', role: 'status' }, `Показано записей: ${rows.length} · Размер страницы: ${params.pageSize}`),
+      el('div', { class: 'pager-actions' },
+        el('button', {
+          type: 'button',
+          disabled: !stack.length,
+          on: { click: () => { const token = stack.pop(); session.pager[collection] = stack; go(tableHref(collection, params, token)); } },
+        }, 'Назад'),
+        el('button', {
+          type: 'button',
+          disabled: !page.nextPageToken,
+          on: { click: () => { stack.push(params.pageToken); session.pager[collection] = stack; go(tableHref(collection, params, page.nextPageToken)); } },
+        }, 'Вперёд')));
     root.appendChild(pager);
     return root;
   }
@@ -704,7 +809,7 @@
       if (first) first.focus();
     };
 
-    const actions = el('div', { class: 'toolbar' });
+    const actions = el('div', { class: 'form-actions' });
     const busy = (state) => {
       for (const button of actions.querySelectorAll('button')) button.disabled = state;
       form.setAttribute('aria-busy', state ? 'true' : 'false');
@@ -722,7 +827,7 @@
             try {
               await api.remove(collection, rec.id);
               forgetLabels(collection);
-              flash('ok', `Запись #${rec.id} удалена: is_deleted = true, новая ревизия.`);
+              flash('ok', `Запись «${recordLabel(collection, rec)}» удалена. Идентификатор #${rec.id} остаётся занятым.`);
               render();
             } catch (error) { replace(formBanner, errorBanner(error)); busy(false); }
           },
@@ -741,7 +846,7 @@
             try {
               await api.remove(collection, rec.id, true);
               forgetLabels(collection);
-              flash('ok', `Запись #${rec.id} удалена окончательно вместе с ревизиями (force=true).`);
+              flash('ok', `Запись «${recordLabel(collection, rec)}» и её история удалены окончательно.`);
               go(href(`/${collection}`));
             } catch (error) { replace(formBanner, errorBanner(error)); busy(false); }
           },
@@ -751,7 +856,8 @@
     actions.appendChild(el('a', { class: 'button', href: backTo }, 'Назад'));
 
     const form = el('form', { class: 'record-form', autocomplete: 'off', novalidate: true, 'aria-label': isNew ? `Новая запись: ${cat.title}` : `Запись ${recordLabel(collection, rec)}` },
-      editable ? el('p', { class: 'hint' }, 'Поля со знаком * обязательны.') : null, fields, actions);
+      editable ? el('p', { class: 'hint' }, 'Поля со знаком * обязательны.') : null,
+      el('div', { class: 'form-grid' }, fields), actions);
     if (editable) {
       form.addEventListener('input', () => {
         const values = {};
@@ -770,8 +876,8 @@
           const created = await api.create(collection, toBody(collection, values));
           storageSet(draftKey, null);
           forgetLabels(collection);
-          const note = collection === 'employees' ? ` Учётная запись в Keycloak: ${created.account_state}.${passwordResetHint(created)}` : '';
-          flash('ok', `Создана запись #${created.id} (${recordLabel(collection, created)}), ревизия 1.${note}`);
+          const note = collection === 'employees' ? ` Учётная запись: ${views.statusLabel(created.account_state)}.${passwordResetHint(created)}` : '';
+          flash('ok', `Создана запись «${recordLabel(collection, created)}» (#${created.id}).${note}`);
           if (collection === 'employees') await showTemporaryPassword(created);
           go((query && views.localPath(query.get('back'))) || recordHref(collection, created.id));
         } else {
@@ -781,9 +887,9 @@
           storageSet(draftKey, null);
           forgetLabels(collection);
           const note = collection === 'employees' && (rec.account_state === 'PENDING' || mask.some((n) => (fieldByName(collection, n) || {}).account))
-            ? ` Учётная запись в Keycloak: ${updated.account_state}.${!rec.account_user_id ? passwordResetHint(updated) : ''}`
+            ? ` Учётная запись: ${views.statusLabel(updated.account_state)}.${!rec.account_user_id ? passwordResetHint(updated) : ''}`
             : '';
-          flash('ok', `Сохранено: updateMask = ${mask.join(', ')}, ревизия ${updated.revision}.${note}`);
+          flash('ok', `Изменения сохранены. Ревизия ${updated.revision}.${note}`);
           if (collection === 'employees') await showTemporaryPassword(updated);
           render();
         }
@@ -812,12 +918,13 @@
       }
     });
 
-    const title = isNew ? `Новая запись: ${cat.title}` : `${recordLabel(collection, rec)}`;
-    const card = el('div', { class: 'card' },
-      el('h2', {}, title, ' ', el('span', { class: 'muted mono small' }, isNew ? `POST /v1/${collection}/` : `/v1/${collection}/${rec.id}`)),
+    const employeeProfile = collection === 'employees' && !isNew;
+    const title = isNew ? `Новая запись: ${cat.title}` : employeeProfile ? 'Профиль сотрудника' : recordLabel(collection, rec);
+    const card = el('div', { class: 'card form-card' },
+      el(employeeProfile ? 'h3' : 'h2', {}, title, ' ', el('span', { class: 'mono' }, isNew ? 'Новая запись' : `#${rec.id}`)),
       formBanner,
       draft ? banner('warn', 'Восстановлен черновик формы из этого окна браузера.') : null,
-      model.readOnlyReason ? el('p', { class: 'hint', role: 'note' }, model.readOnlyReason === 'deleted' ? 'Запись удалена: поля только для чтения, восстановления нет.' : 'Только чтение: у роли нет нужного уровня на эту группу справочников.') : null,
+      model.readOnlyReason ? el('p', { class: 'readonly-note', role: 'note' }, model.readOnlyReason === 'deleted' ? 'Запись удалена: поля только для чтения, восстановления нет.' : 'Только чтение: у роли нет нужного уровня на эту группу справочников.') : null,
       form);
 
     // a new dated record is checked against the record still in effect for the same employee
@@ -855,7 +962,9 @@
       else value = fmtValue(rec[field.name]);
       rows.push(el('dt', {}, field.label, ' ', el('span', { class: 'mono muted small' }, field.name)), el('dd', {}, value));
     }
-    return el('div', { class: 'card' }, el('h3', {}, 'Сведения'), el('dl', { class: 'meta' }, rows));
+    return el('div', { class: 'card' }, el('h3', {}, 'Сведения'),
+      el('p', { class: 'hint' }, 'Системные значения заполняются сервисом и не редактируются.'),
+      el('dl', { class: 'meta' }, rows));
   }
 
   function revisionKind(revision) {
@@ -865,9 +974,9 @@
   }
 
   async function historyCard(collection, rec) {
-    const box = el('div', { class: 'card' },
-      el('h3', {}, 'История'),
-      el('p', { class: 'hint mono' }, `GET /v1/${collection}/${rec.id}/revisions`, ' ', el('span', { class: 'sans' }, 'от новой к старой, операции JSON Patch')));
+    const box = el('div', { class: 'card history-card' },
+      el('h3', {}, 'История изменений'),
+      el('p', { class: 'hint' }, 'Ревизии от новой к старой. Раскройте событие, чтобы увидеть прежнее и новое значения.'));
     let revisions;
     try {
       revisions = await api.allRevisions(collection, rec.id, rec.is_deleted);
@@ -883,15 +992,29 @@
         el('b', {}, `Состояние на ревизию ${number}`), ' ', el('span', { class: 'hint' }, 'собрано из операций ревизий 1..', String(number)),
         el('dl', { class: 'meta compact' }, Object.entries(state).map(([key, value]) => [el('dt', {}, fieldLabel(collection, key), ' ', el('span', { class: 'mono muted small' }, key)), el('dd', {}, fmtField(collection, key, value))]))));
     };
-    for (const revision of revisions) {
-      box.appendChild(el('div', { class: 'revision' },
-        el('div', { class: 'revision-head' },
-          el('b', {}, `${revision.revision_number}`), ' ', badge(revisionKind(revision)), ' ', fmtTime(revision.changed_at), ' ',
-          el('span', { class: 'muted mono small' }, revision.changed_by), ' ',
-          el('button', { type: 'button', class: 'link', on: { click: () => showAsOf(revision.revision_number) } }, 'на ревизию')),
-        el('ul', { class: 'changes' }, (revision.change || []).map((op) => el('li', {}, el('code', {}, `${op.op} ${fieldOf(op)}`), ': ', fmtField(collection, fieldOf(op), op.value))))));
-    }
+    const list = el('div', { class: 'history-list' });
+    revisions.forEach((revision, index) => {
+      const changes = changesAt(revisions, revision.revision_number);
+      const event = el('details', { class: 'revision', open: index === 0 },
+        el('summary', {},
+          el('div', { class: 'revision-head' },
+            el('b', {}, `Ревизия ${revision.revision_number}`), badge(revisionKind(revision)), fmtTime(revision.changed_at),
+            el('span', { class: 'revision-author' }, revision.changed_by))),
+        el('div', { class: 'revision-body' },
+          changes.map(({ operation, field, before, after }) => el('div', { class: 'history-change' },
+            el('strong', {}, fieldLabel(collection, field), ' ', el('span', { class: 'mono muted small' }, field)),
+            el('div', { class: 'history-values' },
+              el('div', { class: 'history-before' }, el('span', {}, 'Было'), el('del', {}, fmtField(collection, field, before))),
+              el('div', { class: 'history-after' }, el('span', {}, 'Стало'), el('ins', {}, fmtField(collection, field, after)))))),
+          el('button', { type: 'button', class: 'link', on: { click: () => showAsOf(revision.revision_number) } }, 'Показать состояние на ревизию'),
+          el('details', { class: 'technical-details' },
+            el('summary', {}, 'Операции JSON Patch'),
+            el('ul', { class: 'changes' }, (revision.change || []).map((op) => el('li', {},
+              el('code', {}, `${op.op} ${fieldOf(op)}`), ': ', fmtField(collection, fieldOf(op), op.value)))))));
+      list.appendChild(event);
+    });
     if (!revisions.length) box.appendChild(el('p', { class: 'muted' }, 'Ревизий нет.'));
+    box.appendChild(list);
     box.appendChild(asOf);
     return box;
   }
@@ -1103,14 +1226,14 @@
   function statusCard(rec) {
     const user = session.user;
     const manage = can(user, 'employees', 'U');
-    const card = el('div', { class: 'card' },
-      el('h2', {}, recordLabel('employees', rec), ' ', el('span', { class: 'muted mono small' }, `/v1/employees/${rec.id}`)),
+    const card = el('div', { class: 'card status-card' },
+      el('h2', {}, recordLabel('employees', rec), ' ', el('span', { class: 'muted mono small' }, `Сотрудник #${rec.id}`)),
       el('dl', { class: 'meta columns' },
-        el('dt', {}, 'Состояние занятости ', el('span', { class: 'mono muted small' }, 'employment_state')), el('dd', {}, badge(rec.employment_state)),
-        el('dt', {}, 'Дата приёма ', el('span', { class: 'mono muted small' }, 'hire_date')), el('dd', {}, fmtDate(rec.hire_date)),
-        el('dt', {}, 'Дата увольнения ', el('span', { class: 'mono muted small' }, 'dismissal_date')), el('dd', {}, fmtDate(rec.dismissal_date)),
-        el('dt', {}, 'Учётная запись ', el('span', { class: 'mono muted small' }, 'account_state')), el('dd', {}, badge(rec.account_state)),
-        el('dt', {}, 'Идентификатор учётной записи ', el('span', { class: 'mono muted small' }, 'account_user_id')), el('dd', { class: 'mono' }, fmtValue(rec.account_user_id)),
+        el('dt', {}, 'Состояние занятости'), el('dd', {}, badge(rec.employment_state)),
+        el('dt', {}, 'Дата приёма'), el('dd', {}, fmtDate(rec.hire_date)),
+        el('dt', {}, 'Дата увольнения'), el('dd', {}, fmtDate(rec.dismissal_date)),
+        el('dt', {}, 'Учётная запись'), el('dd', {}, badge(rec.account_state)),
+        el('dt', {}, 'Идентификатор учётной записи'), el('dd', { class: 'mono' }, fmtValue(rec.account_user_id)),
         el('dt', {}, 'Запись'), el('dd', {}, stateBadge(rec))));
     if (rec.account_state === 'PENDING') {
       card.appendChild(banner('warn',
@@ -1123,7 +1246,7 @@
               event.currentTarget.disabled = true;
               try {
                 const synced = await api.syncAccount(rec.id);
-                flash('ok', `Операция с учётной записью завершена: account_state = ${synced.account_state}.${rec.account_user_id ? '' : passwordResetHint(synced)}`);
+                flash('ok', `Операция с учётной записью завершена: ${views.statusLabel(synced.account_state)}.${rec.account_user_id ? '' : passwordResetHint(synced)}`);
                 await showTemporaryPassword(synced);
               } catch (error) {
                 flash(error instanceof ApiError && error.status === 503 ? 'warn' : 'error', explain(error));
@@ -1145,7 +1268,7 @@
             if (!await confirmDialog(`Уволить ${recordLabel('employees', rec)} с ${date.value}? Вход сотрудника будет закрыт, действующие назначение и оклад будут закрыты этой датой.`)) return;
             try {
               await api.dismiss(rec.id, date.value);
-              flash('ok', `Сотрудник уволен с ${date.value}: назначение и оклад закрыты этой датой, учётная запись заблокирована. Запрос: POST /v1/employees/${rec.id}/dismiss.`);
+              flash('ok', `Сотрудник уволен с ${fmt.date(date.value)}. Назначение и оклад закрыты, учётная запись отключена.`);
             } catch (err) {
               if (err instanceof ApiError && err.status === 400 && Object.keys(err.fieldErrors).length) { error.textContent = Object.entries(err.fieldErrors).map(([f, m]) => `${f}: ${m}`).join('. '); return; }
               flash(err instanceof ApiError && err.status === 503 ? 'warn' : 'error', explain(err));
@@ -1231,7 +1354,7 @@
               event.preventDefault();
               try {
                 await api.update(active, row.id, toBody(active, { ...row, end_date: date.value }), 'end_date');
-                flash('ok', `Запись #${row.id} закрыта датой ${date.value}: updateMask = end_date.`);
+                flash('ok', `Запись #${row.id} закрыта датой ${fmt.date(date.value)}.`);
               } catch (error) {
                 flash('error', explain(error));
               }
@@ -1262,20 +1385,28 @@
   async function screenCard(current) {
     const rec = await api.get('employees', current.id, true);
     crumbs([['Справочники', href('/')], ['Сотрудники', href('/employees')], [recordLabel('employees', rec), null]]);
-    const left = el('div', {}, statusCard(rec), buildFormPanel('employees', rec, current.query, href('/employees')));
-    const right = el('div', {}, await currentValuesCard(rec), await periodsCard(rec, current.query.get('tab') || 'assignments'), await historyCard('employees', rec));
-    return el('div', { class: 'layout' }, left, right);
+    const profile = buildFormPanel('employees', rec, current.query, href('/employees'));
+    const main = el('div', { class: 'layout employee-main' }, profile, await currentValuesCard(rec));
+    return el('div', { class: 'employee-page' }, statusCard(rec), main,
+      await periodsCard(rec, current.query.get('tab') || 'assignments'), await historyCard('employees', rec));
   }
 
   // ---- start: the login comes first, the screens need a user ----
 
   function showHeader() {
     const user = session.user;
-    replace($('#who'), user ? [el('b', { id: 'profile-display-name' }, user.username), ' ', el('span', { class: 'muted' }, user.roles.filter((r) => r.startsWith('reference-')).join(', ') || 'без ролей сервиса')] : '');
+    replace($('#who'), user ? [
+      el('strong', { id: 'profile-display-name' }, user.username),
+      el('small', {}, user.roles.filter((r) => r.startsWith('reference-')).join(', ') || 'без ролей сервиса'),
+    ] : '');
+    $('#userAvatar').textContent = user ? user.username.trim().charAt(0).toUpperCase() : 'R';
     $('#logout').hidden = !user;
     if (user) void api.request('GET', '/profiles/me').then(profile => {
       const label = document.getElementById('profile-display-name');
-      if (label && session.user === user && profile?.displayName) label.textContent = profile.displayName;
+      if (label && session.user === user && profile?.displayName) {
+        label.textContent = profile.displayName;
+        $('#userAvatar').textContent = profile.displayName.trim().charAt(0).toUpperCase();
+      }
     }).catch(() => { /* The current session already has a temporary label. */ });
 
   }
@@ -1306,15 +1437,6 @@
     });
   }
 
-  // the sticky header of a table sits under the top bar, whose height changes with the width of the window
-  function trackTopbar() {
-    const topbar = $('.topbar');
-    const update = () => document.documentElement.style.setProperty('--topbar-height', `${topbar.offsetHeight}px`);
-    update();
-    if (window.ResizeObserver) new ResizeObserver(update).observe(topbar);
-    else window.addEventListener('resize', update);
-  }
-
   function interceptLinks() {
     document.addEventListener('click', (event) => {
       const link = event.target.closest('a[href]');
@@ -1328,6 +1450,7 @@
 
   async function init() {
     const view = $('#view');
+    initShell();
     $('#logout').addEventListener('click', () => auth.logout());
     try {
       const returnTo = await auth.handleRedirect();
@@ -1347,7 +1470,6 @@
     showHeader();
     interceptLinks();
     interceptRows();
-    trackTopbar();
     window.addEventListener('popstate', render);
     render();
   }

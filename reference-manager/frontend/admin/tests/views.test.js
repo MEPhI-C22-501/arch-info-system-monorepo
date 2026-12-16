@@ -115,6 +115,13 @@ test('table cells: dates and money in Russian notation, references and states ke
   assert.equal(views.cell('positions', 'created_at', '2026-10-01T09:00:00Z').kind, 'time');
 });
 
+test('technical states have human labels and keep unknown values visible', () => {
+  assert.equal(views.statusLabel('EMPLOYED'), 'Работает');
+  assert.equal(views.statusLabel('PENDING'), 'Ожидает операции');
+  assert.equal(views.statusLabel('VACATION'), 'Отпуск');
+  assert.equal(views.statusLabel('FUTURE_STATE'), 'FUTURE_STATE');
+});
+
 test('the selection is described for the table caption and the export', () => {
   assert.equal(views.selectionText({}), 'все активные записи в порядке создания');
   assert.equal(views.selectionText({ filter: 'kind = "TEAM"', orderBy: 'name', allowDeleted: true }), 'фильтр kind = "TEAM", сортировка name, с удалёнными записями');

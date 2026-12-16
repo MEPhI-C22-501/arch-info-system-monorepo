@@ -42,8 +42,10 @@
   const CATALOGS = {
     currencies: {
       title: 'Валюты',
+      description: 'Коды ISO 4217 и правила дробной части для денежных значений.',
       group: 'G-1',
       labelFields: ['code', 'name'],
+      columns: ['name', 'code', 'number', 'decimals', 'id', 'is_deleted'],
       fields: [
         { name: 'code', label: 'Код', type: 'text', required: true, pattern: /^[A-Z]{3}$/, hint: 'три заглавные латинские буквы (ISO 4217)' },
         { name: 'number', label: 'Числовой код', type: 'text', required: true, pattern: /^\d{3}$/, hint: 'три цифры' },
@@ -53,8 +55,10 @@
     },
     countries: {
       title: 'Страны',
+      description: 'Страны, коды ISO 3166-1 и основная валюта.',
       group: 'G-1',
       labelFields: ['alpha2', 'name'],
+      columns: ['name', 'alpha2', 'alpha3', 'numeric_code', 'currency_id', 'id', 'is_deleted'],
       fields: [
         { name: 'alpha2', label: 'Код alpha-2', type: 'text', required: true, pattern: /^[A-Z]{2}$/, hint: 'две заглавные латинские буквы (ISO 3166-1)' },
         { name: 'alpha3', label: 'Код alpha-3', type: 'text', required: true, pattern: /^[A-Z]{3}$/, hint: 'три заглавные латинские буквы' },
@@ -65,20 +69,26 @@
     },
     project_roles: {
       title: 'Проектные роли',
+      description: 'Роли участников, общие для проектов и команд.',
       group: 'G-1',
       labelFields: ['code', 'name'],
+      columns: ['name', 'code', 'description', 'id', 'is_deleted'],
       fields: [code(), name(), { name: 'description', label: 'Описание', type: 'text', maxLen: 512 }],
     },
     grades: {
       title: 'Грейды',
+      description: 'Уровни квалификации и их относительный порядок.',
       group: 'G-1',
       labelFields: ['code', 'name'],
+      columns: ['name', 'code', 'rank', 'id', 'is_deleted'],
       fields: [code(), name(), { name: 'rank', label: 'Порядок', type: 'integer', required: true, min: 1, max: 100, hint: 'выше - старше' }],
     },
     org_units: {
       title: 'Подразделения',
+      description: 'Организационная структура, команды и их подчинение.',
       group: 'G-2',
       labelFields: ['code', 'name'],
+      columns: ['name', 'code', 'kind', 'parent_id', 'id', 'is_deleted'],
       fields: [
         code(),
         name(),
@@ -88,12 +98,15 @@
     },
     positions: {
       title: 'Должности',
+      description: 'Должности, на которые назначаются сотрудники.',
       group: 'G-2',
       labelFields: ['code', 'name'],
+      columns: ['name', 'code', 'id', 'is_deleted'],
       fields: [code(), name()],
     },
     employees: {
       title: 'Сотрудники',
+      description: 'HR-профили, занятость и состояние учётных записей.',
       group: 'G-2',
       card: true,
       labelFields: ['family_name', 'given_name', 'middle_name'],
@@ -115,12 +128,14 @@
         { name: 'account_state', label: 'Учётная запись', type: 'enum' },
         { name: 'account_user_id', label: 'Идентификатор учётной записи', type: 'text' },
       ],
-      columns: ['id', 'personnel_number', 'family_name', 'given_name', 'username', 'hire_date', 'org_unit_id', 'position_id', 'employment_state', 'account_state', 'is_deleted'],
+      columns: ['family_name', 'given_name', 'personnel_number', 'username', 'org_unit_id', 'position_id', 'employment_state', 'account_state', 'hire_date', 'id', 'is_deleted'],
     },
     assignments: {
       title: 'Назначения',
+      description: 'Датированные периоды работы в подразделении и должности.',
       group: 'G-2',
       dated: true,
+      columns: ['employee_id', 'org_unit_id', 'position_id', 'grade_id', 'start_date', 'end_date', 'id', 'is_deleted'],
       fields: [
         employeeRef,
         { name: 'org_unit_id', label: 'Подразделение', type: 'ref', ref: 'org_units', required: true },
@@ -132,8 +147,10 @@
     },
     salaries: {
       title: 'Оклады',
+      description: 'Размеры окладов, валюты и периоды их действия.',
       group: 'G-3',
       dated: true,
+      columns: ['employee_id', 'amount', 'currency_id', 'start_date', 'end_date', 'id', 'is_deleted'],
       fields: [
         employeeRef,
         { name: 'amount', label: 'Оклад в месяц', type: 'money', required: true, min: 0.01, hint: 'положительное число, два знака' },
@@ -144,8 +161,10 @@
     },
     absences: {
       title: 'Отсутствия',
+      description: 'Отпуска, больничные и другие периоды недоступности.',
       group: 'G-3',
       dated: true,
+      columns: ['employee_id', 'kind', 'start_date', 'end_date', 'id', 'is_deleted'],
       fields: [
         employeeRef,
         { name: 'kind', label: 'Вид', type: 'enum', values: ['VACATION', 'SICK_LEAVE', 'OTHER'], required: true },
@@ -200,6 +219,14 @@
     return ['id', ...cat.fields.map((f) => f.name), 'is_deleted'];
   }
 
+  function primaryColumn(collection) {
+    const columns = listColumns(collection);
+    if (columns.includes('name')) return 'name';
+    if (collection === 'employees') return 'family_name';
+    if (columns.includes('employee_id')) return 'employee_id';
+    return columns[0];
+  }
+
   // a short human name of a record: the code and the name, the full name of an employee, the id of a dated record
   function recordLabel(collection, rec) {
     const cat = CATALOGS[collection];
@@ -252,5 +279,5 @@
     return mask;
   }
 
-  return { GROUPS, ROLES, COMMON, CATALOGS, levels, can, hasAnyRole, inputFields, readOnlyFields, fieldByName, queryFields, fieldLabel, listColumns, recordLabel, shortLabel, toBody, updateMask, normalize };
+  return { GROUPS, ROLES, COMMON, CATALOGS, levels, can, hasAnyRole, inputFields, readOnlyFields, fieldByName, queryFields, fieldLabel, listColumns, primaryColumn, recordLabel, shortLabel, toBody, updateMask, normalize };
 });
