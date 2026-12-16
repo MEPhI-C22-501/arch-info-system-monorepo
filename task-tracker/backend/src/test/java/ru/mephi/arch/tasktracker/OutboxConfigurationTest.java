@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class OutboxConfigurationTest {
+    @Test void refusesCredentialsWithoutTransportEncryptionBeforeConnecting() {
+        assertThrows(IllegalArgumentException.class, () ->
+            new Outbox(null, "broker:9092", "SASL_PLAINTEXT", "test-jaas", "", ""));
+    }
+
     @Test void supportsBothTheInfrastructurePlainMechanismAndExplicitScram() {
         for (String mechanism : new String[] {"PLAIN", "SCRAM-SHA-512"}) {
             try (var ignored = mockConstruction(KafkaProducer.class, (mock, context) -> {

@@ -90,7 +90,12 @@ public class DirectoryService {
             });
             log(true,"synced version "+nextVersion,start,correlation);
             return Map.of("version",nextVersion,"users",users.size(),"teams",teams.size(),"departments",departments.size());
-        }catch(Exception e){log(false,e.getMessage()==null?"directory_error":e.getMessage(),start,correlation);throw new ApiException(503,"directory","sync_failed");}
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            // HTTP, JSON and database exceptions can contain profile data or credentials.
+            log(false, "directory_error:" + e.getClass().getSimpleName(), start, correlation);
+            throw new ApiException(503, "directory", "sync_failed");
+        }
     }
     @SuppressWarnings("unchecked")
     private List<Map<String,Object>> pages(String resource, String field, String filter, String token) throws Exception {

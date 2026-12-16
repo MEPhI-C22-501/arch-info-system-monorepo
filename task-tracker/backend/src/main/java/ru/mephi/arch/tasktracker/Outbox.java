@@ -1,6 +1,8 @@
 package ru.mephi.arch.tasktracker;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 
 @Component
 public class Outbox {
+    private static final Logger log = LoggerFactory.getLogger(Outbox.class);
     private final JdbcTemplate db;
     private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private final Producer<String,String> producer;
@@ -35,6 +38,9 @@ public class Outbox {
             @Value("${KAFKA_SASL_MECHANISM:PLAIN}") String saslMechanism) {
         this.db=db;
         if(bootstrap.isBlank()) { producer=null; return; }
+        if (!jaas.isBlank() && !"SASL_SSL".equals(protocol)) {
+            throw new IllegalArgumentException("Kafka credentials require SASL_SSL");
+        }
         Properties p=new Properties(); p.put("bootstrap.servers",bootstrap); p.put("key.serializer","org.apache.kafka.common.serialization.StringSerializer");
         p.put("value.serializer","org.apache.kafka.common.serialization.StringSerializer"); p.put("acks","all"); p.put("enable.idempotence","true");
         p.put("security.protocol",protocol); p.put("delivery.timeout.ms",10000); p.put("request.timeout.ms",5000); p.put("max.block.ms",5000);
@@ -91,9 +97,17 @@ public class Outbox {
             try {
                 producer.send(new ProducerRecord<>("task-tracker.events.v1",row.get("aggregate_id").toString(),row.get("payload").toString())).get(12,TimeUnit.SECONDS);
                 db.update("UPDATE event_outbox SET state='SENT',error=NULL WHERE id=?",row.get("id"));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
             } catch(Exception ex) {
                 int attempts=((Number)row.get("attempts")).intValue()+1;
-                db.update("UPDATE event_outbox SET attempts=?,state=?,error=?,next_attempt=now() + interval '30 seconds' WHERE id=?",attempts,attempts>=5?"DEAD":"PENDING",ex.getClass().getSimpleName(),row.get("id"));
+                boolean exhausted = attempts >= 5;
+                db.update("UPDATE event_outbox SET attempts=?,state=?,error=?,next_attempt=now() + interval '30 seconds' WHERE id=?",attempts,exhausted?"DEAD":"PENDING",ex.getClass().getSimpleName(),row.get("id"));
+                if (exhausted) {
+                    log.error("event=outbox_delivery_exhausted eventId={} attempts={} type={}",
+                        row.get("id"), attempts, ex.getClass().getSimpleName());
+                }
             }
         }
     }

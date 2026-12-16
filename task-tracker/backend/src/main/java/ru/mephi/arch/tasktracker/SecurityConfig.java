@@ -24,9 +24,12 @@ public class SecurityConfig {
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((request,response,error) -> securityError(response,401,"token","unauthorized"))
                 .accessDeniedHandler((request,response,error) -> securityError(response,403,"permission","forbidden")))
-            .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults())).build();
+            .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults())
+                .authenticationEntryPoint((request,response,error) -> securityError(response,401,"token","unauthorized")))
+            .build();
     }
     private static void securityError(jakarta.servlet.http.HttpServletResponse response,int status,String field,String reason) throws java.io.IOException {
+        if (status == 401) response.setHeader("WWW-Authenticate", "Bearer");
         response.setStatus(status);response.setContentType("application/json;charset=UTF-8");
         response.getWriter().write("{\"correlationId\":\""+ApiAdvice.correlationId()+"\",\"errors\":[{\"field\":\""+field+"\",\"reason\":\""+reason+"\"}]}");
     }
@@ -35,8 +38,14 @@ public class SecurityConfig {
                                @Value("${app.audience}") String audience,
                                @Value("${app.jwks-uri:}") String jwksUri) {
         NimbusJwtDecoder decoder = jwksUri.isBlank() ? JwtDecoders.fromIssuerLocation(issuer) : NimbusJwtDecoder.withJwkSetUri(jwksUri).build();
-        OAuth2TokenValidator<Jwt> validator = token -> {
-            var issuerResult = JwtValidators.createDefaultWithIssuer(issuer).validate(token);
+        decoder.setJwtValidator(accessTokenValidator(issuer, audience));
+        return decoder;
+    }
+
+    static OAuth2TokenValidator<Jwt> accessTokenValidator(String issuer, String audience) {
+        var standard = JwtValidators.createDefaultWithIssuer(issuer);
+        return token -> {
+            var issuerResult = standard.validate(token);
             if (issuerResult.hasErrors()) return issuerResult;
             if (token.getExpiresAt() == null || token.getSubject() == null || token.getSubject().isBlank()
                 || !"Bearer".equals(token.getClaimAsString("typ"))) {
@@ -46,7 +55,5 @@ public class SecurityConfig {
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "invalid_audience", null));
         };
-        decoder.setJwtValidator(validator);
-        return decoder;
     }
 }

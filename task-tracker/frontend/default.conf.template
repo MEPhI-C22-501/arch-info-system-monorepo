@@ -2,6 +2,7 @@ log_format browser_access '$remote_addr [$time_local] "$request_method $uri $ser
 
 server {
   listen 80;
+  server_tokens off;
   server_name _;
   root /usr/share/nginx/html;
   index index.html;

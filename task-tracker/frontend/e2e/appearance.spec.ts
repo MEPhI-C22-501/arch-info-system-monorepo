@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { demo } from './demo';
 
 test('personalization preserves task selection, typography, theme and sidebar preferences', async ({ page }, testInfo) => {
   await page.goto('/backlog?type=TASK');
@@ -6,7 +7,7 @@ test('personalization preserves task selection, typography, theme and sidebar pr
   await page.locator('#password').fill(process.env.TRACKER_E2E_PASSWORD || 'demo12345');
   await page.locator('#kc-login').click();
 
-  const row = page.getByRole('checkbox', { name: 'Выбрать Демо задача в работе', exact: true });
+  const row = page.getByRole('checkbox', { name: `Выбрать ${demo.task}`, exact: true });
   await row.check();
   const taskTitle = page.locator('.table-panel td strong').first();
   const originalSize = await taskTitle.evaluate(el => parseFloat(getComputedStyle(el).fontSize));

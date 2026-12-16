@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { demo } from './demo';
 
 test('attachment storage failure leaves the card usable and allows retry', async ({ page }, testInfo) => {
   const id = 'dddddddd-0000-0000-0000-000000000003';
@@ -17,7 +18,7 @@ test('attachment storage failure leaves the card usable and allows retry', async
   await card.getByRole('tab', { name: 'Вложения' }).click();
   await card.getByRole('button', { name: 'Просмотр' }).click();
   await expect(card.getByRole('alert')).toHaveText(/Хранилище вложений временно недоступно/);
-  await expect(card.getByRole('heading', { name: 'Демо задача в работе' })).toBeVisible();
+  await expect(card.getByRole('heading', { name: demo.task })).toBeVisible();
   await expect(card.locator('iframe')).toHaveCount(0);
   await card.screenshot({ path: testInfo.outputPath('attachment-unavailable.png') });
 
@@ -119,19 +120,19 @@ test('opening tasks and their epics preserves the originating iteration', async 
 
   const sprint = page.locator('.iteration-summary h2');
   const capacity = page.locator('.iteration-detail input[aria-label="Доступные часы"]');
-  const task = page.getByRole('button', { name: /Демо задача в работе/ });
+  const task = page.getByRole('button', { name: demo.task });
   const dialog = page.getByRole('dialog', { name: 'Карточка рабочего элемента' });
   await expect(sprint).toHaveText('Демо итерация');
   await capacity.fill('17');
   await task.click();
-  await expect(dialog.getByRole('heading', { name: 'Демо задача в работе' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: demo.task })).toBeVisible();
   await expect(sprint).toHaveText('Демо итерация');
   await expect(capacity).toHaveValue('17');
-  await dialog.getByRole('button', { name: 'Эпик «Демо эпик»' }).click();
-  await expect(dialog.getByRole('heading', { name: 'Демо эпик', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: `Эпик «${demo.epic}»` }).click();
+  await expect(dialog.getByRole('heading', { name: demo.epic, level: 2, exact: true })).toBeVisible();
   await expect(sprint).toHaveText('Демо итерация');
   await page.goBack();
-  await expect(dialog.getByRole('heading', { name: 'Демо задача в работе' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: demo.task })).toBeVisible();
   await dialog.press('Escape');
   await expect(page).toHaveURL(/\/iterations$/);
   await expect(capacity).toHaveValue('17');
@@ -157,10 +158,10 @@ test('a filtered board keeps epic navigation and item tabs in reach', async ({ p
   const assignee = page.getByRole('combobox', { name: 'Исполнитель', exact: true });
   const member = '11111111-1111-1111-1111-111111111111';
   await assignee.selectOption(member);
-  const card = page.getByRole('group', { name: 'Демо задача в работе' });
-  await card.getByRole('button', { name: 'Эпик «Демо эпик»' }).press('Enter');
+  const card = page.getByRole('group', { name: demo.task });
+  await card.getByRole('button', { name: `Эпик «${demo.epic}»` }).press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Карточка рабочего элемента' });
-  await expect(dialog.getByRole('heading', { name: 'Демо эпик', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: demo.epic, level: 2, exact: true })).toBeVisible();
   await dialog.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(assignee).toHaveValue(member);
