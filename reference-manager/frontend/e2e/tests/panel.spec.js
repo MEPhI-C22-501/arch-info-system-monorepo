@@ -215,6 +215,7 @@ test('a slice at a moment before the demonstration data is empty and narrows the
 test('a group revision of salaries is planned first and saves nothing', async ({ page }) => {
   await login(page, 'hr-admin', '/admin/org_units/1');
   await expect(page.getByRole('heading', { name: 'Групповые операции подразделения' })).toBeVisible();
+  await expect(page.locator('.record-form').getByLabel(/^Вид/).locator('option:checked')).toHaveText('Подразделение');
   const form = page.locator('#reviseForm');
   await form.getByLabel('Включая вложенные подразделения').check();
   await form.getByLabel('Процент').fill('5');
@@ -232,8 +233,8 @@ test('a group revision of salaries is planned first and saves nothing', async ({
 test('a click anywhere on a row opens the record, the controls of the row keep their own clicks', async ({ page }) => {
   await login(page, 'hr-admin', '/admin/employees');
   const row = page.locator('.table-wrap tbody tr').nth(1);
-  const familyName = row.locator('td[data-label="Фамилия"]');
-  const name = (await familyName.textContent()).trim();
+  const familyName = row.locator('td[data-label="Сотрудник"]');
+  const name = (await familyName.textContent()).trim().split(' ')[0];
   await familyName.click();
   await expect(page).toHaveURL(/\/admin\/employees\/\d+$/);
   await expect(page.locator('#view').getByRole('heading', { level: 2 }).first()).toContainText(name);
@@ -268,6 +269,8 @@ test('a table is part of the page: no inner scroll box, striped rows, a sticky h
   }));
   expect(lines).toEqual({ date: 1, badge: 1 });
   await expect(wrap.locator('thead th', { hasText: 'Удалена' })).toHaveCount(0);
+  await expect(wrap.locator('tbody tr').first().locator('td[data-label="Сотрудник"]')).toHaveText('Иванов Иван');
+  await expect(wrap.locator('thead th', { hasText: 'Логин' })).toHaveCount(0);
 
   // a reference cell names the record shortly and keeps the full label in the tooltip
   const unit = wrap.locator('tbody tr').first().locator('td[data-label="Подразделение"]').getByRole('link');
@@ -292,6 +295,15 @@ test('on a narrow screen a table becomes cards with the column names', async ({ 
   expect(label).toContain('Табельный номер');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+
+  await page.getByRole('button', { name: 'Развернуть навигацию' }).click();
+  await expect(page.getByRole('link', { name: 'Должности', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Свернуть навигацию' }).click();
+  await expect(page.locator('#appNavigation')).toBeHidden();
+
+  await page.goto('/admin/');
+  const searchWidth = await page.getByLabel('Поиск справочника').evaluate((input) => input.getBoundingClientRect().width);
+  expect(searchWidth).toBeGreaterThan(250);
 });
 
 test('the keyboard reaches the content first and the theme switches to dark', async ({ page }) => {
@@ -325,12 +337,12 @@ test('sidebar navigation follows the current catalog and keeps the collapsed pre
 
 test('column sorting updates the URL and survives another selection', async ({ page }) => {
   await login(page, 'hr-admin', '/admin/employees');
-  await page.getByRole('link', { name: 'Фамилия: не отсортировано. Изменить сортировку' }).click();
+  await page.getByRole('link', { name: 'Сотрудник: не отсортировано. Изменить сортировку' }).click();
   await expect(page).toHaveURL(/order_by=family_name/);
-  await expect(page.locator('th[aria-sort="ascending"]')).toContainText('Фамилия');
-  await page.getByRole('link', { name: 'Фамилия: по возрастанию. Изменить сортировку' }).click();
+  await expect(page.locator('th[aria-sort="ascending"]')).toContainText('Сотрудник');
+  await page.getByRole('link', { name: 'Сотрудник: по возрастанию. Изменить сортировку' }).click();
   await expect(page).toHaveURL(/order_by=family_name\+desc/);
-  await expect(page.locator('th[aria-sort="descending"]')).toContainText('Фамилия');
+  await expect(page.locator('th[aria-sort="descending"]')).toContainText('Сотрудник');
 
   await page.getByLabel('Фильтр AIP-160').fill('employment_state = "EMPLOYED"');
   await page.getByRole('button', { name: 'Применить' }).click();

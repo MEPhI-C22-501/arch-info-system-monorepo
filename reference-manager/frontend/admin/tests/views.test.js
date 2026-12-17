@@ -65,7 +65,8 @@ test('the form of an existing employee for the HR administrator: editable, the l
   assert.equal(byName.username.locked, true, 'the login does not change after creation');
   assert.equal(byName.email.locked, false);
   assert.match(byName.username.notes, /не меняется/);
-  assert.match(byName.family_name.notes, /обязательно/);
+  assert.equal(byName.family_name.required, true);
+  assert.doesNotMatch(byName.family_name.notes, /обязательно/);
   assert.equal(byName.middle_name.required, false);
 });
 

@@ -79,8 +79,7 @@
 
     const fields = inputFields(collection).map((field) => {
       const notes = [];
-      if (field.required) notes.push('обязательно');
-      if (field.immutable && !isNew) notes.push('не меняется');
+      if (field.immutable && !isNew && !(field.hint || '').includes('не меняется')) notes.push('не меняется');
       if (field.hint) notes.push(field.hint);
       if (field.type === 'ref') notes.push(`выбор из справочника «${CATALOGS[field.ref].title}»`);
       return {

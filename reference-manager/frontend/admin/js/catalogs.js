@@ -128,7 +128,7 @@
         { name: 'account_state', label: 'Учётная запись', type: 'enum' },
         { name: 'account_user_id', label: 'Идентификатор учётной записи', type: 'text' },
       ],
-      columns: ['family_name', 'given_name', 'personnel_number', 'username', 'org_unit_id', 'position_id', 'employment_state', 'account_state', 'hire_date', 'id', 'is_deleted'],
+      columns: ['family_name', 'personnel_number', 'org_unit_id', 'position_id', 'employment_state', 'account_state', 'hire_date', 'id', 'is_deleted'],
     },
     assignments: {
       title: 'Назначения',

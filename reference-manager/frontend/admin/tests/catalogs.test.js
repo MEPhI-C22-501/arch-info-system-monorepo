@@ -48,6 +48,7 @@ test('labels and columns: an employee by the full name, a dated record by its id
   assert.equal(catalogs.primaryColumn('employees'), 'family_name');
   assert.equal(catalogs.primaryColumn('assignments'), 'employee_id');
   assert.ok(listColumns('employees').includes('account_state'));
+  assert.ok(!listColumns('employees').includes('given_name') && !listColumns('employees').includes('username'));
   assert.ok(queryFields('employees').includes('account_user_id') && queryFields('employees').includes('revision'));
   assert.ok(!queryFields('employees').includes('id'), 'the service does not sort or filter by id');
   assert.equal(fieldLabel('employees', 'account_state'), 'Учётная запись');

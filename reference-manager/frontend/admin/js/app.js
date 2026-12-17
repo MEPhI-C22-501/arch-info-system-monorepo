@@ -488,7 +488,7 @@
   }
 
   function sortHeader(collection, column, params) {
-    const label = fieldLabel(collection, column);
+    const label = collection === 'employees' && column === 'family_name' ? 'Сотрудник' : fieldLabel(collection, column);
     if (!queryFields(collection).includes(column)) return { label };
     const ascending = params.orderBy === column;
     const descending = params.orderBy === `${column} desc`;
@@ -561,9 +561,11 @@
         return el('td', { class: 'nowrap' }, fmtTime(value));
       case 'empty':
         return el('td', { class: primary ? 'primary-cell' : null }, fmtValue(value));
-      default:
+      default: {
+        const text = collection === 'employees' && column === 'family_name' ? shortLabel(collection, rec) : model.text;
         return el('td', { class: primary ? 'primary-cell' : null },
-          primary ? el('a', { href: recordHref(collection, rec.id) }, model.text) : model.text);
+          primary ? el('a', { href: recordHref(collection, rec.id) }, text) : text);
+      }
     }
   }
 
@@ -716,8 +718,8 @@
     switch (field.type) {
       case 'enum':
         return el('select', { ...common, disabled: locked },
-          el('option', { value: '' }, '-'),
-          field.values.map((v) => el('option', { value: v, selected: v === value }, v)));
+          el('option', { value: '' }, '— выберите —'),
+          field.values.map((v) => el('option', { value: v, selected: v === value }, views.statusLabel(v))));
       case 'integer':
         return el('input', { ...common, type: 'number', step: '1', min: field.min, max: field.max, value: normalize(value), readOnly: locked });
       case 'money':
