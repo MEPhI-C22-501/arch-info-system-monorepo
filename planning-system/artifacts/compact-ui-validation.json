@@ -44,6 +44,7 @@
   },
   "ci": {
     "infraConfig": "failed: reference-manager-employee catalog version differs from OpenAPI 1.3.0; outside Planning UI diff",
-    "planningChecks": "running at publication"
+    "planningChecks": "verify, oidc and security passed on e55149f",
+    "infraDemo": "Updated forecast screenshot navigation to new tool selector after CI found legacy nav link"
   }
 }

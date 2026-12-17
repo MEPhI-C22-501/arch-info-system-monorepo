@@ -266,7 +266,8 @@ async function verifyPlanning(browser, tracker) {
     await gantt.locator('.gantt-bar').first().waitFor();
     await gantt.scrollIntoViewIfNeeded();
     await leadPage.screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-gantt.png')});
-    await leadPage.locator('nav a[href="#forecast"]').click();
+    await leadPage.evaluate(() => { location.hash = 'forecast'; });
+    await leadPage.waitForFunction(() => document.querySelector('#tool-picker')?.value === 'forecast');
     await leadPage.locator('#forecast-finish').filter({ hasText: next }).waitFor();
     await leadPage.locator('#content').scrollIntoViewIfNeeded();
     await leadPage.screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-forecast.png')});
