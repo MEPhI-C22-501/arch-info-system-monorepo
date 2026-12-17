@@ -35,12 +35,13 @@
   document.addEventListener('DOMContentLoaded', () => {
     const button = document.getElementById('theme');
     if (!button) return;
-    button.textContent = label(current);
+    const text = button.querySelector('[data-theme-label]') || button;
+    text.textContent = label(current);
     button.addEventListener('click', () => {
       current = next(current);
       try { localStorage.setItem(KEY, current); } catch (e) { /* storage is optional, the choice lasts until reload */ }
       apply(current);
-      button.textContent = label(current);
+      text.textContent = label(current);
     });
   });
 })();

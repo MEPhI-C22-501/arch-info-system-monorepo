@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reference Manager - администрирование</title>
+<title>Reference Manager — администрирование</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/admin/theme.css">
 <link rel="stylesheet" href="/admin/app.css">
@@ -11,39 +11,57 @@
 </head>
 <body>
 <a class="skip-link" href="#view">Перейти к содержимому</a>
-<header class="topbar">
-  <h1><a href="/admin/" class="plain">Reference Manager</a> <span class="muted small">/admin/</span></h1>
-  <div class="spacer"></div>
-  <span id="who" class="small"></span>
-  <button type="button" id="theme" title="Тема оформления: системная, светлая или тёмная">Тема: системная</button>
-  <button type="button" id="logout" hidden>Выйти</button>
-</header>
-<main>
-  <nav class="crumbs" id="crumbs" aria-label="Путь"></nav>
-  <div id="flash" aria-live="polite"></div>
-  <div id="view" tabindex="-1" aria-live="polite" aria-busy="true">
-    <div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Загрузка…</div>
-  </div>
-</main>
+<div class="app-shell" id="appShell" data-sidebar="expanded">
+  <aside class="sidebar-frame">
+    <div class="sidebar">
+      <div class="sidebar-head">
+        <a class="brand" href="/admin/" aria-label="Reference Manager — все справочники">
+          <span class="brand-icon" id="brandIcon" aria-hidden="true"></span>
+          <strong>Reference Manager</strong>
+        </a>
+      </div>
+      <nav id="appNavigation" class="main-nav" aria-label="Справочники"></nav>
+      <div class="sidebar-footer">
+        <div class="avatar" id="userAvatar" aria-hidden="true">R</div>
+        <div id="who" class="user-info"></div>
+        <button type="button" id="theme" class="icon-button" title="Тема оформления: системная, светлая или тёмная">Тема: системная</button>
+        <button type="button" id="logout" class="icon-button" aria-label="Выйти" title="Выйти" hidden>Выйти</button>
+      </div>
+    </div>
+    <button type="button" class="rail-toggle" id="sidebarToggle" aria-label="Свернуть навигацию" title="Свернуть навигацию" aria-expanded="true" aria-controls="appNavigation"></button>
+  </aside>
+  <main class="main">
+    <div class="screen-content">
+      <nav class="crumbs" id="crumbs" aria-label="Путь"></nav>
+      <div id="flash" aria-live="polite"></div>
+      <div id="view" tabindex="-1" aria-live="polite" aria-busy="true">
+        <div class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Загрузка…</div>
+      </div>
+    </div>
+  </main>
+</div>
 <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText">
   <h2 id="confirmTitle">Подтвердите действие</h2>
   <p id="confirmText"></p>
-  <div class="toolbar">
-    <button type="button" id="confirmYes" class="danger">Подтвердить</button>
+  <div class="dialog-actions">
     <button type="button" id="confirmNo">Отмена</button>
+    <button type="button" id="confirmYes" class="danger">Подтвердить</button>
   </div>
 </dialog>
 <dialog id="temporaryPassword" aria-labelledby="temporaryPasswordTitle" aria-describedby="temporaryPasswordHint">
   <h2 id="temporaryPasswordTitle">Временный пароль сотрудника</h2>
   <p id="temporaryPasswordHint">Передайте пароль сотруднику. Keycloak попросит сменить его при первом входе. После закрытия окна пароль исчезнет.</p>
-  <p>Логин <code id="temporaryPasswordUsername"></code></p>
-  <p>Пароль <code id="temporaryPasswordValue"></code></p>
-  <form method="dialog" class="toolbar">
-    <button type="submit" autofocus>Закрыть</button>
+  <dl class="password-details">
+    <div><dt>Логин</dt><dd><code id="temporaryPasswordUsername"></code></dd></div>
+    <div><dt>Пароль</dt><dd><code id="temporaryPasswordValue"></code></dd></div>
+  </dl>
+  <form method="dialog" class="dialog-actions">
+    <button type="submit" class="primary" autofocus>Закрыть</button>
   </form>
 </dialog>
 <script src="/admin/js/config.js"></script>
 <script src="/admin/js/dom.js"></script>
+<script src="/admin/js/icons.js"></script>
 <script src="/admin/js/format.js"></script>
 <script src="/admin/js/jsonpatch.js"></script>
 <script src="/admin/js/auth.js"></script>

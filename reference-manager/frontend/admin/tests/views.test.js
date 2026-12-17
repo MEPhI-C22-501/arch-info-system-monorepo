@@ -65,7 +65,8 @@ test('the form of an existing employee for the HR administrator: editable, the l
   assert.equal(byName.username.locked, true, 'the login does not change after creation');
   assert.equal(byName.email.locked, false);
   assert.match(byName.username.notes, /не меняется/);
-  assert.match(byName.family_name.notes, /обязательно/);
+  assert.equal(byName.family_name.required, true);
+  assert.doesNotMatch(byName.family_name.notes, /обязательно/);
   assert.equal(byName.middle_name.required, false);
 });
 
@@ -113,6 +114,13 @@ test('table cells: dates and money in Russian notation, references and states ke
   assert.deepEqual(views.cell('employees', 'is_deleted', true), { kind: 'state', text: 'DELETED' });
   assert.equal(views.cell('grades', 'rank', 3).kind, 'num');
   assert.equal(views.cell('positions', 'created_at', '2026-10-01T09:00:00Z').kind, 'time');
+});
+
+test('technical states have human labels and keep unknown values visible', () => {
+  assert.equal(views.statusLabel('EMPLOYED'), 'Работает');
+  assert.equal(views.statusLabel('PENDING'), 'Ожидает операции');
+  assert.equal(views.statusLabel('VACATION'), 'Отпуск');
+  assert.equal(views.statusLabel('FUTURE_STATE'), 'FUTURE_STATE');
 });
 
 test('the selection is described for the table caption and the export', () => {

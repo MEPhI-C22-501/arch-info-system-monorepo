@@ -101,11 +101,22 @@
     return doc;
   }
 
+  function changesAt(revisions, number) {
+    const revision = revisions.find((item) => item.revision_number === number);
+    if (!revision) return [];
+    const before = stateAt(revisions, number - 1);
+    const after = stateAt(revisions, number);
+    return (revision.change || []).map((operation) => {
+      const field = fieldOf(operation);
+      return { operation, field, before: before[field], after: after[field] };
+    });
+  }
+
   // the field a patch operation touches, "/family_name" -> "family_name"
   function fieldOf(op) {
     const parts = tokens(op.path);
     return parts.length ? parts[0] : '';
   }
 
-  return { apply, stateAt, get, fieldOf, tokens };
+  return { apply, stateAt, changesAt, get, fieldOf, tokens };
 });

@@ -40,14 +40,14 @@ test('the files of the panel are revalidated, so a new version never runs with s
 
 test('the catalog list shows the groups, the counts and an empty search result', async ({ page }) => {
   await login(page, 'hr-admin');
-  await expect(page.getByRole('heading', { name: /Кадровые справочники/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Оклады и отсутствия/ })).toBeVisible();
-  await expect(page.locator('td[aria-busy="false"]').first()).toBeVisible();
+  await expect(page.locator('#view').getByRole('heading', { name: /Кадровые справочники/ })).toBeVisible();
+  await expect(page.locator('#view').getByRole('heading', { name: /Оклады и отсутствия/ })).toBeVisible();
+  await expect(page.locator('.catalog-card-count[aria-busy="false"]').first()).toBeVisible();
 
   await page.getByLabel('Поиск справочника').fill('нет такого');
   await expect(page.getByText('Ничего не найдено')).toBeVisible();
   await page.getByLabel('Поиск справочника').fill('Сотр');
-  await expect(page.getByRole('link', { name: 'Сотрудники' })).toBeVisible();
+  await expect(page.locator('#view').getByRole('link', { name: /Сотрудники/ })).toBeVisible();
 });
 
 test('a filtered list, a wrong filter at its field and an empty selection with a reset', async ({ page }) => {
@@ -110,13 +110,15 @@ test('the code of a grade is read only after creation, the employee card shows t
 
 test('a new assignment takes an optional grade', async ({ page }) => {
   await login(page, 'hr-admin', '/admin/assignments/new');
-  const grade = page.getByLabel(/^Грейд/);
+  const grade = page.locator('.record-form').getByLabel(/^Грейд/);
   await expect(grade).toBeVisible();
   await expect(grade).not.toHaveAttribute('required', '');
 });
 
 test('a reader sees records read only, a user without roles gets the refusal screen', async ({ page, context }) => {
   await login(page, 'reader', '/admin/positions/1');
+  await expect(page.getByRole('link', { name: 'Оклады', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Отсутствия', exact: true })).toHaveCount(0);
   await expect(page.getByRole('note')).toContainText('Только чтение');
   await expect(page.getByRole('button', { name: 'Сохранить' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Удалить' })).toHaveCount(0);
@@ -213,6 +215,7 @@ test('a slice at a moment before the demonstration data is empty and narrows the
 test('a group revision of salaries is planned first and saves nothing', async ({ page }) => {
   await login(page, 'hr-admin', '/admin/org_units/1');
   await expect(page.getByRole('heading', { name: 'Групповые операции подразделения' })).toBeVisible();
+  await expect(page.locator('.record-form').getByLabel(/^Вид/).locator('option:checked')).toHaveText('Подразделение');
   const form = page.locator('#reviseForm');
   await form.getByLabel('Включая вложенные подразделения').check();
   await form.getByLabel('Процент').fill('5');
@@ -230,25 +233,27 @@ test('a group revision of salaries is planned first and saves nothing', async ({
 test('a click anywhere on a row opens the record, the controls of the row keep their own clicks', async ({ page }) => {
   await login(page, 'hr-admin', '/admin/employees');
   const row = page.locator('.table-wrap tbody tr').nth(1);
-  const familyName = row.locator('td').nth(2);
-  const name = (await familyName.textContent()).trim();
+  const familyName = row.locator('td[data-label="Сотрудник"]');
+  const name = (await familyName.textContent()).trim().split(' ')[0];
   await familyName.click();
   await expect(page).toHaveURL(/\/admin\/employees\/\d+$/);
-  await expect(page.getByRole('heading', { level: 2 }).first()).toContainText(name);
+  await expect(page.locator('#view').getByRole('heading', { level: 2 }).first()).toContainText(name);
 
   // a reference in the row leads to the referenced record, not to the row
   await page.goto('/admin/employees');
-  await page.locator('.table-wrap tbody tr').first().locator('td').nth(6).getByRole('link').click();
+  await page.locator('.table-wrap tbody tr').first().locator('td[data-label="Подразделение"]').getByRole('link').click();
   await expect(page).toHaveURL(/\/admin\/org_units\/\d+$/);
 
-  // a row of the catalog list opens the catalog
+  // a catalog card opens the catalog
   await page.goto('/admin/');
-  await page.locator('tr', { hasText: '/v1/positions/' }).locator('td').nth(1).click();
+  await page.locator('.catalog-card', { hasText: '/v1/positions/' }).click();
   await expect(page).toHaveURL(/\/admin\/positions$/);
 });
 
-test('a table is part of the page: no inner scroll box, striped rows, a header under the top bar', async ({ page }) => {
+test('a table is part of the page: no inner scroll box, striped rows, a sticky header', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
   await login(page, 'hr-admin', '/admin/employees');
+  await page.mouse.move(0, 0);
   const wrap = page.locator('.table-wrap');
   await expect(wrap.locator('tbody tr').first()).toBeVisible();
   const box = await wrap.evaluate((node) => {
@@ -264,19 +269,20 @@ test('a table is part of the page: no inner scroll box, striped rows, a header u
   }));
   expect(lines).toEqual({ date: 1, badge: 1 });
   await expect(wrap.locator('thead th', { hasText: 'Удалена' })).toHaveCount(0);
+  await expect(wrap.locator('tbody tr').first().locator('td[data-label="Сотрудник"]')).toHaveText('Иванов Иван');
+  await expect(wrap.locator('thead th', { hasText: 'Логин' })).toHaveCount(0);
 
   // a reference cell names the record shortly and keeps the full label in the tooltip
-  const unit = wrap.locator('tbody tr').first().locator('td').nth(6).getByRole('link');
+  const unit = wrap.locator('tbody tr').first().locator('td[data-label="Подразделение"]').getByRole('link');
   await expect(unit).toHaveText(/^\S.* #\d+$/);
   await expect(unit).toHaveAttribute('title', /\S+ \S+/);
 
   const [odd, even] = await wrap.locator('tbody tr').evaluateAll((rows) => rows.slice(0, 2).map((row) => getComputedStyle(row).backgroundColor));
-  expect(even).toBe('rgb(238, 241, 245)');
+  expect(even).toBe('rgb(247, 245, 250)');
   expect(odd).not.toBe(even);
 
-  const topbar = await page.locator('.topbar').evaluate((node) => node.offsetHeight);
   const headerTop = await wrap.locator('thead th').first().evaluate((node) => getComputedStyle(node).top);
-  expect(headerTop).toBe(`${topbar}px`);
+  expect(headerTop).toBe('0px');
 });
 
 test('on a narrow screen a table becomes cards with the column names', async ({ page }) => {
@@ -285,10 +291,19 @@ test('on a narrow screen a table becomes cards with the column names', async ({ 
   const firstRow = page.locator('.table-wrap tbody tr').first();
   await expect(firstRow).toBeVisible();
   expect(await firstRow.evaluate((row) => getComputedStyle(row).display)).toBe('block');
-  const label = await firstRow.locator('td').nth(1).evaluate((cell) => getComputedStyle(cell, '::before').content);
+  const label = await firstRow.locator('td[data-label="Табельный номер"]').evaluate((cell) => getComputedStyle(cell, '::before').content);
   expect(label).toContain('Табельный номер');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+
+  await page.getByRole('button', { name: 'Развернуть навигацию' }).click();
+  await expect(page.getByRole('link', { name: 'Должности', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Свернуть навигацию' }).click();
+  await expect(page.locator('#appNavigation')).toBeHidden();
+
+  await page.goto('/admin/');
+  const searchWidth = await page.getByLabel('Поиск справочника').evaluate((input) => input.getBoundingClientRect().width);
+  expect(searchWidth).toBeGreaterThan(250);
 });
 
 test('the keyboard reaches the content first and the theme switches to dark', async ({ page }) => {
@@ -300,5 +315,50 @@ test('the keyboard reaches the content first and the theme switches to dark', as
   await page.getByRole('button', { name: /^Тема:/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(background).toBe('rgb(15, 20, 27)');
+  expect(background).toBe('rgb(25, 24, 33)');
+});
+
+
+test('sidebar navigation follows the current catalog and keeps the collapsed preference', async ({ page }) => {
+  await login(page, 'hr-admin');
+  const toggle = page.getByRole('button', { name: 'Свернуть навигацию' });
+  await toggle.click();
+  await expect(page.locator('#appShell')).toHaveAttribute('data-sidebar', 'collapsed');
+  await expect(page.getByRole('button', { name: 'Развернуть навигацию' })).toHaveAttribute('aria-expanded', 'false');
+  await page.reload();
+  await expect(page.locator('#appShell')).toHaveAttribute('data-sidebar', 'collapsed');
+
+  await page.getByRole('link', { name: 'Должности', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/positions$/);
+  await expect(page.getByRole('link', { name: 'Должности', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: 'Все справочники', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/$/);
+});
+
+test('column sorting updates the URL and survives another selection', async ({ page }) => {
+  await login(page, 'hr-admin', '/admin/employees');
+  await page.getByRole('link', { name: 'Сотрудник: не отсортировано. Изменить сортировку' }).click();
+  await expect(page).toHaveURL(/order_by=family_name/);
+  await expect(page.locator('th[aria-sort="ascending"]')).toContainText('Сотрудник');
+  await page.getByRole('link', { name: 'Сотрудник: по возрастанию. Изменить сортировку' }).click();
+  await expect(page).toHaveURL(/order_by=family_name\+desc/);
+  await expect(page.locator('th[aria-sort="descending"]')).toContainText('Сотрудник');
+
+  await page.getByLabel('Фильтр AIP-160').fill('employment_state = "EMPLOYED"');
+  await page.getByRole('button', { name: 'Применить' }).click();
+  await expect(page).toHaveURL(/filter=employment_state/);
+  await expect(page).toHaveURL(/order_by=family_name\+desc/);
+  await expect(page.locator('.active-filters')).toContainText('по убыванию');
+});
+
+test('history shows before and after values and restores the state on a revision', async ({ page }) => {
+  await login(page, 'hr-admin', '/admin/employees/1');
+  const latest = page.locator('.revision').first();
+  await expect(latest).toBeVisible();
+  await expect(latest.locator('.history-before').first()).toContainText('Было');
+  await expect(latest.locator('.history-after').first()).toContainText('Стало');
+  await expect(latest.locator('.history-before del').first()).not.toBeEmpty();
+  await expect(latest.locator('.history-after ins').first()).not.toBeEmpty();
+  await latest.getByRole('button', { name: 'Показать состояние на ревизию' }).click();
+  await expect(page.locator('.history-card > div').last()).toContainText(/Состояние на ревизию \d+/);
 });

@@ -78,11 +78,10 @@
     const prefilled = (name) => Boolean(isNew && query && typeof query.has === 'function' && query.has(name));
 
     const fields = inputFields(collection).map((field) => {
-      const notes = [field.name];
-      if (field.required) notes.push('обязательно');
-      if (field.immutable && !isNew) notes.push('не меняется');
+      const notes = [];
+      if (field.immutable && !isNew && !(field.hint || '').includes('не меняется')) notes.push('не меняется');
       if (field.hint) notes.push(field.hint);
-      if (field.type === 'ref') notes.push(`идентификатор записи ${field.ref}`);
+      if (field.type === 'ref') notes.push(`выбор из справочника «${CATALOGS[field.ref].title}»`);
       return {
         field,
         name: field.name,
@@ -143,6 +142,27 @@
     return parts.length ? parts.join(', ') : 'все активные записи в порядке создания';
   }
 
+  const STATUS_LABELS = {
+    ACTIVE: 'Активна',
+    DELETED: 'Удалена',
+    CREATED: 'Создана',
+    UPDATED: 'Изменена',
+    EMPLOYED: 'Работает',
+    DISMISSED: 'Уволен',
+    ENABLED: 'Включена',
+    DISABLED: 'Отключена',
+    PENDING: 'Ожидает операции',
+    DEPARTMENT: 'Подразделение',
+    TEAM: 'Команда',
+    VACATION: 'Отпуск',
+    SICK_LEAVE: 'Больничный',
+    OTHER: 'Другое',
+  };
+
+  function statusLabel(value) {
+    return STATUS_LABELS[value] || String(value);
+  }
+
   function title(collection) {
     return CATALOGS[collection] ? CATALOGS[collection].title : collection;
   }
@@ -154,5 +174,5 @@
     return /^\/admin(\/[^\\]*)?$/.test(text) && !text.startsWith('//') ? text : null;
   }
 
-  return { hasSelection, emptyState, errorState, formModel, cell, selectionText, title, localPath };
+  return { hasSelection, emptyState, errorState, formModel, cell, selectionText, statusLabel, title, localPath };
 });

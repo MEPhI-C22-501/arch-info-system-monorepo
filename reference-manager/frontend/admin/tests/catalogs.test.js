@@ -43,8 +43,12 @@ test('labels and columns: an employee by the full name, a dated record by its id
   assert.equal(recordLabel('employees', { id: 1, family_name: 'Иванов', given_name: 'Иван', middle_name: null }), 'Иванов Иван');
   assert.equal(recordLabel('assignments', { id: 7 }), '#7');
   assert.equal(recordLabel('currencies', { id: 1, code: 'RUB', name: 'Рубль' }), 'RUB Рубль');
-  assert.deepEqual(listColumns('positions'), ['id', 'code', 'name', 'is_deleted']);
+  assert.deepEqual(listColumns('positions'), ['name', 'code', 'id', 'is_deleted']);
+  assert.equal(catalogs.primaryColumn('positions'), 'name');
+  assert.equal(catalogs.primaryColumn('employees'), 'family_name');
+  assert.equal(catalogs.primaryColumn('assignments'), 'employee_id');
   assert.ok(listColumns('employees').includes('account_state'));
+  assert.ok(!listColumns('employees').includes('given_name') && !listColumns('employees').includes('username'));
   assert.ok(queryFields('employees').includes('account_user_id') && queryFields('employees').includes('revision'));
   assert.ok(!queryFields('employees').includes('id'), 'the service does not sort or filter by id');
   assert.equal(fieldLabel('employees', 'account_state'), 'Учётная запись');

@@ -24,6 +24,18 @@ test('the state on a revision is the creation patch plus the following patches i
   assert.equal(jsonpatch.stateAt(revisions, 3).account_state, 'DISABLED');
 });
 
+test('changes on a revision include values before and after every operation', () => {
+  const revisions = [
+    { revision_number: 1, change: [{ op: 'add', path: '/name', value: 'Прежнее' }, { op: 'add', path: '/code', value: 'old' }] },
+    { revision_number: 2, change: [{ op: 'replace', path: '/name', value: 'Новое' }, { op: 'remove', path: '/code' }] },
+  ];
+  assert.deepEqual(jsonpatch.changesAt(revisions, 2).map(({ field, before, after }) => ({ field, before, after })), [
+    { field: 'name', before: 'Прежнее', after: 'Новое' },
+    { field: 'code', before: 'old', after: undefined },
+  ]);
+  assert.deepEqual(jsonpatch.changesAt(revisions, 3), []);
+});
+
 test('pointer tokens are unescaped and the field of an operation is its first token', () => {
   assert.deepEqual(jsonpatch.tokens('/a~1b/c~0d'), ['a/b', 'c~d']);
   assert.equal(jsonpatch.fieldOf({ op: 'replace', path: '/end_date', value: null }), 'end_date');
