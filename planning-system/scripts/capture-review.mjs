@@ -9,8 +9,8 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const open = async screen => {
-  await page.locator(`nav a[href="#${screen}"]`).click();
-  await page.locator(`nav a[aria-current=page][href="#${screen}"]`).waitFor();
+  await page.evaluate(id=>{location.hash=id},screen);
+  await page.waitForFunction(id=>document.querySelector('#tool-picker')?.value===id,screen);
 };
 const role = async value => {
   const identity = page.waitForResponse(response => response.url().endsWith('/api/v1/me') && response.ok());

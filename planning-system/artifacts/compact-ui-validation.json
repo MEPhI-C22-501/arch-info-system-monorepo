@@ -1,7 +1,49 @@
 {
   "date": "2026-12-17",
-  "serverTests": {"passed":118,"skipped":1,"skipReason":"PostgreSQL trigger test; local run uses SQLite"},
-  "localBrowser": {"check-app":"passed","check-workflows":"passed","includes":["project creation","filtered Excel","assignments","approval and activation","forecast","calendar","Gantt drag and date synchronization","mobile overflow","role navigation"]},
-  "stand": {"url":"http://212.193.187.29:8085/","ready":true,"verifiedLogins":["plan-planner","plan-pm","plan-resource","plan-member","plan-admin"],"blockedLogin":{"login":"plan-owner","reason":"Keycloak: Account is disabled"},"mutationsTested":false,"note":"Live validation is read-only. Mutation workflows use isolated local fixtures."},
-  "deployment": {"image":"arch-info-stand-planning:ui-compact-20261217","backup":"/opt/arch-info/backups/planning-ui-before-20261217","scope":"planning-api UI only; existing backend, OIDC override and data preserved"}
+  "serverTests": {
+    "passed": 118,
+    "skipped": 1,
+    "skipReason": "PostgreSQL trigger test; local run uses SQLite"
+  },
+  "localBrowser": {
+    "check-app": "passed",
+    "check-workflows": "passed",
+    "includes": [
+      "project creation",
+      "filtered Excel",
+      "assignments",
+      "approval and activation",
+      "forecast",
+      "calendar",
+      "Gantt drag and date synchronization",
+      "mobile overflow",
+      "role navigation"
+    ]
+  },
+  "stand": {
+    "url": "http://212.193.187.29:8085/",
+    "ready": true,
+    "verifiedLogins": [
+      "plan-planner",
+      "plan-pm",
+      "plan-resource",
+      "plan-member",
+      "plan-admin"
+    ],
+    "blockedLogin": {
+      "login": "plan-owner",
+      "reason": "Keycloak: Account is disabled"
+    },
+    "mutationsTested": false,
+    "note": "Live validation is read-only. Mutation workflows use isolated local fixtures."
+  },
+  "deployment": {
+    "image": "arch-info-stand-planning:ui-compact-20261217",
+    "backup": "/opt/arch-info/backups/planning-ui-before-20261217",
+    "scope": "planning-api UI only; existing backend, OIDC override and data preserved"
+  },
+  "ci": {
+    "infraConfig": "failed: reference-manager-employee catalog version differs from OpenAPI 1.3.0; outside Planning UI diff",
+    "planningChecks": "running at publication"
+  }
 }
