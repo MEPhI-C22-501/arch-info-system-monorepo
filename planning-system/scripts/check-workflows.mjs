@@ -13,7 +13,7 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.CH
 const page=await browser.newPage({viewport:{width:1440,height:1000}});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const base=process.env.APP_URL||'http://127.0.0.1:8082';
-const go=async screen=>{await page.locator(`nav a[href="#${screen}"]`).click();await page.locator(`nav a[aria-current=page][href="#${screen}"]`).waitFor()};
+const go=async screen=>{await page.evaluate(id=>{location.hash=id},screen);await page.waitForFunction(id=>document.querySelector('#tool-picker')?.value===id,screen);assert.ok(await page.locator('#nav a').count()<=3)};
 const commit=async (action,path)=>{
  const mutation=page.waitForResponse(r=>r.request().method()!=='GET'&&r.url().includes(path)).then(async response=>{
   assert.ok(response.ok(),await response.text());

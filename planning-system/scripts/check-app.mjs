@@ -16,7 +16,7 @@ page.on('console',e=>{
  errors.push(e.text());
 });
 const wait=()=>page.waitForFunction(()=>document.querySelector('#saved')?.textContent.includes('Сохранено на сервере')&&!document.querySelector('#toast')?.textContent.includes('Ошибка'));
-const go=async id=>{await page.locator('nav a[href="#'+id+'"]').click();await page.waitForFunction(id=>document.querySelector('nav a[aria-current=page]')?.hash==='#'+id,id)};
+const go=async id=>{await page.evaluate(id=>{location.hash=id},id);await page.waitForFunction(id=>document.querySelector('#tool-picker')?.value===id,id);assert.ok(await page.locator('#nav a').count()<=3)};
 const role=async r=>{
  const content=await page.locator('#content').elementHandle();
  try {
@@ -65,9 +65,9 @@ await role('R-01');await page.waitForFunction(()=>document.querySelector('[data-
 await role('R-02');await go('attachments');await page.locator('#upload-file').setInputFiles({name:'evidence.txt',mimeType:'text/plain',buffer:Buffer.from('test evidence')});await page.locator('[data-action="attachment"]').click();await page.waitForFunction(()=>document.querySelector('#file-list').textContent.includes('evidence.txt'));
 await go('structure');await page.locator('#project-name').fill('Проверка <script>window.xss=1</script>');await page.locator('#project-name').dispatchEvent('change');await page.waitForFunction(()=>document.querySelector('.eyebrow').textContent.includes('<script>'));
 assert.equal(await page.evaluate(()=>window.xss),undefined);
-await role('R-05');assert.equal(await page.locator('nav a').count(),2);
+await role('R-05');assert.equal(await page.locator('#nav a').count(),2);
 await go('calendar');assert.match(await page.locator('#content').innerText(),/6 ч/);
-await role('R-06');await page.locator('nav a[href="#exchange"]').waitFor();assert.equal(await page.locator('nav a').count(),1);
+await role('R-06');await page.locator('#nav a[href="#exchange"]').waitFor();assert.equal(await page.locator('nav a').count(),1);
 await page.screenshot({path:path.join(out,'app-exchange.png'),fullPage:true});
 await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(out,'app-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 await browser.close();assert.deepEqual(errors,[]);
