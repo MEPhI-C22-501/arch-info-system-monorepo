@@ -8,8 +8,8 @@ from fastapi.responses import JSONResponse
 from contextlib import contextmanager
 from sqlalchemy import select
 from . import storage as db
-from .auth import actor, DEMO_PROJECT, DEMO_PORTFOLIO
-from .domain import fail, hours, check_resources
+from .auth import actor, DEMO_PROJECT
+from .domain import fail, hours, check_resources, forecast_amounts
 
 
 def register(app):
@@ -75,6 +75,15 @@ def register(app):
             av=[r['data'] for r in db.all_rows(c,'availability',p['portfolioId']) if a.roles & {'R-01','R-02','R-03'} or r['data']['employeeId'] in a.employees]
             base=db.find(c,'plan',p['activePlanVersionId']) if p['activePlanVersionId'] else None
             base=base['data'] if base else None
+            latest=v
+            selection=req.query_params.get('selection','latest')
+            if selection not in ('active','latest'):
+                fail(422,'Выберите active или latest')
+            can_select=bool(main_roles & {'R-01','R-02','R-03'}) and view in ('forecast','gantt')
+            if can_select and selection=='active' and base:
+                if base['projectId']!=pid or base['status']!='ACTIVE':
+                    fail(409,'Действующая версия проекта изменилась')
+                v=base
             tasks=[r['data'] for r in db.all_rows(c,'task',project=pid)]
             fcs=[r['data'] for r in db.all_rows(c,'forecast',project=pid)]
             forecast_input=db.find(c,'forecast_input',v['id']) if v and a.roles & {'R-01','R-02','R-03'} else None
@@ -104,9 +113,11 @@ def register(app):
                 'publication':pubs[-1]['status'] if pubs else 'PENDING','publicationId':pubs[-1]['id'] if pubs else None,
                 'attachment':bool(at),'attachments':at,'events':events[-20:],
                 'actualHours':sum(x['actualHours'] for x in tasks if not x['isDeleted']),
-                'forecast':max([f for f in fcs if v and f['planVersionId']==v['id']],key=lambda x:x['calculatedAt'],default=None),
+                'forecast':forecast_amounts(max([f for f in fcs if v and f['planVersionId']==v['id']],key=lambda x:x['calculatedAt'],default=None)),
                 'forecastInputs':{k:forecast_input['data'][k] for k in ('etc','rate','currencyCode') if k in forecast_input['data']} if forecast_input else {},
                 'availabilityId':availability.get('id'),'allocationId':allocation.get('id')}
+            if can_select and base and latest and latest['id']!=base['id']:
+                response['versionChoices']={'active':base['versionNumber'],'latest':latest['versionNumber']}
             if main_roles == {'R-04'}:
                 response['attachments']=[];response['attachment']=False;response['forecast']=None;response['actualHours']=None;response['events']=[]
             return money_filter(response,a)

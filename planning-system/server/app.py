@@ -22,8 +22,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from . import storage as db
-from .auth import actor, DEMO_PORTFOLIO, DEMO_PROJECT
-from .domain import fail, validate_draft, check_resources, forecast, forecast_finish, hours
+from .auth import actor
+from .domain import fail, validate_draft, check_resources, forecast, forecast_finish, forecast_amounts
 from .hour_budget import budget_cents, comparison, public_budget, recalculate_items, summary_version, summary_versions
 from decimal import Decimal
 from .oidc import endpoint
@@ -171,8 +171,20 @@ def decimal_multiple(validator, divisor, value, schema):
 ContractValidator = validators.extend(Draft202012Validator, {'multipleOf':decimal_multiple})
 
 
-def validate(schema,data):
+def validate(schema,data,*,operation=None):
     errs=list(ContractValidator({**schema,'components':SPEC['components']},format_checker=FormatChecker()).iter_errors(data))
+    if errs and operation in {'exportRows','createExport','getExport'}:
+        error=errs[0]
+        path=list(error.path)
+        if error.validator=='oneOf' and isinstance(error.instance,dict):
+            kind=error.instance.get('entityType')
+            for index,branch in enumerate(error.validator_value):
+                if branch.get('properties',{}).get('entityType',{}).get('const')==kind:
+                    error=next((e for e in error.context if e.schema_path[0]==index),error)
+                    path=list(error.absolute_path)
+                    break
+        access_log.warning('Invalid export operation=%s path=%s rule=%s',operation,path,error.validator)
+        fail(422,'Ошибка контракта выгрузки: '+'.'.join(map(str,path))+' ('+str(error.validator)+')')
     if errs:fail(422,errs[0].message[:250])
 
 async def read_json(req):
@@ -417,7 +429,8 @@ def dispatch(c,op,req,a,b):
         return changed(c,'plan',v,req,a)
     if op in {'getOperation','getForecast'}:
         kind='operation' if op=='getOperation' else 'forecast'
-        return get(c,kind,pp['operationId' if kind=='operation' else 'forecastId'],a,['R-01','R-02','R-03'])
+        result=get(c,kind,pp['operationId' if kind=='operation' else 'forecastId'],a,['R-01','R-02','R-03'])
+        return forecast_amounts(result) if kind=='forecast' else result
     if op in {'getReleaseContext','getReportProjection'}:
         role='S-07' if op=='getReleaseContext' else 'S-06';scope='qa.read' if role=='S-07' else 'reports.read'
         allowed(a,[role])
@@ -438,7 +451,7 @@ def dispatch(c,op,req,a,b):
              'items':[x for x in v['items'] if x['type'] in {'RELEASE','MILESTONE','EPIC','FEATURE'}],'iterations':iterations}
         forecasts=[r['data'] for r in db.all_rows(c,'forecast',project=p['id']) if r['data']['planVersionId']==vid]
         latest=max(forecasts,key=lambda f:f['calculatedAt']) if forecasts else None
-        return {'plan':plan_public(v),'forecast':latest,'dataAsOf':v['dataAsOf'],'quality':'PARTIAL' if not latest or latest['quality']=='PARTIAL' else 'COMPLETE'}
+        return {'plan':plan_public(v),'forecast':forecast_amounts(latest),'dataAsOf':v['dataAsOf'],'quality':'PARTIAL' if not latest or latest['quality']=='PARTIAL' else 'COMPLETE'}
     if op=='createExport':
         allowed(a,['S-06'])
         if 'reports.export' not in a.scopes:fail(403,'Нужен reports.export')
@@ -472,6 +485,9 @@ def dispatch(c,op,req,a,b):
         if op=='getExport':return batch
         rows=[{**r,'_key':f'{i:010d}'} for i,r in enumerate(batch['rows'])]
         values,nxt=page(rows,req,a,['batch',batch['id']])
+        for row in values:
+            if row['entityType']=='forecast':
+                row['data']=forecast_amounts(row['data'])
         return {'batchId':batch['id'],'dataAsOf':batch['dataAsOf'],'items':values,'nextCursor':nxt}
     if op in {'getPublication','publicationReceipt','retryPublication'}:
         roles=['R-06'] if op=='retryPublication' else ['S-03']
@@ -600,7 +616,7 @@ async def contract_handler(req:Request,definition):
         else:result=dispatch(c,op,req,a,body)
         if isinstance(result,Response):return result
         result=money_filter(trim(schema,result),a)
-        validate(schema,result)
+        validate(schema,result,operation=op)
         if request_key:
             scope_id=result.get('portfolioId'); object_project=result.get('projectId')
             if scope_id is None:

@@ -77,16 +77,22 @@ async function api(path,method='GET',body=null,revision=null){
  if(!response.ok){const error=await response.json().catch(()=>({message:'Ошибка сервера'}));throw Error(error.message||error.detail||'Ошибка '+response.status)}
  return response.headers.get('content-type')?.includes('json')?response.json():response;
 }
+let selection='active', refreshSequence=0;
 async function refresh(){
- const next=await api('/api/v1/workspace?projectId='+encodeURIComponent(projectId)+'&view='+encodeURIComponent(screen)).catch(async error=>{
+ const ticket=++refreshSequence;
+ const next=await api('/api/v1/workspace?projectId='+encodeURIComponent(projectId)+'&view='+encodeURIComponent(screen)+'&selection='+selection).catch(async error=>{
   if(error.message!=='Нет собственных назначений')throw error;
   const me=await api('/api/v1/me');
   if(!me.roles.includes('R-05'))throw error;
   return {projectId,name:'Мой календарь',role:'R-05',status:'—',version:0,allocations:[],events:[],attachment:false,emptyCalendar:true};
  });
- state={...initial(),...next};state.identity=await api('/api/v1/me');$('session-name').textContent=authMode==='oidc'?state.identity.displayName:'';
- if(hasRole('R-01','R-02','R-03') && state.versionId)plan=await api('/api/v1/versions/'+state.versionId);else plan=null;
- if(state.role==='R-04'){const rows=await api('/api/v1/availability');state.availabilityRecord=rows.find(x=>x.data.id===state.availabilityId)}
+ if(ticket!==refreshSequence)return;
+ const identity=await api('/api/v1/me');
+ const currentPlan=next.versionId&&identity.roles.some(r=>['R-01','R-02','R-03'].includes(r))?await api('/api/v1/versions/'+next.versionId):null;
+ if(next.role==='R-04'){const rows=await api('/api/v1/availability');next.availabilityRecord=rows.find(x=>x.data.id===next.availabilityId)}
+ if(ticket!==refreshSequence)return;
+ state={...initial(),...next,identity};plan=currentPlan;
+ $('session-name').textContent=authMode==='oidc'?identity.displayName:'';
  sessionStorage.setItem('planning-project',projectId);render();save();
 }
 async function command(fn){
@@ -119,7 +125,7 @@ function bindFields(){
  if(screen==='forecast'){
   const {forecast:f}=state;
   const canCalculate=state.versionId&&state.projectStatus!=='ARCHIVED'&&hasRole('R-02','R-03');
-  $('content').innerHTML=`<div class="grid"><div class="card"><h2>Факт</h2><div class="stat">${f?.actualHours??state.actualHours??'—'} ч</div></div><div class="card"><h2>Остаток ETC</h2><div class="stat">${f?.remainingHours??'—'} ч</div></div><div class="card"><h2>Прогноз стоимости</h2><div class="stat">${f?.estimatedTotalCost??'—'} ${escape(f?.currencyCode||'')}</div></div></div><div class="card"><h2>${escape(f?.quality||'Не рассчитан')}</h2><p>Оценка завершения: <strong id="forecast-finish">${escape(f?.forecastFinish||'—')}</strong></p>${f?.budgetAdjustment!=null?`<p>Отклонение от бюджета: ${f.budgetAdjustment} ${escape(f.currencyCode)}</p>`:''}${f?.missingInputs?.length?`<p>${escape(f.missingInputs.join(', '))}</p>`:''}<button data-action="forecast" ${canCalculate?'':'disabled'}>Пересчитать прогноз</button></div>`;
+  $('content').innerHTML=`<div class="grid"><div class="card"><h2>Факт</h2><div class="stat">${state.actualHours??f?.actualHours??'—'} ч</div></div><div class="card"><h2>Остаток ETC</h2><div class="stat">${f?.remainingHours??'—'} ч</div></div><div class="card"><h2>Прогноз стоимости</h2>${f?.actualHours!=null&&f.actualHours!==state.actualHours?'<p>Факт изменился. Пересчитайте прогноз.</p>':''}<div class="stat">${f?.estimatedTotalCost??'—'} ${escape(f?.currencyCode||'')}</div></div></div><div class="card"><h2>${escape(f?.quality||'Не рассчитан')}</h2><p>Оценка завершения: <strong id="forecast-finish">${escape(f?.forecastFinish||'—')}</strong></p>${f?.budgetAdjustment!=null?`<p>Отклонение от бюджета: ${f.budgetAdjustment} ${escape(f.currencyCode)}</p>`:''}${f?.missingInputs?.length?`<p>${escape(f.missingInputs.join(', '))}</p>`:''}<button data-action="forecast" ${canCalculate?'':'disabled'}>Пересчитать прогноз</button></div>`;
  }
  if(screen==='calendar' && state.role==='R-05')$('content').innerHTML='<div class="card"><h2>Мои назначения</h2>'+(state.emptyCalendar?'<p>Пока нет подтверждённых назначений.</p>':'')+(state.allocations||[]).map(x=>`<p>${escape(x.date)} · ${x.hours} ч · ${escape(x.employeeName||x.employeeId)}</p>`).join('')+'</div>';
 }
@@ -152,7 +158,14 @@ $('role').onchange=async e=>{
 };
 $('reset').hidden=true;
 window.addEventListener('hashchange',()=>{
- screen=location.hash.slice(1);mode='normal';
+ const previous=screen;
+ screen=location.hash.slice(1)||'portfolio';mode='normal';
+ if(projectId!==state.projectId||['forecast','gantt'].includes(screen)||['forecast','gantt'].includes(previous)){
+  selection=previous==='scenarios'&&screen==='gantt'?'latest':'active';
+  $('main').textContent='Загрузка версии…';
+  void refresh().catch(error=>{$('main').textContent=error.message});
+  return;
+ }
  if(hasRole('R-05','R-06')&&hasRole('R-01','R-02','R-03','R-04'))void refresh().catch(error=>toast(error.message));
  else render();
  $('main').focus();
@@ -223,7 +236,13 @@ bindFields=function(){
  }
 };
 document.addEventListener('click',e=>{
- const selected=e.target.closest('[data-project]');if(selected){projectId=selected.dataset.project;command(()=>Promise.resolve());return}
+ const selected=e.target.closest('[data-project]');if(selected){
+  projectId=selected.dataset.project;selection='active';
+  const target=selected.dataset.projectScreen||(state.role==='R-04'?'resources':'structure');
+  if(screen===target)void command(()=>Promise.resolve());
+  else location.hash=target;
+  return;
+ }
  const removed=e.target.closest('[data-remove-item]');if(removed){command(async()=>{const d=draft(),id=removed.dataset.removeItem;if(d.items.some(x=>x.parentItemId===id))throw Error('Сначала удалите дочерние работы');const demands=d.demands.filter(x=>x.planItemId===id).map(x=>x.id);d.items=d.items.filter(x=>x.id!==id);d.dependencies=d.dependencies.filter(x=>x.predecessorId!==id&&x.successorId!==id);d.demands=d.demands.filter(x=>x.planItemId!==id);d.allocations=d.allocations.filter(x=>!demands.includes(x.demandId));await saveDraft(d)});return}
  const extra=e.target.closest('[data-extra]');if(!extra)return;
  command(async()=>{
@@ -342,6 +361,9 @@ function projectCard(p){
   hint=p.status==='ACTIVE'?'Действующий план доступен для просмотра. Для изменения работ и сроков создайте отдельный сценарий.':'Можно просмотреть работы и сроки последней версии проекта.';
   actions=action('gantt','Посмотреть Гант',true)+(canPlan&&p.status==='ACTIVE'?action('scenarios','Подготовить сценарий'):'')+(resource?'':action('forecast','План-факт и прогноз'));
  }
+ if(!resource&&p.status==='ACTIVE'&&['DRAFT','ON_REVIEW','APPROVED'].includes(p.planStatus)){
+  actions+=action('forecast','План-факт и прогноз');
+ }
  return `<article class="card project-card ${p.id===projectId?'selected-project':''}" data-project-status="${escape(p.status)}"><div class="section-heading"><span class="eyebrow">${escape(p.code)}</span><span class="badge ${p.status==='ACTIVE'?'good':''}">${escape(projectStatusLabels[p.status]||p.status)}</span></div><h2>${escape(p.name)}</h2><p class="project-goal">${escape(p.goal||'Планирование ресурсов проекта')}</p><dl><dt>Последняя версия плана</dt><dd>${p.versionNumber?'V'+p.versionNumber+' · '+escape(planStatusNames[p.planStatus]||p.planStatus):'План ещё не создан'}</dd><dt>Горизонт</dt><dd>${escape(p.start||'—')} — ${escape(p.finish||'—')}</dd></dl>${budgetSummary(p.hourBudgetComparison)}<div class="project-next"><h3>Что можно сделать</h3><p>${hint}</p><div class="actions">${actions}</div></div></article>`;
 }
 cards.resources=()=>'<div class="card" id="assignments-panel" role="status">Загрузка назначений…</div>';
@@ -387,7 +409,6 @@ function demandScreen(){
 const bindBeforeCards=bindFields;
 bindFields=function(){bindBeforeCards();if(screen==='resources')void assignmentScreen();if(screen==='demand')demandScreen();if(screen==='gantt')ganttScreen();void projectContext();void fillPlanningChoices();};
 // Card selection changes the working project, then opens its work structure.
-document.addEventListener('click',e=>{if(e.target.closest('[data-project]')){location.hash=e.target.closest('[data-project]').dataset.projectScreen||(state.role==='R-04'?'resources':'structure');}});
 function dependencyForm(){
  const names=Object.fromEntries(plan.items.map(x=>[x.id,x.name]));
  return `<div class="card"><h2>Горизонт планирования</h2><p class="muted">Все работы должны находиться внутри этого периода. Сначала расширьте горизонт, если нужны другие даты.</p><div class="filter-grid"><label class="field">Начало периода<input type="date" id="horizon-start" value="${plan.horizonStart}" ${editable()?'':'disabled'}></label><label class="field">Окончание периода<input type="date" id="horizon-end" value="${plan.horizonEnd}" ${editable()?'':'disabled'}></label></div>${editable()?'<button id="save-horizon">Сохранить горизонт</button>':''}</div><div class="card"><h2>Зависимости работ</h2><p class="muted">Следующая работа начинается после завершения предыдущей с учётом рабочих дней. Выходные: суббота и воскресенье.</p>${plan.dependencies.map(d=>`<p>${escape(names[d.predecessorId])} → ${escape(names[d.successorId])} · ${d.lagWorkingDays} раб. дн. ${editable()?`<button data-remove-dependency="${d.id}">Удалить связь</button>`:''}</p>`).join('')||'<p>Зависимостей пока нет.</p>'}${editable()&&plan.items.length>1?`<div class="filter-grid"><label class="field">Предыдущая работа<select id="dependency-from">${plan.items.map(x=>`<option value="${x.id}">${escape(x.name)}</option>`).join('')}</select></label><label class="field">Следующая работа<select id="dependency-to">${plan.items.map(x=>`<option value="${x.id}">${escape(x.name)}</option>`).join('')}</select></label><label class="field">Задержка, рабочих дней<input type="number" id="dependency-lag" min="0" max="365" value="0"></label></div><button id="add-dependency">Добавить связь</button>`:''}</div>`;
@@ -414,11 +435,22 @@ async function fillPlanningChoices(){
 }
 async function projectContext(){
  const target=$('project-context'),request=++contextRequest;
+ if(target&&state.versionChoices&&['gantt','forecast'].includes(screen)){
+  const {active,latest}=state.versionChoices;
+  const picker=document.createElement('div');
+  picker.className='card project-switch';
+  picker.innerHTML=`<label class="field">Версия плана<select id="plan-selection"><option value="active">V${active} · Действующая</option><option value="latest">V${latest} · Последняя</option></select></label>`+
+   (state.status==='DRAFT'&&screen==='forecast'?'<p>Прогноз черновика не попадает в Reports.</p>':'');
+  target.before(picker);
+  const control=$('plan-selection');
+  control.value=state.version===active?'active':'latest';
+  control.onchange=()=>{selection=control.value;selectedWork=null;void command(async()=>{})};
+ }
  if(!target||!['structure','demand','gantt','conflicts','scenarios','approval'].includes(screen))return;
  try{
   const projects=await api('/api/v1/project-cards');if(request!==contextRequest||!target.isConnected)return;
   target.innerHTML=`<div class="card project-switch"><label class="field">Текущий проект<select id="working-project">${projects.items.map(x=>`<option value="${escape(x.id)}" ${x.id===projectId?'selected':''}>${escape(x.code+' · '+x.name)}</option>`).join('')}</select></label><p class="muted">Все работы, потребности и сроки ниже относятся к этому проекту.</p></div>`;
-  $('working-project').onchange=e=>{projectId=e.target.value;selectedWork=null;void command(async()=>{});};
+  $('working-project').onchange=e=>{projectId=e.target.value;selection='active';selectedWork=null;void command(async()=>{});};
   const budget=plan ? await api('/api/v1/versions/'+plan.id+'/hour-budget') : projects.items.find(p=>p.id===projectId)?.hourBudgetComparison;
   if(request!==contextRequest||!target.isConnected)return;
   if(budget){
@@ -439,7 +471,7 @@ async function ganttScreen(){
  const pid=projectId;
  $('content').innerHTML='<div class="card">Загрузка сроков проекта…</div>';
  try{
-  const v=await api('/api/v1/project-timeline?projectId='+encodeURIComponent(pid));if(screen!=='gantt'||pid!==projectId)return;
+  const v=plan??await api('/api/v1/project-timeline?projectId='+encodeURIComponent(pid));if(screen!=='gantt'||pid!==projectId)return;
   if(!v.items.length){$('content').innerHTML='<div class="card empty"><h2>Работ пока нет</h2><p>Добавьте работы и их даты в декомпозиции — они появятся здесь автоматически.</p>'+link('structure','Добавить работы →')+'</div>';return;}
   const ordered=[];const visit=(parent,depth)=>v.items.filter(x=>x.parentItemId===parent).forEach(x=>{ordered.push({...x,depth});visit(x.id,depth+1)});visit(null,0);
   const first=dayNumber(v.horizonStart),last=dayNumber(v.horizonEnd),days=last-first+1;

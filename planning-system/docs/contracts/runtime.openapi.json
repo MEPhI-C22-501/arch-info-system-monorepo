@@ -19,6 +19,39 @@
       "get": {
         "operationId": "getWorkspace",
         "summary": "getWorkspace",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "selection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "latest"
+              ],
+              "default": "latest",
+              "description": "Для forecast и gantt. Если действующей версии нет, используется последняя."
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Результат",

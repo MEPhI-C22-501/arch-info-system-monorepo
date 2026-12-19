@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from fastapi import HTTPException
 
 def fail(code, message): raise HTTPException(code, message)
@@ -62,6 +62,20 @@ def check_resources(d, availability, other_allocations=()):
     for demand in d['demands']:
         if assigned.get(demand['id'],Decimal(0))!=hours(demand['hours']):fail(422,'Дефицит или превышение потребности')
 
+def forecast_amounts(record):
+    # Old forecasts may store the product of two two-decimal inputs at full precision.
+    # Derive the adjustment from the rounded total and the original budget.
+    if not record or record.get('estimatedTotalCost') is None:
+        return record
+    total=hours(record['estimatedTotalCost'])
+    rounded=total.quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
+    result={**record,'estimatedTotalCost':float(rounded)}
+    if record.get('budgetAdjustment') is not None:
+        budget=(total-hours(record['budgetAdjustment'])).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
+        result['budgetAdjustment']=float(rounded-budget)
+    return result
+
+
 def forecast(tasks, etc, rate=None, baseline=None):
     missing=[]
     actual=sum((hours(t['actualHours']) for t in tasks if not t['isDeleted']),Decimal(0))
@@ -69,6 +83,7 @@ def forecast(tasks, etc, rate=None, baseline=None):
     else:remaining=hours(etc)
     if rate is None:missing.append('RATE')
     cost=(actual+remaining)*hours(rate) if remaining is not None and rate is not None else None
+    if cost is not None:cost=cost.quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
     return {'actualHours':float(actual),'remainingHours':float(remaining) if remaining is not None else None,
             'quality':'PARTIAL' if missing else 'COMPLETE','missingInputs':missing,
             'estimatedTotalCost':float(cost) if cost is not None else None,
