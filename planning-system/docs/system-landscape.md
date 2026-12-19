@@ -1,30 +1,25 @@
 # Интеграционный ландшафт Planning System
 
-## Владение данными
-
-| Данные | Мастер-система |
-|---|---|
-| Проект, декомпозиция, версия плана, сценарий, назначение | Planning System |
-| Задача, статус, история, комментарий, фактические часы | Task Tracker |
-| Пользователь, пароль, сессия, группа | Keycloak |
-| Роль, грейд, календарь и классификатор | Reference Manager |
-| Файл вложения | Object Storage |
-
-## Потоки
+[Документ о месте Planning в монорепозитории](operations/context.md) содержит границы владения, условия обмена и порядок проверки. [ПМИ](operations/pmi.md) описывает ожидаемые изменения у соседей.
 
 ```mermaid
 flowchart LR
-  user["Пользователь"] --> planning["Planning System"]
-  planning -->|"OIDC"| keycloak["Keycloak"]
-  planning <-->|"коды и справочники"| reference["Reference Manager"]
-  planning -->|"проекты, структура, сроки, назначения"| tracker["Task Tracker"]
-  tracker -->|"TaskCreated, TaskChanged, TimeLogged"| planning
-  planning -->|"запрос оповещения"| notify["Notification Service"]
-  notify -->|"результат доставки"| planning
-  planning <-->|"вложения"| storage["Object Storage"]
-  planning -->|"план, прогноз, загрузка"| reporting["Reports"]
+  U["Браузер"] -->|"Команды и фильтры"| PS["Planning System · API и worker"]
+  PS -->|"Проекты, график, XLSX"| U
+  U <-->|"OIDC + PKCE"| KC["Keycloak"]
+  KC -->|"JWKS, токены"| PS
+  RM["Reference Manager"] -->|"HR, НСИ и профили"| PS
+  PS -->|"GET /v1"| RM
+  PS -->|"PUT план, DELETE отзыв"| TT["Task Tracker"]
+  TT -->|"Квитанции, факт, итерации"| PS
+  PS <-->|"Ключ, байты и ответ"| S3["MinIO / S3"]
+  QA["QA"] -->|"GET release-context"| PS
+  PS -->|"Релиз, веха, ссылки на итерации"| QA
+  PS -->|"PlanActivated"| K["Kafka"]
+  K -->|"Запросить обновление"| REP["Reports"]
+  REP -->|"POST exports, GET страницы"| PS
+  PS -->|"Срез портфеля"| REP
+  PS <-->|"Снимки и журнал"| DB[("PostgreSQL Planning")]
 ```
 
-Проекты никогда не импортируются из Task Tracker. После публикации Task Tracker
-хранит внешний идентификатор проекта Planning System. Данные задач передаются в
-Planning System только через API и события.
+Источник — [общий Compose](../../compose.modules.yaml). Отдельная поставка на 8080 использует имитацию TT и локальные файлы. Сервис внешних уведомлений в поставку не входит.

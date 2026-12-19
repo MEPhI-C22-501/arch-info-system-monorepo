@@ -417,7 +417,7 @@
       },
       "post": {
         "operationId": "createProject",
-        "summary": "Проект и первый DRAFT",
+        "summary": "Создать проект без версии плана",
         "description": "R-01/R-02/R-03; бюджет только R-01. Сервер проверяет область и состояние; см. 070/050.",
         "parameters": [
           {
@@ -436,7 +436,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Проект и первый DRAFT",
+            "description": "Создать проект без версии плана",
             "headers": {
               "X-Correlation-Id": {
                 "schema": {
@@ -6240,7 +6240,7 @@
       "post": {
         "operationId": "recordDecision",
         "summary": "Решение текущего раунда",
-        "description": "R-01/H-04 или делегированный R-03; только назначенный согласующий. Сервер проверяет область и состояние; см. 070/050.",
+        "description": "R-01 или R-04 по назначению в списке согласующих. Сервер проверяет область и состояние; см. 070/050.",
         "parameters": [
           {
             "name": "versionId",
@@ -7092,7 +7092,7 @@
       "post": {
         "operationId": "activatePlan",
         "summary": "Атомарная активация",
-        "description": "R-01 или делегированный R-03. Сервер проверяет область и состояние; см. 070/050.",
+        "description": "R-01. Сервер проверяет область и состояние; см. 070/050.",
         "parameters": [
           {
             "name": "versionId",
@@ -7907,7 +7907,7 @@
     "/api/v1/versions/{versionId}/forecasts": {
       "post": {
         "operationId": "calculateForecast",
-        "summary": "Поставить расчёт",
+        "summary": "Рассчитать и вернуть завершённую операцию",
         "description": "R-02/R-03. Сервер проверяет область и состояние; см. 070/050.",
         "parameters": [
           {
@@ -7940,7 +7940,7 @@
         ],
         "responses": {
           "202": {
-            "description": "Поставить расчёт",
+            "description": "Рассчитать и вернуть завершённую операцию",
             "headers": {
               "X-Correlation-Id": {
                 "schema": {

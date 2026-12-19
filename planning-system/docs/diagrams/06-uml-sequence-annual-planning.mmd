@@ -1,21 +1,31 @@
 sequenceDiagram
-  autonumber
-  actor PMO as Планировщик
-  participant PS as Planning System
-  participant RM as Reference Manager
-  participant TT as Task Tracker
-  actor Lead as Ресурсный руководитель
-  actor Head as Руководитель портфеля
-
-  PMO->>PS: Создать проекты и годовой сценарий
-  PS->>RM: Получить роли, грейды и календари
-  RM-->>PS: Справочные значения
-  PMO->>PS: Задать декомпозицию и оценки
-  PS->>PS: Рассчитать потребность, доступность и календарь
-  PS-->>PMO: Конфликты и варианты сценария
-  PMO->>Lead: Направить назначения на согласование
-  Lead-->>PS: Подтвердить доступность
-  PMO->>Head: Направить целевой план
-  Head-->>PS: Утвердить
-  PS->>PS: Зафиксировать базовую линию
-  PS-->>TT: Опубликовать проекты и плановые рамки
+  actor P as Планировщик
+  participant A as Planning API
+  participant DB as PostgreSQL
+  actor R as Ресурсный руководитель
+  actor H as Финальный согласующий
+  P->>A: createProject / Idempotency-Key
+  A->>DB: TX Project + audit
+  DB-->>A: commit
+  A-->>P: 201 + revision
+  P->>A: createVersion с baseVersionId null
+  A->>DB: Первый DRAFT
+  P->>A: saveDraft / If-Match
+  A->>DB: Проверить дерево, даты, часы и revision
+  alt Неверные входы или чужая revision
+    A-->>P: 422 или 412, без частичной записи
+  else Черновик сохранён
+    A-->>P: 200 + новая revision
+    R->>A: Подтвердить доступность и назначения
+    P->>A: submitReview
+    A->>DB: TX freeze contentRevision + reviewRound + reviewers
+    A-->>P: ON_REVIEW
+    H->>A: recordDecision / round / contentRevision
+    alt RETURN с причиной
+      A->>DB: TX решение + DRAFT + audit
+      A-->>P: Требуется доработка и новый раунд
+    else Все обязательные APPROVE
+      A->>DB: TX решение + APPROVED + baseline
+      A-->>H: Утверждено, ещё не активно
+    end
+  end

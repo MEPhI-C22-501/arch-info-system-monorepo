@@ -1,37 +1,23 @@
 flowchart TB
-  browser["Браузер пользователя"]
-  idp["Keycloak"]
-  ext["Смежные системы"]
-
-  subgraph edge["Периметр"]
-    ingress["Ingress / TLS / WAF"]
+  B["Браузер"] -->|"HTTPS"| IN["Ingress / reverse proxy"]
+  subgraph PS["arch-planning-system / Docker host или minikube"]
+    IN -->|"Статика ui/app"| API
+    IN --> API["API Deployment"]
+    API --> DB[("PostgreSQL StatefulSet + PVC")]
+    WORK["Worker Deployment"] --> DB
+    MIG["Migration / seed Job"] --> DB
+    CFG["ConfigMap + Secret"] --> API
+    CFG --> WORK
   end
-
-  subgraph cluster["Контейнерная платформа"]
-    web["Web application"]
-    api["Application API x N"]
-    workers["Workers x N"]
-    observability["Logs, metrics, traces"]
+  subgraph INF["Общие сервисы Infra"]
+    KC["Keycloak + собственная БД"]
+    KF["Kafka + устойчивый log volume"]
+    S3["S3 / бакет Planning System"]
+    OBS["Сбор логов и метрик"]
   end
-
-  subgraph data["Контур данных"]
-    db[("PostgreSQL HA")]
-    broker[("Message Broker")]
-    objects[("Object Storage")]
-    backup[("Encrypted Backup")]
-  end
-
-  browser -->|"HTTPS"| ingress
-  ingress --> web
-  ingress --> api
-  api --> idp
-  api --> db
-  api --> broker
-  workers --> broker
-  workers --> db
-  workers --> objects
-  workers <-->|"TLS"| ext
-  api --> observability
-  workers --> observability
-  db --> backup
-  objects --> backup
+  B --> KC
+  API -->|"JWKS HTTPS"| KC
+  API -->|"S3 HTTPS"| S3
+  WORK -->|"Kafka SASL_SSL"| KF
+  API --> OBS
+  WORK --> OBS

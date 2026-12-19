@@ -14,7 +14,7 @@
     "operations": {
       "POST /api/v1/exports": "c837dd9a0ad80917d0cdf71ca9be290b74f83d800dff13abd9f14b53aab4fadb",
       "GET /api/v1/exports/{batchId}": "8e48886d5bfa65db12e749b88845fe85c091b700aee24fa1929459d6fff0c159",
-      "GET /api/v1/exports/{batchId}/rows": "7c97b31a813483f5b200c3aeb11736afa871cdf15d70c1a5383105827299e3ce"
+      "GET /api/v1/exports/{batchId}/rows": "04afa8be550df13bd0f3fe94e757469765a8bf1403d5610a0b1934b1b8456307"
     }
   },
   "qa": {

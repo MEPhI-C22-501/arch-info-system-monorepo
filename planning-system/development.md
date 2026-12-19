@@ -1,14 +1,12 @@
 # Разработка и запуск
 
+Запуск без Docker требует кодировки UTF-8. В PowerShell задайте `$env:PYTHONUTF8="1"`. Отдельно запустите `python -m server.worker` в той же папке с теми же переменными, включая INTEGRATION_MODE=mock. Без него доставка останется PENDING. На Windows для часового пояса Europe/Moscow нужны данные IANA (пакет tzdata).
+
 ## Поставка и границы
 
-FastAPI + PostgreSQL, контрактные snapshots, idempotency/ETag, CRUD проектов,
-версии/согласование/активация, прогноз, immutable ETL batch, release-context и
-вложения. API соответствует [130](docs/130.api-contracts.md); дополнительные
-ресурсные/UI-маршруты описываются в runtime.openapi.json. 12 экранов сохраняют
-навигацию и оформление [прототипа](ui/prototype/index.html), но обращаются к серверу.
-Фактическая схема БД — migrations/001-schema.sql и 002-baseline-guard.sql,
-нормализованная 24-табличная модель пока целевая, решение — ADR-015.
+FastAPI раздаёт [компактный UI](ui/app/app.js) и объединяет 27 операций основного [OpenAPI](docs/contracts/openapi.json) с 22 операциями [дополнительного](docs/contracts/runtime.openapi.json). Доступны три раздела и до 12 инструментов. [Прототип](ui/prototype/index.html) автономен. Действующие настройки сведены в [руководстве администратора](docs/operations/admin.md).
+
+[storage.py](server/storage.py) создаёт таблицы через SQLAlchemy (описание 001), применяет защиту PostgreSQL [002](migrations/002-baseline-guard.sql) и бюджет часов [003](migrations/003-project-hour-budget.sql). Готовность проверяет версию 3. Таблицы records, request_results, audit и schema_versions хранят снимки и служебные данные. 24 нормализованные таблицы остаются проектным решением.
 
 [Сценарий приёмки](docs/integration-demo.md) использует общий Compose с Keycloak,
 Reference Manager, Task Tracker, QA и Reports. Отдельный Compose Planning запускает
@@ -51,7 +49,7 @@ Unit/API-прогон по умолчанию использует изолир�
 демонстрационную или общую БД. Локальный старт без контейнера из planning-system:
 
 ```sh
-APP_ENV=development AUTH_MODE=demo DATABASE_URL=sqlite:///./planning-dev.db DEMO_SEED=true STORAGE_MODE=local uvicorn server.app:app --port 8080
+APP_ENV=development AUTH_MODE=demo DATABASE_URL=sqlite:///./planning-dev.db DEMO_SEED=true INTEGRATION_MODE=mock STORAGE_MODE=local uvicorn server.app:app --port 8080
 ```
 
 SQLite — запасной dev-режим, не доказательство PostgreSQL locking/trigger.
@@ -71,16 +69,16 @@ scripts/check-prototype.mjs; его результат не подменяет b
 ### Reference Manager: чтение и текущий кадровый кэш
 
 Клиент [reference_manager.py](server/reference_manager.py) соответствует ответу
-RM от 04.11 в #143 и текущему API 1.1.0. Читает employees, assignments,
-positions, org_units, absences с общим readTime, pageSize/pageToken и
+RM от 04.11 в #143. Контракт employee в текущем дереве имеет версию 1.3.0. Адаптер читает profiles и семь коллекций employees, assignments,
+positions, org_units, absences, project_roles, grades с общим readTime, pageSize/pageToken и
 allowDeleted=true. Внешний ключ — numeric id; внутренний ключ PS — employees/{id},
 account_user_id сохраняется отдельно как Keycloak subject. Зарплаты не запрашиваются.
 
-Настройте RM_BASE_URL (HTTPS, заканчивается /v1) и RM_TOKEN либо
+Настройте RM_BASE_URL (HTTPS, заканчивается /v1) и RM_TOKEN (только development) либо
 RM_TOKEN_URL/RM_CLIENT_ID/RM_CLIENT_SECRET для client_credentials. Клиент —
 planning-service, роль RM — reference-hr-reader. Значения выдаются вне Git.
 Для отдельного локального стенда RM разрешены APP_ENV=development,
-RM_LOCAL_HTTP=true и http://localhost:8083/v1. В staging HTTP запрещён.
+RM_LOCAL_HTTP=true и адрес фактического порта RM. В общем демо с хоста доступен http://localhost:8084/v1, из контейнера — http://reference-manager:8080/v1. В staging HTTP запрещён.
 
 Проверка источника без записи в БД PS:
 
@@ -153,7 +151,7 @@ demo-токен (401) и тот же настоящий JWT после исте�
 Оба запускаются отдельным заданием oidc в CI. Локальные credentials и claims
 относятся только к synthetic fixture; реальные HR account IDs ими не заменяются.
 
-Публичный issuer — http://localhost:8081/realms/planning. API читает discovery/JWKS
+Публичный issuer — http://localhost:8081/realms/arch-info-system. API читает discovery/JWKS
 через внутреннее имя keycloak; issuer в metadata и JWT всё равно сравнивается
 с публичным адресом. Для этого добавлены OIDC_DISCOVERY_URL и OIDC_JWKS_URL.
 OIDC_LOCAL_HTTP=true допускает HTTP только при APP_ENV=development и только
@@ -179,14 +177,7 @@ AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY через Secret. Ошибка реал
 возвращает 503, автоматического переключения на mock нет. API отвечает файлом
 после проверки прав, force attachment и nosniff.
 
-TT: INTEGRATION_MODE=real, TT_BASE_URL (HTTPS, включая /api/v1), TT_TOKEN,
-TT_MAPPING_APPROVED=true только после датированного D-01. Кандидат adapter:
-Project/version → PUT /planning/projects/{externalId}, receipt applied/already-applied.
-Факт принимается авторизованным POST /integrations/task-events по 140 с inbox,
-sourceRevision, tombstone. Реальные Kafka payload и нормы соответствия TT требуют
-mapping; этот endpoint не утверждает совместимость внутренних событий TT.
-Worker использует durable PENDING/FAILED и 5 повторов; технический retry не меняет
-baseline. Реальные события и notification DLQ ещё требуют инфраструктурной стыковки.
+В compose.modules.yaml заданы INTEGRATION_MODE=real, TT_BASE_URL с /api/v1, TT_TOKEN_URL, TT_CLIENT_ID и TT_CLIENT_SECRET, TT_MAPPING_APPROVED=true. Без TT_TOKEN_URL адаптер использует TT_TOKEN. Worker делает PUT /planning/projects/{externalId}, проверяет applied/already-applied, при архивировании обрабатывает отзыв DELETE. Пять попыток включают первую. В режиме TT_FACTS_POLL=true факты читаются из /facts каждые 30 с, POST /integrations/task-events вернёт 409 авторизованному отправителю. В альтернативном режиме HTTP-вход принимает четыре типа абсолютных срезов. Kafka передаёт PlanActivated в Reports. [Схема](docs/operations/context.md) показывает получателей.
 
 CURSOR_SECRET на общем стенде — случайный секрет минимум 32 символа.
 ALLOWED_ORIGINS — точные web origins, без wildcard. В production/dev shared
@@ -253,7 +244,7 @@ python planning-system/scripts/check-restore.py --project <имя-compose-наб
 
 В разделе «Портфель и проекты» каждый доступный проект показан отдельной карточкой.
 Поиск по названию/коду, статус проекта и период применяются к карточкам и к кнопке
-«Скачать проекты Excel». Период означает пересечение с горизонтом **последней**
+«Выгрузить по фильтрам · Excel». Период означает пересечение с горизонтом **последней**
 версии плана. Проект без плана не включается, если задан период.
 Форма создания проекта находится над карточками. Выбранный проект сохраняется
 на время сеанса вкладки и восстанавливается после OIDC-входа только при наличии прав.
@@ -352,7 +343,7 @@ GET `/api/v1/downloads/projects.xlsx` без экранных фильтров �
 горизонта плана; детализация содержит все работы выбранных проектов.
 Ограничение — 50 000 строк на лист, права видимости прежние, R-04 общая книга
 проектов недоступна. Пользовательские строки сохраняются текстом, формулы не
-исполняются. В книгу не включаются ставки, бюджеты и закрытые кадровые поля.
+исполняются. В книгу входят бюджет в человеко-часах и сравнение версий. Ставки, денежные суммы и закрытые кадровые поля исключены.
 
 
 ### Цвета действий и персональная выгрузка

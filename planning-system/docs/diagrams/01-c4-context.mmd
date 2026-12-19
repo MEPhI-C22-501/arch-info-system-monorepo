@@ -1,9 +1,17 @@
 flowchart LR
-  user["Пользователи Planning System"] --> ps["Planning System<br/>Проекты, ресурсы, сроки и прогноз"]
-  ps -->|"OIDC"| kc["Keycloak"]
-  ps <-->|"справочники"| ref["Reference Manager"]
-  ps -->|"проекты и плановые рамки"| tt["Task Tracker"]
-  tt -->|"задачи и факт исполнения"| ps
-  ps -->|"запросы оповещений"| ns["Notification Service"]
-  ps <-->|"файлы"| os["Object Storage"]
-  ps -->|"проекции"| rpt["Reports"]
+  U["Браузер"] -->|"Команды и фильтры"| PS["Planning System · API и worker"]
+  PS -->|"Проекты, график, XLSX"| U
+  U <-->|"OIDC + PKCE"| KC["Keycloak"]
+  KC -->|"JWKS, токены"| PS
+  RM["Reference Manager"] -->|"HR, НСИ и профили"| PS
+  PS -->|"GET /v1"| RM
+  PS -->|"PUT план, DELETE отзыв"| TT["Task Tracker"]
+  TT -->|"Квитанции, факт, итерации"| PS
+  PS <-->|"Ключ, байты и ответ"| S3["MinIO / S3"]
+  QA["QA"] -->|"GET release-context"| PS
+  PS -->|"Релиз, веха, ссылки на итерации"| QA
+  PS -->|"PlanActivated"| K["Kafka"]
+  K -->|"Запросить обновление"| REP["Reports"]
+  REP -->|"POST exports, GET страницы"| PS
+  PS -->|"Срез портфеля"| REP
+  PS <-->|"Снимки и журнал"| DB[("PostgreSQL Planning")]
