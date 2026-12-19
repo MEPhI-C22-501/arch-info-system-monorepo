@@ -6,8 +6,7 @@
 - Task Tracker является мастер-системой задач и факта их исполнения.
 - Keycloak используется как готовый компонент аутентификации; отдельный сервис входа
   не создается.
-- Интеграции с авторизацией, справочниками, оповещениями, вложениями и Task Tracker
-  входят в первую версию.
+- Взаимодействия с Keycloak, HR, TT, QA, Reports и S3 определяет [общий Compose](../../compose.modules.yaml). Уведомления остаются требованием FR-14.
 - Утвержденная версия плана неизменна.
 - Обмен выполняется через версионированные API и идемпотентные события.
 
@@ -15,50 +14,31 @@
 
 ```mermaid
 flowchart LR
-  user["Пользователи Planning System"] --> ps["Planning System<br/>Проекты, ресурсы, сроки и прогноз"]
-  ps -->|"OIDC"| kc["Keycloak"]
-  ps <-->|"справочники"| ref["Reference Manager"]
-  ps -->|"проекты и плановые рамки"| tt["Task Tracker"]
-  tt -->|"задачи и факт исполнения"| ps
-  ps -->|"запросы оповещений"| ns["Notification Service"]
-  ps <-->|"файлы"| os["Object Storage"]
-  ps -->|"проекции"| rpt["Reports"]
+  U["Браузер"] -->|"Команды и фильтры"| PS["Planning System · API и worker"]
+  PS -->|"Проекты, график, XLSX"| U
+  U <-->|"OIDC + PKCE"| KC["Keycloak"]
+  KC -->|"JWKS, токены"| PS
+  RM["Reference Manager"] -->|"HR, НСИ и профили"| PS
+  PS -->|"GET /v1"| RM
+  PS -->|"PUT план, DELETE отзыв"| TT["Task Tracker"]
+  TT -->|"Квитанции, факт, итерации"| PS
+  PS <-->|"Ключ, байты и ответ"| S3["MinIO / S3"]
+  QA["QA"] -->|"GET release-context"| PS
+  PS -->|"Релиз, веха, ссылки на итерации"| QA
+  PS -->|"PlanActivated"| K["Kafka"]
+  K -->|"Запросить обновление"| REP["Reports"]
+  REP -->|"POST exports, GET страницы"| PS
+  PS -->|"Срез портфеля"| REP
+  PS <-->|"Снимки и журнал"| DB[("PostgreSQL Planning")]
 ```
 
 ## 3. C4 Containers
 
-```mermaid
-flowchart TB
-  web["Web application"] --> api["Application API"]
-  api --> core["Planning Core<br/>Проекты, версии, календарь"]
-  api --> resource["Resource Planning<br/>Доступность и назначения"]
-  core --> forecast["Forecast Engine<br/>Скользящий прогноз и сценарии"]
-  api --> attach["Attachment Component"]
-  api --> notify["Notification Component"]
-  core --> db[("PostgreSQL")]
-  resource --> db
-  forecast --> db
-  attach --> storage[("Object Storage")]
-  integration["Integration Worker"] --> db
-  integration --> broker[("Message Broker")]
-  notify --> broker
-```
+FastAPI раздаёт статику ui/app и обслуживает /api/v1. Worker из того же образа отвечает за интеграции. Службы используют собственную PostgreSQL и приватный бакет. [Схема развёртывания](165.deployment-diagram.md).
 
 ## 4. Компоненты Planning Core
 
-```mermaid
-flowchart LR
-  portfolio["Portfolio<br/>Проекты и приоритеты"] --> version["Plan Version<br/>Версии и baseline"]
-  version --> schedule["Scheduling<br/>Даты и зависимости"]
-  schedule --> capacity["Capacity<br/>Роли, грейды и назначения"]
-  schedule --> forecast["Forecast<br/>Остаток и корректировки"]
-  version --> approval["Approval<br/>Решения"]
-  version --> publication["Publication<br/>Передача проектов в Task Tracker"]
-  progress["Task Progress<br/>События задач"] --> forecast
-  progress --> notification["Notification<br/>Оповещения"]
-  attachment["Attachment<br/>Метаданные файлов"] --> portfolio
-  attachment --> version
-```
+[Схема компонентов](150.component-diagram.md) показывает транзакции команд и расчёт в API, хранение и отдельные фоновые процессы. Границы обмена описаны в [операционном документе](operations/context.md).
 
 ## 5. Доменная модель
 
@@ -116,18 +96,8 @@ classDiagram
 
 ## 6. Интеграционные события
 
-Исходящие: `ProjectCreated`, `ProjectChanged`, `PlanActivated`,
-`AllocationChanged`, `RemainingForecastChanged`, `BudgetAdjustmentChanged`,
-`NotificationRequested`.
-
-Входящие: `TaskCreated`, `TaskChanged`, `TaskCommented`, `TimeLogged`,
-`NotificationDelivered`, `ReferenceItemChanged`.
-
-Каждое событие содержит `eventId`, `eventType`, `occurredAt`, `producer`,
-`schemaVersion`, `correlationId` и идентификатор проекта Planning System.
+При активации API сохраняет публикацию TT и сигнал PlanActivated в одной транзакции с версией. Worker независимо обрабатывает доставку в TT и Kafka. Запрос прогноза выполняется синхронно. Остальные схемы [каталога](135.event-catalog.md) включают целевые события и альтернативный HTTP-вход.
 
 ## 7. Развертывание
 
-Система использует общую инфраструктуру проекта: Keycloak, PostgreSQL, брокер
-сообщений, Object Storage, централизованные журналы, метрики и трассировку. Секреты
-задаются средствами среды развертывания и не хранятся в репозитории.
+[Руководство администратора](operations/admin.md) различает автономное демо, OIDC, общий Compose и minikube. В конфигурации разработки есть тестовые значения. Для внешнего контура задайте собственные секреты.

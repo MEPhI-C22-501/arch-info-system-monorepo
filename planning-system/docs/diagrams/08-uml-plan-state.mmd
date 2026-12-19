@@ -5,10 +5,6 @@ stateDiagram-v2
   ON_REVIEW --> APPROVED: все обязательные решения получены
   APPROVED --> ACTIVE: ввести в действие
   ACTIVE --> SUPERSEDED: активирована новая версия
-  DRAFT --> ARCHIVED: отменить черновик
-  APPROVED --> ARCHIVED: отменить до активации
-  SUPERSEDED --> ARCHIVED: завершить срок хранения online
-  ARCHIVED --> [*]
 
   note right of APPROVED
     Содержимое версии неизменяемо.

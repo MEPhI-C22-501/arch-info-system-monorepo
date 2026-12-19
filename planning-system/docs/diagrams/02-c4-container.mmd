@@ -1,14 +1,18 @@
 flowchart TB
-  web["Web application"] --> api["Application API"]
-  api --> core["Planning Core<br/>Проекты, версии, календарь"]
-  api --> resource["Resource Planning<br/>Доступность и назначения"]
-  core --> forecast["Forecast Engine<br/>Скользящий прогноз и сценарии"]
-  api --> attach["Attachment Component"]
-  api --> notify["Notification Component"]
-  core --> db[("PostgreSQL")]
-  resource --> db
-  forecast --> db
-  attach --> storage[("Object Storage")]
-  integration["Integration Worker"] --> db
-  integration --> broker[("Message Broker")]
-  notify --> broker
+  U["Браузер"] --> A["FastAPI · права и проверка входа"]
+  A --> V["Проект и версия"]
+  V --> R["Ресурсы, даты, FS"]
+  R --> D[("PostgreSQL")]
+  A --> F["Расчёт прогноза по команде"]
+  F <--> D
+  V -->|"Активация"| P["Publication и outbox"]
+  P --> D
+  D <--> W["Worker"]
+  W <-->|"Публикация, отзыв и факт"| TT["Task Tracker"]
+  RM["Reference Manager"] -->|"Кэш"| W
+  W -->|"PlanActivated"| K["Kafka"]
+  K --> E["Reports ETL"]
+  E <-->|"Партия, страницы"| A
+  A <-->|"Объекты"| S["S3"]
+  Q["QA"] <-->|"Контекст релиза"| A
+  A <-->|"Итерации"| TT

@@ -1,5 +1,7 @@
 # Реестр межкомандного принятия
 
+**Действующая конфигурация.** Срез 8333811 описан в [матрице обмена](020.system-context.md) и [схеме](operations/context.md). В общем Compose активны PUT/DELETE и опрос TT, получение HR, чтение QA, Kafka PlanActivated и загрузчик Reports. Закрытие договорённости сторон, результаты прежних прогонов и наличие кода фиксируются раздельно. Датированные записи ниже относятся к указанным проверкам.
+
 Актуализировано 06.12.2026 по реализации ветки и [приёмочному сценарию](integration-demo.md). Историческая база `2a4bbfb`, замечания
 [PR #196](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/pull/196),
 [Reports от 28.11](https://github.com/MEPhI-C22-501/arch-info-system-monorepo/issues/147#issuecomment-7237569254).

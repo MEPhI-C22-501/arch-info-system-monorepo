@@ -1,11 +1,30 @@
-flowchart LR
-  portfolio["Portfolio<br/>Проекты и приоритеты"] --> version["Plan Version<br/>Версии и baseline"]
-  version --> schedule["Scheduling<br/>Даты и зависимости"]
-  schedule --> capacity["Capacity<br/>Роли, грейды и назначения"]
-  schedule --> forecast["Forecast<br/>Остаток и корректировки"]
-  version --> approval["Approval<br/>Решения"]
-  version --> publication["Publication<br/>Передача проектов в Task Tracker"]
-  progress["Task Progress<br/>События задач"] --> forecast
-  progress --> notification["Notification<br/>Оповещения"]
-  attachment["Attachment<br/>Метаданные файлов"] --> portfolio
-  attachment --> version
+flowchart TB
+  UI["Web UI / HTML, CSS, JavaScript"] -->|"REST JSON / Bearer"| EDGE
+  subgraph API["FastAPI / Python 3.12"]
+    EDGE["HTTP contracts / JWT / scopes"] --> PORT["Portfolio / Project"]
+    EDGE --> PLAN["PlanVersion / Approval"]
+    EDGE --> CAP["Capacity / Scheduling"]
+    EDGE --> ATT["Attachment service"]
+    EDGE --> PROJ["Read projections / Exports"]
+    EDGE --> FC["Forecast / синхронный расчёт"]
+    PLAN --> CAP
+    PORT --> REPO["SQLAlchemy / transactions / audit"]
+    PLAN --> REPO
+    CAP --> REPO
+    FC --> REPO
+    ATT --> REPO
+    PROJ --> REPO
+  end
+  subgraph WORK["Worker / Python 3.12"]
+    INT["Публикация планов / retry / receipt"] --> REPO
+  end
+  REPO -->|"psycopg / SQL"| DB[("PostgreSQL")]
+  ATT -->|"boto3 / S3 HTTPS"| S3["Private bucket"]
+  INT -->|"HTTP; mock только dev"| TT["Task Tracker"]
+  EDGE -->|"PyJWT / JWKS HTTPS"| KC["Keycloak"]
+  RM["Reference Manager"] --> INT
+  INT -->|"PlanActivated"| K["Kafka"]
+  K --> REP["Reports"]
+  REP <-->|"ETL"| PROJ
+  QA["QA"] <-->|"release-context"| PROJ
+  PROJ <-->|"Итерации"| TT
