@@ -161,8 +161,16 @@ async function start(){
  const config=await (await fetch('/auth/config')).json();authMode=config.mode;oidcConfig=config;
  if(authMode==='demo'){token='demo-R-02';const remembered=sessionStorage.getItem('planning-project');if(remembered){const projects=await api('/api/v1/project-cards');if(projects.items.some(p=>p.id===remembered))projectId=remembered;}await refresh();return}
  $('role').hidden=true;
+ $('role-label').hidden=true;
+ $('switch-user').onclick=()=>confirmAction('Сменить пользователя?',
+  'Несохранённые изменения будут потеряны. Откроется форма входа Keycloak.',()=>{
+   sessionStorage.removeItem('planning-project');
+   // Reload the document to discard the previous user's in-memory tokens and data.
+   location.replace('/?switchUser=1');
+  });
  const url=new URL(location.href);const code=url.searchParams.get('code');
  if(code){
+  $('switch-user').hidden=false;
   if(url.searchParams.get('state')!==sessionStorage.getItem('oidc-state'))throw Error('Неверный state входа');
   const verifier=sessionStorage.getItem('oidc-verifier');sessionStorage.removeItem('oidc-state');sessionStorage.removeItem('oidc-verifier');
   const r=await fetch(config.tokenEndpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:config.clientId,redirect_uri:location.origin+'/',code,code_verifier:verifier})});
@@ -173,7 +181,9 @@ async function start(){
  const verifier=encode(bytes),stateId=crypto.randomUUID(),challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
  sessionStorage.setItem('oidc-verifier',verifier);sessionStorage.setItem('oidc-state',stateId);
  const login=new URL(config.authorizationEndpoint);login.search=new URLSearchParams({client_id:config.clientId,response_type:'code',scope:'openid',redirect_uri:location.origin+'/',state:stateId,code_challenge:challenge,code_challenge_method:'S256'});
- location.assign(login);
+ // Request fresh credentials even if the browser has a Keycloak SSO cookie.
+ if(url.searchParams.get('switchUser')==='1')login.searchParams.set('prompt','login');
+ location.replace(login);
 }
 
 async function portfolioScreen(){
