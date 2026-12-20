@@ -62,6 +62,38 @@ def test_finish_requires_future_confirmed_capacity(client):
     assert forecast_finish(active, 6, '2026-10-04', availability, [active['allocations'][0]]) is None
 
 
+def test_tracker_title_follows_project_even_when_snapshot_digest_is_unchanged(client):
+    import json
+    activate(client)
+    project = call(client, 'GET', f'projects/{PID}')
+    root = dict(id=str(uuid4()), type='PROJECT', externalId=PID, title=project['name'], version=7)
+    writes = []
+
+    def handle(request):
+        if request.method == 'GET':
+            return httpx.Response(200, json=dict(items=[root], page=1, totalPages=1, total=1))
+        assert request.method == 'PUT' and request.url.path.endswith(f'/projects/{PID}/title')
+        writes.append(json.loads(request.content))
+        return httpx.Response(409 if len(writes) == 1 else 204)
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as tt:
+        def poll():
+            worker.refresh_project_facts(tt, 'https://tracker.example.test/api/v1', {}, PID, PORT)
+        poll()
+        assert not writes
+        with db.engine.begin() as c:
+            data = db.find(c, 'project', PID)['data']
+            db.put(c, 'project', {**data, 'name': 'Project 555'}, PORT, PID)
+        poll()
+        poll()
+        assert writes == [{'title': 'Project 555', 'version': 7}] * 2
+        root.update(title='Project 555', version=8)
+        poll()
+        root.update(title='Historical', planningRetired=True)
+        poll()
+        assert len(writes) == 2
+
+
 def test_tracker_poll_corrects_and_marks_missing_without_replaying_old_data(client):
     path = 'https://tracker.example.test/api/v1'
     task = {'id': str(uuid4()), 'type': 'TASK', 'externalId': stable('logical-feature'),

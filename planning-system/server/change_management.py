@@ -117,7 +117,8 @@ def projection(c,v,portfolio):
                 if len(grouped)>1:task['title']+=' — '+people.get(employee,{}).get('displayName',employee)
                 tasks.append(task)
         epics.append(dict(externalId=epic['logicalItemId'],title=epic['name'],startDate=epic['start'],dueDate=epic['finish'],tasks=tasks))
-    document=dict(version=v['versionNumber'],title=v['name'],startDate=v['horizonStart'],dueDate=v['horizonEnd'],epics=epics)
+    project_name = db.find(c, 'project', pid)['data']['name']
+    document=dict(version=v['versionNumber'],title=project_name,startDate=v['horizonStart'],dueDate=v['horizonEnd'],epics=epics)
     prior={}
     if pubs:
         from .worker import tt_payload

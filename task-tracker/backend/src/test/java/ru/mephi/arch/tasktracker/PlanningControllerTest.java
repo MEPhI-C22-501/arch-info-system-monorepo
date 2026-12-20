@@ -101,8 +101,24 @@ class PlanningControllerTest {
             assertEquals(local.get("id").equals(row.get("id")) ? null : "task-1", row.get("externalId"));
         }
     }
+    @Test void renameUsesCardVersionAndPreservesOperationalFieldsAndPublication() {
+        var project = (UUID)publish(plan(1)).get("id");
+        tx.executeWithoutResult(s -> update.execute(project, Map.of("plannedHours", "4.50"), "lead", null));
+        var version = ((Number)items.raw(project).get("version")).longValue();
+        var rename = Map.<String,Object>of("title", "Project 555", "version", version);
+        tx.executeWithoutResult(s -> controller.renameProject("external-project", rename));
+        assertThrows(ApiException.class, () -> tx.executeWithoutResult(s -> controller.renameProject("external-project", rename)));
+        assertEquals("already-applied", publish(plan(1)).get("status"));
+        assertEquals("Project 555", items.view(project).get("title"));
+        assertEquals(new java.math.BigDecimal("4.50"), items.view(project).get("plannedHours"));
+        assertThrows(ApiException.class, () -> controller.renameProject("external-project",
+                Map.of("title","Other","version",version+1,"assigneeId","other")));
+        tx.execute(s -> controller.retire("external-project", 2));
+        assertThrows(ApiException.class, () -> controller.renameProject("external-project", rename));
+    }
     @Test void onlyPlanningServiceCanPublishOrRetire() {
         when(access.clientRole("planning-service")).thenReturn(false);
+        assertThrows(ApiException.class,()->controller.renameProject("external-project",Map.of("title","New","version",1)));
         assertThrows(ApiException.class,()->publish(plan(1)));
         assertThrows(ApiException.class,()->controller.retire("external-project",2));
         assertThrows(ApiException.class,()->controller.facts("external-project",Map.of()));

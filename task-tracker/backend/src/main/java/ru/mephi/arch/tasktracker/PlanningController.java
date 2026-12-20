@@ -139,6 +139,25 @@ public class PlanningController {
     private Map<String,Object> receipt(String external,Object id,long version,String status) {
         return Map.of("id",id,"externalProjectId",external,"version",version,"status",status);
     }
+    // The project can be renamed independently of a frozen plan publication.
+    @PutMapping("/{externalId}/title") @Transactional
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void renameProject(@PathVariable String externalId, @RequestBody Map<String,Object> body) {
+        authorize();
+        if (!body.keySet().equals(Set.of("title", "version")) || !(body.get("title") instanceof String))
+            throw ApiException.invalid("title", "invalid_payload");
+        var fields = Map.<String,Object>of("title", Values.str(body, "title", true),
+                "version", Values.version(body.get("version")));
+        lock(externalId);
+        var rows = publication(externalId);
+        if (rows.isEmpty() || Boolean.TRUE.equals(rows.getFirst().get("retired")))
+            throw ApiException.missing("externalId");
+        var id = (UUID) rows.getFirst().get("work_item_id");
+        db.queryForObject("SELECT set_config('app.planning_write','true',true)", String.class);
+        update.execute(id, fields, access.subject(), "planning-system");
+        db.queryForObject("SELECT set_config('app.planning_write','false',true)", String.class);
+    }
+
     @DeleteMapping("/{externalId}") @Transactional
     public Object retire(@PathVariable String externalId,@RequestParam long version) {
         authorize(); lock(externalId); version(version);

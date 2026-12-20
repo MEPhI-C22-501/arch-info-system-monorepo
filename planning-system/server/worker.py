@@ -165,6 +165,7 @@ def execution_row(row, logical_id, employee):
 def refresh_project_facts(client, base, headers, project_id, portfolio_id):
     with db.engine.connect() as c:
         prior = db.find(c, 'tracker_poll', project_id)
+        project = db.find(c, 'project', project_id)
     response = client.get(f'{base}/planning/projects/{project_id}/snapshot', headers=headers)
     response.raise_for_status()
     data = response.json()
@@ -172,6 +173,19 @@ def refresh_project_facts(client, base, headers, project_id, portfolio_id):
     if (data['page'] != 1 or data['totalPages'] > 1 or len(rows) != data['total']
             or len(rows) != len({row['id'] for row in rows})):
         raise ValueError('Incomplete TT snapshot')
+
+    # A Planning rename does not change the TT digest. Check even on an unchanged snapshot.
+    if project and project['data']['status'] == 'ACTIVE':
+        name = project['data']['name'].strip()
+        root = next((r for r in rows if r['type'] == 'PROJECT' and r.get('externalId') == project_id
+                     and not r.get('planningRetired')), None)
+        if root and root['title'] != name:
+            try:
+                client.put(f'{base}/planning/projects/{project_id}/title', headers=headers,
+                           json={'title': name, 'version': root['version']}, timeout=3).raise_for_status()
+            except httpx.HTTPError as error:
+                # Retry on the next snapshot, without interrupting the reverse flow of actuals.
+                log.warning('Project title sync failed project=%s type=%s', project_id, type(error).__name__)
 
     # Skip identical trees without locking the command path. Refresh the replacement
     # freshness marker at least twice per minute even if nothing changed.

@@ -102,6 +102,20 @@ def test_demand_change_invalidates_only_related_confirmations(client):
     assert saved['allocations'][0]['status']=='PROPOSED'
 
 
+def test_tracker_project_keeps_project_name_across_plan_versions(client):
+    project = call(client, 'GET', f'projects/{PID}')
+    first = activate(client)
+    second = call(client, 'POST', f'projects/{PID}/changes', {})
+    assert first['name'] != second['name'] and first['name'] != project['name']
+    with db.engine.connect() as c:
+        publication = db.all_rows(c, 'publication', project=PID)[0]['data']
+        assert publication['plan']['name'] == first['name']
+        assert publication['trackerDocument']['title'] == project['name']
+        document, _, _ = projection(c, second, PORT)
+        assert document['title'] == project['name']
+        assert document['version'] == second['versionNumber']
+
+
 def test_outage_and_worker_restart_retries_frozen_document(client,monkeypatch):
     import httpx
     from server import worker
