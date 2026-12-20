@@ -32,7 +32,7 @@ def register(app):
                 return
             def complete(body,portfolio,project_id=None,status=200):
                 c.execute(db.requests.insert().values(id=request_id,fingerprint=fingerprint,status=status,body=body,portfolio_id=portfolio,project_id=project_id))
-                c.execute(db.audit.insert().values(id=db.uid(),subject=a.subject,project_id=project_id,action=req.scope['route'].path,occurred_at=db.now(),details={'correlationId':req.state.correlation,'path':req.url.path}))
+                c.execute(db.audit.insert().values(id=db.uid(),subject=a.subject,project_id=project_id,action=req.scope['route'].path,occurred_at=db.now(),details={'effectiveRole':getattr(req.state,'effective_role',None),'correlationId':req.state.correlation,'path':req.url.path}))
                 return body
             yield c,None,complete
 
@@ -44,7 +44,7 @@ def register(app):
         allowed(a, ['R-01','R-02','R-03','R-04','R-05','R-06'])
         with db.engine.begin() as c:
             name = person_name(c,a.subject,not hr_required())
-        return {'displayName':name,'subject':a.subject,'roles':sorted(a.roles),'portfolios':sorted(a.portfolios),'projects':sorted(a.projects),'scopes':sorted(a.scopes)}
+        return {'superadmin':a.superadmin,'displayName':name,'subject':a.subject,'roles':sorted(a.roles),'portfolios':sorted(a.portfolios),'projects':sorted(a.projects),'scopes':sorted(a.scopes)}
 
     @app.get('/api/v1/workspace')
     def workspace(req:Request):
@@ -270,5 +270,7 @@ def register(app):
             if any(r['data']['code']==b['code'] for r in db.all_rows(c,'program',pid)):fail(409,'Код программы занят')
             return complete(save(c,'program',{'id':db.uid(),'portfolioId':pid,'revision':1,'status':'ACTIVE',**b},a,pid),pid,status=201)
 
+    from .inspector import register_inspector
+    register_inspector(app)
     from .ui_features import register as register_features
     register_features(app,command_tx)

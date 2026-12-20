@@ -647,7 +647,7 @@ async def contract_handler(req:Request,definition):
                 row=c.execute(select(db.records).where(db.records.c.id==identifier)).mappings().first()
                 if row:scope_id=row['portfolio_id'];object_project=row['project_id']
             c.execute(db.requests.insert().values(id=request_key,fingerprint=fingerprint,status=code,body=result,portfolio_id=scope_id,project_id=object_project))
-            c.execute(db.audit.insert().values(id=db.uid(),subject=a.subject,project_id=result.get('projectId'),action=op,occurred_at=db.now(),details={'objectId':result.get('id'),'correlationId':req.state.correlation}))
+            c.execute(db.audit.insert().values(id=db.uid(),subject=a.subject,project_id=result.get('projectId'),action=op,occurred_at=db.now(),details={'effectiveRole':getattr(req.state,'effective_role',None),'objectId':result.get('id'),'correlationId':req.state.correlation}))
         headers={}
         if 'revision' in result:headers['ETag']=f'"{result["revision"]}"'
         elif op=='getAttachment':headers['ETag']=f'"{db.find(c,"attachment",result["id"])["revision"]}"'

@@ -38,7 +38,8 @@ function nav(){
  const secondary=tabs.find(x=>x[1].includes(screen))[1];
  $('section-tools').hidden=secondary.length<2;
  $('section-tools').innerHTML=secondary.map(id=>`<a href="#${id}" ${screen===id?'aria-current="page"':''}>${id==='people'?'Каталог':screens.find(x=>x[0]===id)[1]}</a>`).join('');
- $('role').value=state.role;
+ $('role').value=state.identity?.superadmin?'R-07':state.role;
+ adminControls();
  $('inbox').hidden=true;$('bell').setAttribute('aria-expanded','false');
  document.body.dataset.view=screen;
 }
@@ -80,6 +81,7 @@ async function api(path,method='GET',body=null,revision=null){
  const headers={Authorization:'Bearer '+token};
  if(method!=='GET'){headers['Idempotency-Key']=crypto.randomUUID();if(revision!==null)headers['If-Match']='"'+revision+'"'}
  if(body!==null && !(body instanceof FormData))headers['Content-Type']='application/json';
+ if(accessMode)headers['X-Planning-Role']=accessMode;
  const response=await fetch(path,{method,headers,body:body===null?null:body instanceof FormData?body:JSON.stringify(body)});
  if(!response.ok){const error=await response.json().catch(()=>({message:'Ошибка сервера'}));throw Object.assign(Error(error.message||error.detail||'Ошибка '+response.status),{status:response.status})}
  return response.headers.get('content-type')?.includes('json')?response.json():response;
@@ -172,7 +174,7 @@ document.addEventListener('click',e=>{
 $('role').onchange=async e=>{
  if(authMode!=='demo')return;
  contextRequest++;
- token='demo-'+e.target.value;
+ accessMode='';token='demo-'+e.target.value;
  await refresh().catch(e=>showProblem(e));
 };
 $('reset').hidden=true;

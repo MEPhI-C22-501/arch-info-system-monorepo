@@ -242,7 +242,7 @@ function directory(){
  const box=$('directory');
  const from=rangeStart||todayMSK(),to=rangeEnd||plusDay(from,6);
  const user=overview.people.find(x=>x.id===memberId);
- box.innerHTML=`<div class="actions">${user?'<button data-member="">← Все сотрудники</button>':'<input id="find-person" type="search" aria-label="Поиск сотрудников" placeholder="ФИО, роль или грейд">'}<label>С <input type="date" id="people-a" value="${from}"></label><label>По <input type="date" id="people-b" value="${to}"></label>${periods('people-a','people-b')}</div><p>Последние версии доступных проектов, включая черновики. В ячейках — назначено / доступно, ч. Знак «?» означает, что норма неизвестна.</p><div id="profiles"></div>`;
+ box.innerHTML=`<div class="actions">${user?'<button data-member="">← Все сотрудники</button>':'<input id="find-person" type="search" aria-label="Поиск сотрудников" placeholder="ФИО, роль или грейд">'}<label>С <input type="date" id="people-a" value="${from}"></label><label>По <input type="date" id="people-b" value="${to}"></label>${periods('people-a','people-b')}</div><p>Последние версии доступных проектов, включая черновики. ${overview.availability.some(x=>x.calendarCode==='training-5x2')?'Есть учебные нормы 5×2. ':''} В ячейках — назначено / доступно, ч. Знак «?» означает, что норма неизвестна.</p><div id="profiles"></div>`;
  const draw=()=>{
   const a=$('people-a').value,b=$('people-b').value,panel=$('profiles');
   if(!a||!b||b<a){panel.textContent='Выберите даты в порядке от начала к окончанию.';return}

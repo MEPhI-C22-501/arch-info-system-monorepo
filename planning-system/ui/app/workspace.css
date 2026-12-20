@@ -83,3 +83,10 @@ main [type=date]{min-width:132px}
 #profiles h2{margin-top:22px}
 #profiles input[type=number]{width:90px}
 #profiles .heat button{min-width:60px}
+#db-panel{position:fixed;inset:0 0 0 auto;z-index:30;width:min(460px,96vw);padding:18px;background:white;box-shadow:-8px 0 25px #152c3e21;overflow:auto}
+#db-panel details{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#db-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5fb;padding:12px}
+#db-panel select{max-width:100%}
+#access-label{font-weight:600;color:#9b4300}
+#access-label[hidden],#inspect[hidden],#db-panel[hidden]{display:none}
+@media(min-width:1200px){body:has(#db-panel:not([hidden])) .shell{margin-right:460px}}
