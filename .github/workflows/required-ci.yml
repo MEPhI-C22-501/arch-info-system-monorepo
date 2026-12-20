@@ -1,0 +1,100 @@
+name: PR verification
+
+# A single, unfiltered status for main. Module workflows retain their own paths.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  actions: read
+
+concurrency:
+  group: required-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  all-ci:
+    name: All CI checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # No checkout or execution of PR code. Look at workflow results, not just
+      # the jobs already started (a later job can still fail).
+      - name: Wait for the workflows on this PR revision
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          import json
+          import os
+          import subprocess
+          import time
+
+          env = os.environ
+          sha = env["PR_SHA"]
+          current = int(env["GITHUB_RUN_ID"])
+          url = f"repos/{env['GITHUB_REPOSITORY']}/actions/runs?head_sha={sha}&per_page=100"
+          print(f"Checking PR #{env['PR_NUMBER']} at {sha}", flush=True)
+
+          def workflows():
+              data = json.loads(subprocess.check_output(["gh", "api", url], timeout=30))
+              runs = data["workflow_runs"]
+              if len(runs) != data["total_count"]:
+                  raise SystemExit("Incomplete workflow list, refusing to approve")
+              own = next((r for r in runs if r["id"] == current), None)
+              if not own:
+                  return None  # The Actions API may not have indexed this run yet.
+
+              latest = {}
+              for run in runs:
+                  if run["workflow_id"] == own["workflow_id"] or run["head_sha"] != sha:
+                      continue
+                  if run["event"] not in ("pull_request", "push"):
+                      continue
+                  if run["head_branch"] != env["HEAD_BRANCH"]:
+                      continue
+                  if str((run["head_repository"] or {}).get("id")) != env["HEAD_REPO_ID"]:
+                      continue
+                  prs = run["pull_requests"]
+                  if run["event"] == "pull_request" and prs:
+                      if not any(str(pr["number"]) == env["PR_NUMBER"] for pr in prs):
+                          continue
+                  # Reopening a PR can start a new run for the same SHA.
+                  key = (run["workflow_id"], run["event"])
+                  if key not in latest or run["run_number"] > latest[key]["run_number"]:
+                      latest[key] = run
+              return latest
+
+          # Wait for the set of runs to settle. Never pass an API error or timeout.
+          previous = None
+          stable = 0
+          while True:
+              runs = workflows()
+              if runs is None:
+                  time.sleep(10)
+                  continue
+              snapshot = {k: (r["id"], r["run_attempt"], r["status"], r["conclusion"])
+                          for k, r in runs.items()}
+              stable = stable + 1 if snapshot == previous else 0
+              if not stable:
+                  for r in runs.values():
+                      print(r["path"], r["event"], r["conclusion"] or r["status"], r["html_url"], flush=True)
+              previous = snapshot
+              if stable >= 2 and all(r["status"] == "completed" for r in runs.values()):
+                  break
+              time.sleep(15)
+
+          failed = [r for r in runs.values() if r["conclusion"] != "success"]
+          with open(env["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print(f"### CI · {sha[:12]}", file=summary)
+              if not runs:
+                  print("No other workflows triggered for this revision.", file=summary)
+              for r in runs.values():
+                  print(f"- [{r['path']}]({r['html_url']}) · {r['event']} · {r['conclusion']}", file=summary)
+          if failed:
+              raise SystemExit(f"{len(failed)} unsuccessful workflow(s). Retry this check after fixing them.")
