@@ -102,6 +102,25 @@ def test_demand_change_invalidates_only_related_confirmations(client):
     assert saved['allocations'][0]['status']=='PROPOSED'
 
 
+def test_standalone_feature_keeps_its_assignment_and_stable_tracker_parent(client):
+    version = call(client, 'GET', f'versions/{VID}')
+    feature = next(i for i in version['items'] if i['type'] == 'FEATURE')
+    feature['parentItemId'] = None
+    version['items'] = [feature]
+    with db.engine.connect() as c:
+        doc, bindings, _ = projection(c, version, PORT)
+        epic, = doc['epics']
+        task, = epic['tasks']
+        assert epic['title'] == 'Работы без эпика'
+        assert task['title'] == feature['name'] and task['assigneeId']
+        assert task['plannedHours'] == version['allocations'][0]['hours']
+        assert bindings[0]['logicalItemId'] == feature['logicalItemId']
+        version['versionNumber'] += 1
+        later, _, _ = projection(c, version, PORT)
+        assert later['epics'] == doc['epics']
+        assert feature['parentItemId'] is None
+
+
 def test_tracker_project_keeps_project_name_across_plan_versions(client):
     project = call(client, 'GET', f'projects/{PID}')
     first = activate(client)

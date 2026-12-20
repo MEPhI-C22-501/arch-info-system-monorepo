@@ -48,6 +48,27 @@ def version_diff(base,v):
                 finishBefore=max((x['finish'] for x in old.values()),default=None),finishAfter=max((x['finish'] for x in new.values()),default=None))
 
 
+def tracker_groups(plan):
+    """Keep the plan intact while giving every feature a parent in Task Tracker."""
+    items = {item['id']: item for item in plan['items']}
+    groups = defaultdict(list)
+    for work in items.values():
+        if work['type'] != 'FEATURE':
+            continue
+        parent = items.get(work['parentItemId'])
+        while parent and parent['type'] != 'EPIC':
+            parent = items.get(parent['parentItemId'])
+        groups[parent['id'] if parent else None].append(work)
+    for item in items.values():
+        if item['type'] == 'EPIC':
+            yield item, groups[item['id']]
+    if groups[None]:
+        works = groups[None]
+        yield dict(logicalItemId=str(uuid5(NAMESPACE_URL, plan['projectId'] + '/ungrouped-features')),
+                   name='Работы без эпика', start=min(w['start'] for w in works),
+                   finish=max(w['finish'] for w in works)), works
+
+
 def projection(c,v,portfolio):
     pid=v['projectId'];demands={d['id']:d for d in v['demands']};people={r['id']:r['data'] for r in db.all_rows(c,'employee')}
     facts={r['data'].get('projectionId',r['data']['logicalItemId']):r['data'] for r in db.all_rows(c,'task',project=pid) if not r['data'].get('isDeleted')}
@@ -70,11 +91,9 @@ def projection(c,v,portfolio):
         fresh=poll and (datetime.now(timezone.utc)-datetime.fromisoformat(poll['data']['readAt'].replace('Z','+00:00'))).total_seconds()<=120
         if not fresh:fail(409,'Перед заменой исполнителя дождитесь свежего факта Task Tracker (не старше 2 минут)')
     epics=[];relations=[]
-    for epic in v['items']:
-        if epic['type']!='EPIC':continue
+    for epic, works in tracker_groups(v):
         tasks=[]
-        for work in v['items']:
-            if work['type']!='FEATURE' or work['parentItemId']!=epic['id']:continue
+        for work in works:
             grouped=defaultdict(list)
             for x in v['allocations']:
                 if x['status']!='CANCELLED' and demands[x['demandId']]['planItemId']==work['id']:grouped[x['employeeId']].append(x)
