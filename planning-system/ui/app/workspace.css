@@ -90,3 +90,10 @@ main [type=date]{min-width:132px}
 #access-label{font-weight:600;color:#9b4300}
 #access-label[hidden],#inspect[hidden],#db-panel[hidden]{display:none}
 @media(min-width:1200px){body:has(#db-panel:not([hidden])) .shell{margin-right:460px}}
+
+.staff-filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0 16px}
+.staff-filters label{display:grid;gap:5px;flex:1 1 155px;min-width:0;font-size:13px}
+.staff-filters select{width:100%;min-width:0;text-overflow:ellipsis}
+.staff-filters [role=status]{align-self:center;font-size:13px}
+.who .staff-notice{display:block;color:#a34406;margin-top:5px;line-height:1.35}
+.who small{overflow-wrap:anywhere;white-space:normal}

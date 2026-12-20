@@ -135,6 +135,8 @@ def register(app):
             if old['employeeId']!=b['employeeId'] or old['date']!=b['date']:fail(422,'ID относится к другому ресурсу/дате')
             match=req.headers.get('If-Match');row=db.find(c,'availability',b['id'])
             if match!=f'"{row["revision"]}"':fail(412,'Доступность изменилась')
+            if old.get('calendarCode') in ('rm-5x2','training-5x2'):
+                b['calendarCode']='manual'
             db.put(c,'availability',b,row['portfolio_id'],expected=row['revision'])
             for r in db.all_rows(c,'plan',row['portfolio_id']):
                 v=copy.deepcopy(r['data'])

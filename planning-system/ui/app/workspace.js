@@ -117,7 +117,7 @@ async function openWorkspace(){
   overview={plans:[],people:[],tasks:[],projects:[],availability:[],...result,av:new Map(),byDay:new Map()};
   const o=overview;
   o.latest=o.plans.filter(v=>v.latest&&!o.projects.some(p=>p.id===v.projectId&&p.status==='ARCHIVED'));
-  for(const x of o.availability)o.av.set(x.employeeId+'|'+x.date,x.availableHours);
+  for(const x of o.availability)o.av.set(x.employeeId+'|'+x.date,x.hrAbsent?0:x.availableHours);
   for(const v of o.latest)for(const x of v.allocations){
    const key=x.employeeId+'|'+x.date;
    if(!o.byDay.has(key))o.byDay.set(key,[]);
@@ -172,7 +172,7 @@ function dashboard(){
  }else if(o.mine){
   html='<h2>Мой график по проектам</h2><input aria-label="Месяц" id="my-month" type="month" value="'+todayMSK().slice(0,7)+'"><div id="mine"></div>';
  }else if(state.role==='R-04'){
-  html='<h2>Загрузка команды · ближайшие 7 дней</h2><p>Назначено / доступно, ч. Нажмите на день для просмотра работ.</p>'+heat(o.people,daysIn(todayMSK(),plusDay(todayMSK(),6)));
+  html='<h2>Загрузка команды · ближайшие 7 дней</h2><p>Назначено / доступно, ч. Нажмите на день для просмотра работ.</p>'+heat(o.people.filter(x=>x.active!==false),daysIn(todayMSK(),plusDay(todayMSK(),6)));
  }else if(state.role==='R-01'){
   html='<h2>Отклонение от утверждённых сроков · дни</h2><p>Последний расчёт за каждую неделю. Положительные значения означают отставание. Разрыв линии означает отсутствие прогноза.</p>'+trends();
  }else{
@@ -238,36 +238,69 @@ document.addEventListener('click',e=>{
  if(screen!=='people'){rangeStart=focusDay||'';rangeEnd=focusDay?plusDay(focusDay,6):'';location.hash='people'}else directory();
 });
 function labelFor(group,key){return overview[group]?.find(x=>x.id===key)?.name||key||'Не указано'}
+const staffFilter={};
 function directory(){
  const box=$('directory');
  const from=rangeStart||todayMSK(),to=rangeEnd||plusDay(from,6);
  const user=overview.people.find(x=>x.id===memberId);
- box.innerHTML=`<div class="actions">${user?'<button data-member="">← Все сотрудники</button>':'<input id="find-person" type="search" aria-label="Поиск сотрудников" placeholder="ФИО, роль или грейд">'}<label>С <input type="date" id="people-a" value="${from}"></label><label>По <input type="date" id="people-b" value="${to}"></label>${periods('people-a','people-b')}</div><p>Последние версии доступных проектов, включая черновики. ${overview.availability.some(x=>x.calendarCode==='training-5x2')?'Есть учебные нормы 5×2. ':''} В ячейках — назначено / доступно, ч. Знак «?» означает, что норма неизвестна.</p><div id="profiles"></div>`;
+ box.innerHTML=`<div class="actions">${user?'<button data-member="">← Все сотрудники</button>':'<input id="find-person" type="search" aria-label="Поиск сотрудников" placeholder="ФИО, роль или грейд">'}<label>С <input type="date" id="people-a" value="${from}"></label><label>По <input type="date" id="people-b" value="${to}"></label>${periods('people-a','people-b')}</div><p>Последние версии доступных проектов, включая черновики. ${overview.availability.some(x=>x.calendarCode==='training-5x2')?'Есть учебные нормы 5×2. ':''} Автоматический график на 30 дней: 8 ч по будням, 0 ч в выходные и дни отсутствия. В ячейках — назначено / доступно, ч. Знак «?» означает, что норма неизвестна.</p><div id="profiles"></div>`;
+ const fields=[['departments','Подразделение'],['positions','Должность'],['role','Специализация'],['grade','Грейд']];
+ const values=(x,k)=>Array.isArray(x[k])?x[k]:[x[k]].filter(Boolean);
+ if(!user){
+  const toolbar=document.createElement('div');
+  toolbar.className='staff-filters';
+  toolbar.innerHTML=fields.map(([key,title])=>{
+   const codes=[...new Set(overview.people.flatMap(x=>values(x,key)))];
+   const name=v=>key==='role'?labelFor('specialties',v):key==='grade'?labelFor('grades',v):v;
+   return '<label>'+title+'<select data-staff="'+key+'"><option value="">Все</option>'+
+    codes.sort((a,b)=>name(a).localeCompare(name(b),'ru')).map(v=>'<option value="'+escape(v)+'">'+escape(name(v))+'</option>').join('')+
+    '<option value="__empty__">Не указано</option></select></label>';
+  }).join('')+'<label>Состав<select data-staff="status"><option value="">Действующие</option><option value="past">Архив и неактивные</option><option value="all">Все</option></select></label><button id="reset-staff">Сбросить</button><span id="staff-count" role="status"></span>';
+  $('profiles').before(toolbar);
+  $('find-person').value=staffFilter.q||'';
+  for(const el of toolbar.querySelectorAll('select')){
+   el.value=staffFilter[el.dataset.staff]||'';
+   if(!el.value){el.value='';staffFilter[el.dataset.staff]=''}
+   el.onchange=()=>{staffFilter[el.dataset.staff]=el.value;draw()};
+  }
+  $('reset-staff').onclick=()=>{for(const key of Object.keys(staffFilter))delete staffFilter[key];directory()};
+ }
  const draw=()=>{
   const a=$('people-a').value,b=$('people-b').value,panel=$('profiles');
   if(!a||!b||b<a){panel.textContent='Выберите даты в порядке от начала к окончанию.';return}
   if(dayNumber(b)-dayNumber(a)>365){panel.textContent='Для подробного календаря выберите до 366 дней.';return}
   if(rangeStart||a!==todayMSK()||b!==plusDay(a,6)){rangeStart=a;rangeEnd=b}
   const days=daysIn(a,b),needle=$('find-person')?.value.toLowerCase()||'';
-  const members=user?[user]:overview.people;
+  const members=user?[user]:overview.people.filter(x=>{
+   if(staffFilter.status!=='all' && (x.active===false)!==(staffFilter.status==='past'))return false;
+   return fields.every(([key])=>{
+    const f=staffFilter[key],list=values(x,key);
+    return !f||(f==='__empty__'?!list.length:list.includes(f));
+   });
+  });
+  let count=0;
   panel.className=user?'':'profile-grid';
   panel.innerHTML=members.map(x=>{
    const name=x.name,role=x.role?labelFor('specialties',x.role)+' · '+labelFor('grades',x.grade):'Квалификация не указана';
-   if(!(name+' '+role).toLowerCase().includes(needle))return '';
+   const job=[...(x.departments||[]),...(x.positions||[])].join(' · ');
+   if(!(name+' '+role+' '+job).toLowerCase().includes(needle))return '';
+   count++;
+   const warning=x.active===false?'Неактивен · только история':!x.eligibleForAssignment?'Назначение недоступно · проверьте профиль и учётную запись в справочнике.':!x.role||!x.grade?'Для подбора ресурсному руководителю нужно подтвердить специализацию и грейд.':'';
    const data=days.map(t=>daily(x.id,t)),known=data.every(d=>d.balance!=null),balance=total(data,d=>d.balance||0);
-   const head=`<div class="who"><span>${escape(name.split(' ').slice(0,2).map(s=>s[0]).join(''))}</span><div><strong>${escape(name)}</strong><small>${escape(role)}</small></div></div>`;
+   const head=`<div class="who"><span>${escape(name.split(' ').slice(0,2).map(s=>s[0]).join(''))}</span><div><strong>${escape(name)}</strong><small>${escape(job||'Должность и подразделение не указаны')}</small><small>${escape(role)}</small>${warning?'<small class="staff-notice">'+escape(warning)+'</small>':''}</div></div>`;
    const sum=`<p>Назначено ${hourLabel(total(data,d=>d.load))} ч · <strong>${!known?'Нет полной нормы':balance>=0?'Свободно '+hourLabel(balance)+' ч':'Перегрузка '+hourLabel(-balance)+' ч'}</strong></p>`;
    if(!user)return `<article class="card"><button class="open-profile" data-member="${escape(x.id)}">${head}</button>${sum}<div class="strip">${days.slice(0,7).map(d=>`<div><small>${shortDate(d)}</small>${cell(x.id,d)}</div>`).join('')}</div>${days.length>7?'Первые 7 дней · весь период в профиле':''}</article>`;
    const chosen=days.includes(focusDay)?focusDay:days[0],detail=daily(x.id,chosen);
    const history=data.filter(d=>d.rows.length).reverse();
    return head+sum+heat([x],days)+`<h2>${displayDate(chosen)}</h2><p>${detail.balance==null?'Доступность не подтверждена':detail.balance<0?'Перегрузка '+hourLabel(-detail.balance):'Свободно '+hourLabel(detail.balance)}</p>${detail.rows.map(r=>jump('resources',r.project+' · '+r.work+' · '+hourLabel(r.hours),r.pid)).join('')||'Назначений нет.'}
-    <h2>История загрузки по проектам</h2><div class="scroll"><table><thead><tr><th>Дата</th><th>Проект</th><th>Работа</th><th>Часы</th><th>Статус</th></tr></thead><tbody>${history.flatMap(d=>d.rows.map(r=>`<tr><td>${displayDate(d.day)}</td><td>${escape(r.project)}</td><td>${escape(r.work)}</td><td>${r.hours}</td><td>${escape(assignmentStatusLabels[r.status]||r.status)}</td></tr>`)).join('')}</tbody></table></div>${x.canEdit?`<h2>Квалификация для подбора</h2><div class="actions">${['specialties','grades'].map((k,i)=>`<label>${i?'Грейд':'Специализация'} <select id="skill-${i}">${options(Object.fromEntries(overview[k].map(o=>[o.id,o.name])),i?x.grade:x.role,'Выберите')}</select></label>`).join('')}<button id="save-skill">Подтвердить квалификацию</button></div>`:''}`;
+    <h2>История загрузки по проектам</h2><div class="scroll"><table><thead><tr><th>Дата</th><th>Проект</th><th>Работа</th><th>Часы</th><th>Статус</th></tr></thead><tbody>${history.flatMap(d=>d.rows.map(r=>`<tr><td>${displayDate(d.day)}</td><td>${escape(r.project)}</td><td>${escape(r.work)}</td><td>${r.hours}</td><td>${escape(assignmentStatusLabels[r.status]||r.status)}</td></tr>`)).join('')}</tbody></table></div>${x.active!==false&&x.canEdit?`<h2>Квалификация для подбора</h2><div class="actions">${['specialties','grades'].map((k,i)=>`<label>${i?'Грейд':'Специализация'} <select id="skill-${i}">${options(Object.fromEntries(overview[k].map(o=>[o.id,o.name])),i?x.grade:x.role,'Выберите')}</select></label>`).join('')}<button id="save-skill">Подтвердить квалификацию</button></div>`:''}`;
   }).join('')||'<p>Сотрудники не найдены. Проверьте фильтр и доступ к календарям.</p>';
-  if(user?.canEdit)availabilityForm(user,days.includes(focusDay)?focusDay:days[0]);
+  if($('staff-count'))$('staff-count').textContent='Найдено: '+count;
+  if(user?.canEdit&&user.active!==false)availabilityForm(user,days.includes(focusDay)?focusDay:days[0]);
   if($('save-skill'))$('save-skill').onclick=()=>command(()=>api('/api/v1/qualification','PUT',{employeeId:user.id,portfolio:user.portfolio,role:$('skill-0').value,grade:$('skill-1').value},user.skillRevision||0));
  };
  $('people-a').onchange=$('people-b').onchange=draw;
- if($('find-person'))$('find-person').oninput=draw;
+ if($('find-person'))$('find-person').oninput=e=>{staffFilter.q=e.target.value;draw()};
  draw();
 }
 
@@ -387,7 +420,7 @@ function versionOverload(v){
 }
 function availabilityForm(user,day){
  const record=overview.availability.find(x=>x.employeeId===user.id&&x.date===day);
- $('profiles').insertAdjacentHTML('beforeend',`<h2>Рабочее время · ${displayDate(day)}</h2><p>Выберите день в календаре. Изменение нормы потребует повторного согласования затронутых назначений.</p>
+ $('profiles').insertAdjacentHTML('beforeend',`<h2>Рабочее время · ${displayDate(day)}</h2><p>${record?.hrAbsent?'В справочнике отмечено отсутствие. До его отмены доступно 0 ч.':'Выберите день в календаре.'} Изменение нормы потребует повторного согласования затронутых назначений.</p>
  <div class="actions"><label>Норма, ч <input type="number" step=".01" min="0" max="24" id="nominal" value="${record?.nominalHours??''}" required></label><label>Отсутствия, ч <input type="number" step=".01" min="0" max="24" id="absent" value="${record?.absenceHours??0}" required></label><button id="save-day">Подтвердить день</button></div>`);
  $('save-day').onclick=()=>{
   const nominalHours=+$('nominal').value,absenceHours=+$('absent').value;

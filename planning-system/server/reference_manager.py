@@ -311,6 +311,8 @@ def validate_new_allocations(c, allocations, previous=()):
     """HR refresh never rewrites history; new/changed assignments use current HR."""
     before = {a['id']: a for a in previous}
     required = hr_required()
+    from .staff import absences, source
+    away = absences(source(c))
     for allocation in allocations:
         if allocation['status'] == 'CANCELLED' or allocation == before.get(allocation['id']):continue
         if required and cache_status(c)['quality'] != 'CURRENT':
@@ -320,6 +322,8 @@ def validate_new_allocations(c, allocations, previous=()):
             if required:fail(422, 'Сначала обновите кадровый справочник сотрудника')
             continue
         employee = row['data']
+        if any(start<=allocation['date']<=end for start,end in away[allocation['employeeId']]):
+            fail(422,'В справочнике отмечено отсутствие. Выберите другой день или сотрудника.')
         if (not employee['eligibleForAssignment'] or (employee.get('hireDate') and allocation['date'] < employee['hireDate'])
                 or (employee.get('dismissalDate') and allocation['date'] > employee['dismissalDate'])):
             fail(422, 'Кадровый справочник запрещает новое назначение сотрудника')

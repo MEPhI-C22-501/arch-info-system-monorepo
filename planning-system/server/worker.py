@@ -310,6 +310,13 @@ if __name__=='__main__':
                 refresh_cache(ReferenceManagerClient.from_env())
             except Exception:
                 log.warning('Reference Manager refresh failed; keeping previous snapshot')
+            else:
+                try:
+                    from .staff import sync
+                    with db.engine.begin() as c:
+                        sync(c)
+                except Exception:
+                    log.exception('Automatic calendar update failed; retrying on next HR refresh')
             next_refresh = time.monotonic() + 900
         try:tick()
         except Exception:log.exception('worker tick failed')

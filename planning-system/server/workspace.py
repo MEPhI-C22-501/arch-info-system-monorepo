@@ -54,6 +54,13 @@ def project_view(c, a):
             people[s['employeeId']].update(role=s['role'],grade=s['grade'],skillRevision=r['revision'])
     availability = [dict(r['data'],revision=r['revision']) for r in db.all_rows(c,'availability') if r['portfolio_id'] in a.portfolios
                     and r['data']['employeeId'] in people and r['data']['status']=='CONFIRMED']
+    # HR absences take precedence for the displayed balance, even over a
+    # manually supplied norm. Keep original values available to the editor.
+    from .staff import absences, source
+    away = absences(source(c))
+    for day in availability:
+        if any(start <= day['date'] <= end for start,end in away[day['employeeId']]):
+            day['hrAbsent'] = True
     forecasts = defaultdict(list)
     if manager:
         for r in db.all_rows(c,'forecast'):
@@ -108,9 +115,12 @@ def slots(c, a, v, p, demand):
               if (r['data']['role'],r['data']['grade'])==(demand['roleCode'],demand['gradeCode'])}
     free = {}
     personnel={r['id']:r['data'] for r in db.all_rows(c,'employee') if r['id'] in pool}
+    from .staff import absences, source
+    away = absences(source(c))
     for key,day in av.items():
         emp,dt = key
         if emp not in pool or key in existing or day['status']!='CONFIRMED':continue
+        if any(start<=dt<=end for start,end in away[emp]):continue
         profile=personnel.get(emp,{})
         if profile.get('hireDate') and dt<profile['hireDate']:continue
         if profile.get('dismissalDate') and dt>profile['dismissalDate']:continue
