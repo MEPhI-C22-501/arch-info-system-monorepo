@@ -448,3 +448,26 @@ class ContractAndEncoders(unittest.TestCase):
             result['rows'][0]['project']['label']=value
             raw,_=encode(result,QUERY,ADMIN,'csv')
             self.assertIn(("'"+value).encode(),raw)
+
+class PlanningRevisionTotals(unittest.TestCase):
+    setUp=Product.setUp
+    tearDown=Product.tearDown
+    query=Product.query
+    def test_active_plan_40_then_48_keeps_actual_12_and_remaining(self):
+        data=self.data
+        plan=data['planning']['plan'][0]['data'];plan['status']='ACTIVE'
+        data['planning']['demand'][0]['data']['hours']=40
+        t=data['tracker']['work-items'][0];t['actualHours']=12
+        # Put the accumulated 12 hours on one dated business record.
+        data['tracker']['time-logs'][0]['hours']+=0.75
+        for stage,need in enumerate([40,48]):
+            data['planning']['demand'][0]['data']['hours']=need
+            for source in ['tracker','planning']:
+                value=now();entities=data[source];facts=transform_time_logs(entities['time-logs'],entities['work-items']) if source=='tracker' else None
+                load(self.db,source,lambda e=entities,f=facts,s=value:(e,s,s,f))
+            result=self.query('R-06')['totals']
+            self.assertEqual((result['M-02'],result['M-01'],result['M-03']),(need,12,need-12))
+
+    def test_partial_demand_period_is_prorated_by_calendar_days(self):
+        result=self.query('R-02',{'params':{'periodFrom':'2026-10-01','periodTo':'2026-10-15'},'slice':['project']})
+        self.assertAlmostEqual(result['totals']['demandHours'],20*15/31,places=3)

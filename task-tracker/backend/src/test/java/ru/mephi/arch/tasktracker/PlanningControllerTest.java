@@ -138,4 +138,25 @@ class PlanningControllerTest {
         db.update("UPDATE work_item_iteration SET removed_at=now() WHERE iteration_id=?", iteration);
         assertTrue(controller.iterations("external-project").isEmpty());
     }
+    @Test void replacementKeepsOldTimeLogsAndFactsExposeDailyBreakdown() {
+        publish(plan(1));
+        UUID oldTask=db.queryForObject("SELECT work_item_id FROM planning_binding WHERE external_id='task-1'",UUID.class);
+        db.update("INSERT INTO time_log_entry(id,work_item_id,external_user_id,logged_date,hours,created_at) VALUES(?,?,'member',current_date,6,now())",UUID.randomUUID(),oldTask);
+        var next=plan(2);
+        next.put("epics",List.of(Map.of("externalId","epic-1","title","Epic","tasks",List.of(Map.of("externalId","task-new-person","title","Remaining work","description","Transferred remaining effort","plannedHours",10)))));
+        publish(next);
+        assertEquals(2,db.queryForObject("SELECT count(*) FROM work_item WHERE type='TASK'",Integer.class));
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM time_log_entry",Integer.class));
+        assertTrue(db.queryForObject("SELECT retired FROM planning_binding WHERE external_id='task-1'",Boolean.class));
+        UUID newTask=db.queryForObject("SELECT work_item_id FROM planning_binding WHERE external_id='task-new-person'",UUID.class);
+        assertEquals("Transferred remaining effort",items.raw(newTask).get("description"));
+        var facts=(Map<?,?>)controller.facts("external-project",Map.of("type","TASK"));
+        var rows=(List<?>)facts.get("items");
+        var old=rows.stream().map(x->(Map<?,?>)x).filter(x->x.get("id").equals(oldTask)).findFirst().orElseThrow();
+        var days=(List<?>)old.get("dailyActuals");
+        assertEquals(1,days.size());
+        assertEquals(0,new java.math.BigDecimal("6").compareTo((java.math.BigDecimal)((Map<?,?>)days.getFirst()).get("hours")));
+        assertEquals("already-applied",publish(next).get("status"));
+    }
+
 }

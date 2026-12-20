@@ -88,6 +88,7 @@ public class PlanningController {
         if(!existing.isEmpty() && explicit!=null && !explicit.equals(id)) throw ApiException.conflict("localWorkItemId","binding_immutable");
         Map<String,Object> fields=new LinkedHashMap<>();
         fields.put("title",Values.str(input,"title",true)); fields.put("parentId",parent);
+        if (input.containsKey("description")) fields.put("description",Values.str(input,"description",false));
         for(String field:List.of("assigneeId","startDate","dueDate")) fields.put(field,input.get(field));
         fields.put("plannedHours","TASK".equals(type)?input.get("plannedHours"):null);
         if(id==null) {
