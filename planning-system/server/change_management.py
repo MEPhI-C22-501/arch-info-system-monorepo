@@ -11,6 +11,18 @@ from .auth import actor
 from .domain import fail
 
 
+def current_execution(c, project, version=None):
+    active = project.get('activePlanVersionId')
+    if project['status'] == 'ARCHIVED' or not active:
+        return None
+    if version and version['id'] != active and (
+        version.get('baseVersionId') != active or version['status'] not in ('DRAFT', 'ON_REVIEW', 'APPROVED')
+    ):
+        return None
+    poll = db.find(c, 'tracker_poll', project['id'])
+    return poll['data'].get('execution', []) if poll else None
+
+
 def signature(v,x):
     d=next(d for d in v['demands'] if d['id']==x['demandId'])
     i=next(i for i in v['items'] if i['id']==d['planItemId'])
@@ -163,7 +175,10 @@ def install(app,command_tx):
     def synchronization(req:Request):
         a=actor(req);allowed(a,['R-01','R-02','R-03','R-06'])
         with db.engine.begin() as c:
-            p=get(c,'project',req.path_params['projectId'],a,['R-01','R-02','R-03','R-06']);pubs=sorted([r['data'] for r in db.all_rows(c,'publication',project=p['id'])],key=lambda v:v['plan']['versionNumber'],reverse=True);pub=pubs[0] if pubs else None
+            p=get(c,'project',req.path_params['projectId'],a,['R-01','R-02','R-03','R-06'])
+            if req.query_params.get('view') == 'execution':
+                return {'execution': current_execution(c, p) or []}
+            pubs=sorted([r['data'] for r in db.all_rows(c,'publication',project=p['id'])],key=lambda v:v['plan']['versionNumber'],reverse=True);pub=pubs[0] if pubs else None
             poll = db.find(c, 'tracker_poll', p['id'])
             facts = [r['data'] for r in db.all_rows(c, 'task', project=p['id']) if not r['data'].get('isDeleted')]
             bindings = {r['data']['externalId']: r['data'] for r in db.all_rows(c, 'task_binding', project=p['id'])}

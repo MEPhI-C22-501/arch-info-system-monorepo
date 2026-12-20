@@ -3608,6 +3608,148 @@
                       "examples": [
                         null
                       ]
+                    },
+                    "execution": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "workItemId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "ID карточки Task Tracker",
+                            "examples": [
+                              "demo"
+                            ]
+                          },
+                          "logicalItemId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "description": "Устойчивый ID работы или проекта Planning",
+                            "examples": [
+                              null
+                            ]
+                          },
+                          "parentId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "description": "Родитель в Task Tracker",
+                            "examples": [
+                              null
+                            ]
+                          },
+                          "type": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Тип карточки",
+                            "examples": [
+                              "demo"
+                            ]
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "examples": [
+                              null
+                            ]
+                          },
+                          "assigneeId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "examples": [
+                              null
+                            ]
+                          },
+                          "assigneeName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "examples": [
+                              null
+                            ]
+                          },
+                          "employeeId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "description": "Связанный сотрудник HR",
+                            "examples": [
+                              null
+                            ]
+                          },
+                          "status": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "examples": [
+                              null
+                            ]
+                          },
+                          "priority": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "examples": [
+                              null
+                            ]
+                          },
+                          "plannedHours": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "multipleOf": 0.01,
+                            "description": "Неотрицательные человеко-часы",
+                            "examples": [
+                              null
+                            ]
+                          },
+                          "actualHours": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "multipleOf": 0.01,
+                            "description": "Неотрицательные человеко-часы",
+                            "examples": [
+                              null
+                            ]
+                          }
+                        },
+                        "required": [
+                          "workItemId",
+                          "logicalItemId",
+                          "parentId",
+                          "type",
+                          "title",
+                          "assigneeId",
+                          "assigneeName",
+                          "employeeId",
+                          "status",
+                          "priority",
+                          "plannedHours",
+                          "actualHours"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Текущие карточки Task Tracker без отозванных. Только для чтения."
                     }
                   },
                   "required": [

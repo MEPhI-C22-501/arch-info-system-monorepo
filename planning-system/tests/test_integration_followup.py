@@ -158,3 +158,62 @@ def test_exchange_displays_local_and_planned_work_without_counting_subtasks_twic
     result = refresh()
     assert planned['id'] not in result
     assert all(result[task['id']][key] == task[key] for key in ('status', 'priority', 'plannedHours', 'assigneeId'))
+
+
+def test_live_owners_follow_logical_work_without_rewriting_plans(client):
+    active = activate(client)
+    draft_version = call(client, 'POST', f'projects/{PID}/changes', {})
+    assert active['items'][1]['id'] != draft_version['items'][1]['id']
+    feature = stable('logical-feature')
+    with db.engine.begin() as c:
+        binding = next(r['data'] for r in db.all_rows(c, 'task_binding', project=PID))
+        db.put(c, 'employee', {'id': 'employees/15', 'accountSubject': 'irina'}, PORT)
+        db.put(c, 'employee', {'id': 'employees/2', 'accountSubject': 'maria'}, PORT)
+
+    def card(kind, external, subject, name, parent=None):
+        return dict(id=str(uuid4()), type=kind, externalId=external, parentId=parent, title='LAB-02',
+                    version=2, updatedAt=db.now(), status='В работе', priority='Высокий',
+                    assigneeId=subject, assigneeName=name, plannedHours=6, actualHours=3)
+
+    project = card('PROJECT', PID, None, None)
+    epic = card('EPIC', stable('logical-epic'), 'irina', 'Ирина', project['id'])
+    child = card('TASK', binding['externalId'], 'maria', 'Мария', epic['id'])
+    local = card('BUG', None, None, None, epic['id'])
+    rows = [project, epic, child, local]
+
+    def refresh():
+        def handle(request):
+            return httpx.Response(200, json=dict(items=rows, total=len(rows), page=1, totalPages=1))
+        with httpx.Client(transport=httpx.MockTransport(handle)) as tt:
+            worker.refresh_project_facts(tt, 'https://tracker.example.test/api/v1', {}, PID, PORT)
+        result = call(client, 'GET', f'projects/{PID}/synchronization?view=execution')['execution']
+        for original in (active, draft_version):
+            current = call(client, 'GET', 'versions/'+original['id'])
+            assert current['execution'] == result
+            assert draft(current) == draft(original)
+            assert current['revision'] == original['revision']
+        return {r['workItemId']: r for r in result}
+
+    snapshot = refresh()
+    assert snapshot[epic['id']]['employeeId'] == 'employees/15'
+    assert snapshot[child['id']]['logicalItemId'] == feature
+    assert snapshot[child['id']]['employeeId'] == 'employees/2'
+    assert snapshot[local['id']]['logicalItemId'] is None
+    assert snapshot[local['id']]['assigneeId'] is None
+    epic.update(version=3, assigneeName=None, assigneeId=None, plannedHours=8, priority='Низкий', status='Готово')
+    latest = refresh()
+    assert latest[child['id']] == snapshot[child['id']]
+    assert latest[epic['id']]['employeeId'] is None
+    assert latest[epic['id']]['plannedHours'] == 8
+    epic.update(version=2, assigneeName='Ирина', assigneeId='irina')
+    assert refresh() == latest
+    child.update(version=3, assigneeId=None, assigneeName=None)
+    assert refresh()[child['id']]['employeeId'] is None
+    with db.engine.connect() as c:
+        assert db.find(c, 'task_binding', binding['id'])['data'] == binding
+        assert next(r['data'] for r in db.all_rows(c, 'task', project=PID)
+                    if r['data']['externalTaskId'] == child['id'])['employeeId'] == binding['employeeId']
+    child.update(version=4, planningRetired=True)
+    rows.remove(local)
+    assert set(refresh()) == {epic['id'], project['id']}
+    call(client, 'GET', f'projects/{PID}/synchronization?view=execution', role='R-05', expected=403)

@@ -353,7 +353,13 @@ def dispatch(c,op,req,a,b):
     if op in {'getVersion','getVersionHourBudget','saveDraft','submitReview','recordDecision','activatePlan','calculateForecast'}:
         roles=['R-01','R-04'] if op=='recordDecision' else ['R-01','R-02','R-03']
         v=version(c,pp['versionId'],a,roles);p=project(c,v['projectId'],a,roles)
-        if op=='getVersion':return plan_public(v)
+        if op=='getVersion':
+            from .change_management import current_execution
+            result = plan_public(v)
+            execution = current_execution(c, p, v)
+            if execution is not None:
+                result['execution'] = execution
+            return result
         if op=='getVersionHourBudget':return comparison(p,v)
         if p['status']=='ARCHIVED':fail(409,'Проект архивирован')
         if op=='saveDraft':

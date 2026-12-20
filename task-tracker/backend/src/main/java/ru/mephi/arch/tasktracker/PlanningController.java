@@ -102,8 +102,13 @@ public class PlanningController {
         for (String field : List.of("startDate","dueDate")) fields.put(field,input.get(field));
         // Replaying an unchanged assignment or estimate must not undo an operational edit.
         var last = prior.get(external);
-        if (last == null || !Objects.equals(last.get("assigneeId"), input.get("assigneeId")))
+        // Older packages included owners for containers. Omitting them now is not an unassignment.
+        boolean assignmentProvided = input.containsKey("assigneeId");
+        if (("TASK".equals(type) || assignmentProvided)
+                && (last == null || (assignmentProvided && !last.containsKey("assigneeId"))
+                    || !Objects.equals(last.get("assigneeId"), input.get("assigneeId")))) {
             fields.put("assigneeId", input.get("assigneeId"));
+        }
         if ("TASK".equals(type)) {
             var next = Values.hours(input.get("plannedHours"), "plannedHours", false);
             var old = last == null ? null : Values.hours(last.get("plannedHours"), "plannedHours", false);

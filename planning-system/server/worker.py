@@ -155,6 +155,13 @@ def refresh_tracker_facts():
                 log.warning('Task Tracker facts unavailable project=%s', project_id)
 
 
+def execution_row(row, logical_id, employee):
+    fields = ('type', 'title', 'parentId', 'assigneeId', 'assigneeName', 'status', 'priority',
+              'plannedHours', 'actualHours')
+    return dict({key: row.get(key) for key in fields}, workItemId=row['id'],
+                logicalItemId=logical_id, employeeId=employee)
+
+
 def refresh_project_facts(client, base, headers, project_id, portfolio_id):
     with db.engine.connect() as c:
         prior = db.find(c, 'tracker_poll', project_id)
@@ -169,7 +176,7 @@ def refresh_project_facts(client, base, headers, project_id, portfolio_id):
     # Skip identical trees without locking the command path. Refresh the replacement
     # freshness marker at least twice per minute even if nothing changed.
     digest = hashlib.sha256(response.content).hexdigest()
-    if (prior and prior['data'].get('digest') == digest
+    if (prior and 'execution' in prior['data'] and prior['data'].get('digest') == digest
             and time.time() - prior['data'].get('checkedAt', 0) < 30):
         return
     with db.engine.begin() as c:
@@ -178,16 +185,29 @@ def refresh_project_facts(client, base, headers, project_id, portfolio_id):
         if (current and current['revision']) != (prior and prior['revision']):
             return
         bindings = {r['data']['externalId']: r['data'] for r in db.all_rows(c, 'task_binding', project=project_id)}
-        employees = {e['data']['accountSubject']: e['id'] for e in db.all_rows(c, 'employee')
-                     if e['data'].get('accountSubject')}
+        employees = {}
+        for record in db.all_rows(c, 'employee'):
+            subject = record['data'].get('accountSubject')
+            if subject:
+                employees[subject] = None if subject in employees else record['id']
         existing = {r['id']: r['data'] for r in db.all_rows(c, 'task', project=project_id)}
-        observed, details = set(), []
+        observed, details, execution = set(), [], []
+        previous_details = {r['id']: r for r in current['data'].get('details', [])} if current else {}
         for row in rows:
+            previous_detail = previous_details.get(row['id'])
+            if previous_detail and previous_detail['version'] > row['version']:
+                row = previous_detail
+            external = row.get('externalId')
+            binding = bindings.get(external, {})
+            # A person's published allocation and the live owner of their card may diverge.
+            # Never inherit an epic owner, even when a child has no assignee.
+            employee = employees.get(row.get('assigneeId')) if 'assigneeId' in row else binding.get('employeeId')
             # TASK and BUG already include their subtasks. Other rows are display-only.
             if row['type'] not in ('TASK', 'BUG'):
                 details.append(row)
+                if not row.get('planningRetired'):
+                    execution.append(execution_row(row, external, employee))
                 continue
-            external = row.get('externalId')
             projection = external or 'tt:' + row['id']
             # Unbound tasks can move between projects. Scope their records to the project.
             key = row['id'] if external else project_id + '/' + row['id']
@@ -195,14 +215,19 @@ def refresh_project_facts(client, base, headers, project_id, portfolio_id):
             observed.add(identifier)
             previous = existing.get(identifier)
             if previous and previous['sourceRevision'] > row['version']:
+                if not previous['isDeleted'] and not previous.get('projectionRetired') and previous.get('tracker'):
+                    execution.append(execution_row(previous['tracker'], binding.get('logicalItemId', external),
+                                                   employees.get(previous['tracker'].get('assigneeId'))))
                 continue
-            binding = bindings.get(external, {})
+            if not row.get('planningRetired'):
+                execution.append(execution_row(row, binding.get('logicalItemId', external), employee))
             task = {
                 'id': identifier, 'externalTaskId': row['id'], 'sourceRevision': row['version'],
                 'sourceChangedAt': row['updatedAt'], 'logicalItemId': projection,
                 'taskStatus': row['status'], 'actualHours': row['actualHours'],
                 'projectionId': projection, 'dailyActuals': row.get('dailyActuals'),
-                'employeeId': binding.get('employeeId') or employees.get(row.get('assigneeId')),
+                # Annual reporting attributes past hours to the published allocation.
+                'employeeId': binding.get('employeeId') or employee,
                 'logicalWorkId': binding.get('logicalItemId', projection),
                 'sourceRemainingHours': row.get('remainingHours'), 'remainingHours': None,
                 'isDeleted': False, 'projectionRetired': row.get('planningRetired', False),
@@ -218,7 +243,7 @@ def refresh_project_facts(client, base, headers, project_id, portfolio_id):
                 db.put(c, 'task', {**task, 'isDeleted': True, 'missingFromTrackerSnapshot': True},
                        portfolio_id, project_id)
         db.put(c, 'tracker_poll', {'id': project_id, 'readAt': db.now(), 'checkedAt': time.time(),
-                                   'digest': digest, 'details': details}, portfolio_id, project_id)
+                                   'digest': digest, 'details': details, 'execution': execution}, portfolio_id, project_id)
 
 
 def publish_activations(producer):

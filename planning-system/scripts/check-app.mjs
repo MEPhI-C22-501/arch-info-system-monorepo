@@ -54,7 +54,23 @@ await role('R-01');await page.waitForFunction(()=>document.querySelector('[data-
 await page.locator('[data-action="approve"]').click();await page.waitForFunction(()=>document.querySelector('.badge')?.textContent.includes('APPROVED'));
 await page.locator('[data-action="activate"]').click();await page.locator('#confirm-yes').click();await page.waitForFunction(()=>document.querySelector('.badge')?.textContent.includes('ACTIVE'));
 await page.reload();await wait();assert.match(await page.locator('.badge').first().innerText(),/ACTIVE/);
-await role('R-02');await go('forecast');await page.locator('[data-action="forecast"]').click();await page.waitForFunction(()=>document.querySelector('#content').textContent.includes('20000'));
+await role('R-02');
+await go('structure');
+const workKeys=await page.evaluate(()=>Object.fromEntries(plan.items.map(x=>[x.type,x.logicalItemId])));
+const syncUrl='**/synchronization?view=execution';
+const execution=[
+ {logicalItemId:workKeys.EPIC,assigneeName:'Ирина',status:'В работе',priority:'Высокий',plannedHours:8},
+ {logicalItemId:workKeys.FEATURE,assigneeName:'Мария'}
+];
+await page.route(syncUrl,route=>route.fulfill({json:{execution}}));
+const owner=id=>page.locator(`[data-execution="${id}"]`).first();
+await owner(workKeys.EPIC).filter({hasText:'Ирина'}).waitFor();
+assert.match(await owner(workKeys.FEATURE).innerText(),/Мария/);
+execution[0].assigneeName=null;
+await owner(workKeys.EPIC).filter({hasText:'Не назначен'}).waitFor();
+assert.match(await owner(workKeys.FEATURE).innerText(),/Мария/);
+await page.unroute(syncUrl);
+await go('forecast');await page.locator('[data-action="forecast"]').click();await page.waitForFunction(()=>document.querySelector('#content').textContent.includes('20000'));
 await page.screenshot({path:path.join(out,'app-forecast.png'),fullPage:true});
 await go('scenarios');await page.locator('[data-action="scenario"]').click();await page.waitForFunction(()=>document.querySelector('.badge')?.textContent.includes('DRAFT'));
 await page.locator('#scenario-date').fill('2026-10-12');await page.locator('#scenario-date').dispatchEvent('change');await page.waitForFunction(()=>document.querySelector('#content').textContent.includes('срок изменён'));

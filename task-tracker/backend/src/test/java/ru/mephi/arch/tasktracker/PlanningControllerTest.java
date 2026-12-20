@@ -160,6 +160,39 @@ class PlanningControllerTest {
         assertEquals("already-applied",publish(next).get("status"));
     }
 
+    @Test void omittedLegacyOwnersPreserveLiveAssignmentsAndExplicitNullClearsOnlyEpic() {
+        db.update("UPDATE directory_meta SET last_success_at=now()");
+        for (String user : List.of("old-owner", "irina", "maria")) {
+            db.update("INSERT INTO user_cache(external_user_id,display_name,active,synced_at) VALUES(?,?,true,now())", user, user);
+        }
+        var task = Map.of("externalId","task-1","title","Task","assigneeId","maria","plannedHours",8);
+        var epic = new LinkedHashMap<String,Object>();
+        epic.put("externalId","epic-1");
+        epic.put("title","Epic");
+        epic.put("tasks",List.of(task));
+        epic.put("assigneeId","old-owner");
+        var first = plan(1);
+        first.put("assigneeId","old-owner");
+        first.put("epics",List.of(epic));
+        var projectId = (UUID)publish(first).get("id");
+        var epicId = db.queryForObject("SELECT work_item_id FROM planning_binding WHERE external_id='epic-1'", UUID.class);
+        var taskId = db.queryForObject("SELECT work_item_id FROM planning_binding WHERE external_id='task-1'", UUID.class);
+        tx.executeWithoutResult(s -> update.execute(epicId, Map.of("assigneeId","irina"), "lead", null));
+        epic.remove("assigneeId");
+        var second = plan(2);
+        second.put("epics",List.of(epic));
+        publish(second);
+        assertEquals("old-owner",items.view(projectId).get("assigneeId"));
+        assertEquals("irina",items.view(epicId).get("assigneeId"));
+        assertEquals("maria",items.view(taskId).get("assigneeId"));
+        epic.put("assigneeId",null);
+        var third = plan(3);
+        third.put("epics",List.of(epic));
+        publish(third);
+        assertNull(items.view(epicId).get("assigneeId"));
+        assertEquals("maria",items.view(taskId).get("assigneeId"));
+    }
+
     @Test void operationalFieldsSurvivePublicationAndSnapshotCountsNestedWorkOnce() {
         var project = (UUID)publish(plan(1)).get("id");
         var epic = db.queryForObject("SELECT work_item_id FROM planning_binding WHERE external_id='epic-1'", UUID.class);

@@ -2225,6 +2225,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "Текущие карточки проекта без журнала публикаций и отозванных работ",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "execution"
+              ]
+            }
           }
         ],
         "responses": {
