@@ -16,6 +16,9 @@ try {
   assert.equal(await switchUser.isVisible(),true);
   await switchUser.click();
   await page.locator('#confirm-yes').click();
+  await page.locator('#password').waitFor();
+  const restart=page.locator('#reset-login');
+  if(await restart.isVisible())await restart.click();
   await page.locator('#username').waitFor();
   await page.locator('#username').fill('resource');
   await page.locator('#password').fill('local-planning-demo');

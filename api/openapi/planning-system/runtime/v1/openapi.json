@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Planning System resource and UI contracts",
-    "version": "1.6.0"
+    "version": "1.7.0"
   },
   "servers": [
     {
@@ -19,6 +19,39 @@
       "get": {
         "operationId": "getWorkspace",
         "summary": "getWorkspace",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "selection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "latest"
+              ],
+              "default": "latest",
+              "description": "Для forecast и gantt. Если действующей версии нет, используется последняя."
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Результат",
@@ -1766,6 +1799,642 @@
           }
         }
       }
+    },
+    "/api/v1/overview": {
+      "get": {
+        "operationId": "workspaceOverview",
+        "summary": "Ролевая сводка",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Успешно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qualification": {
+      "put": {
+        "operationId": "saveQualification",
+        "summary": "Квалификация сотрудника",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "employeeId": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "grade": {
+                    "type": "string"
+                  },
+                  "portfolio": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "employeeId",
+                  "role",
+                  "grade",
+                  "portfolio"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{versionId}/preview": {
+      "post": {
+        "operationId": "previewTimeline",
+        "summary": "Проверка переноса",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path"
+          },
+          {
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "string"
+                  },
+                  "finish": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "itemId",
+                  "start",
+                  "finish"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{versionId}/staffing": {
+      "post": {
+        "operationId": "proposeStaffing",
+        "summary": "Подбор или сохранение назначений",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path"
+          },
+          {
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "demandId": {
+                    "type": "string"
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "employeeId",
+                        "date",
+                        "hours"
+                      ],
+                      "properties": {
+                        "employeeId": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "hours": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 24
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "demandId"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/changes": {
+      "get": {
+        "operationId": "getProjectChanges",
+        "summary": "getProjectChanges",
+        "description": "Роли: R-01/R-02/R-03. Область определяется портфелем и проектом токена.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Результат операции",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не выполнен вход"
+          },
+          "403": {
+            "description": "Недостаточно прав"
+          },
+          "409": {
+            "description": "Нарушены предусловия или факт TT устарел"
+          },
+          "412": {
+            "description": "Изменилась редакция"
+          },
+          "422": {
+            "description": "Неверные данные"
+          }
+        }
+      },
+      "post": {
+        "operationId": "openProjectChanges",
+        "summary": "openProjectChanges",
+        "description": "Роли: R-02/R-03. Область определяется портфелем и проектом токена.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Результат операции",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не выполнен вход"
+          },
+          "403": {
+            "description": "Недостаточно прав"
+          },
+          "409": {
+            "description": "Нарушены предусловия или факт TT устарел"
+          },
+          "412": {
+            "description": "Изменилась редакция"
+          },
+          "422": {
+            "description": "Неверные данные"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{versionId}/discard": {
+      "post": {
+        "operationId": "discardChanges",
+        "summary": "discardChanges",
+        "description": "Роли: R-02/R-03. Область определяется портфелем и проектом токена.",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Результат операции",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не выполнен вход"
+          },
+          "403": {
+            "description": "Недостаточно прав"
+          },
+          "409": {
+            "description": "Нарушены предусловия или факт TT устарел"
+          },
+          "412": {
+            "description": "Изменилась редакция"
+          },
+          "422": {
+            "description": "Неверные данные"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/synchronization": {
+      "get": {
+        "operationId": "getProjectSynchronization",
+        "summary": "getProjectSynchronization",
+        "description": "Роли: R-01/R-02/R-03/R-06. Область определяется портфелем и проектом токена.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Результат операции",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не выполнен вход"
+          },
+          "403": {
+            "description": "Недостаточно прав"
+          },
+          "409": {
+            "description": "Нарушены предусловия или факт TT устарел"
+          },
+          "412": {
+            "description": "Изменилась редакция"
+          },
+          "422": {
+            "description": "Неверные данные"
+          }
+        }
+      }
+    },
+    "/api/v1/annual-plan": {
+      "get": {
+        "operationId": "getAnnualPlan",
+        "summary": "getAnnualPlan",
+        "description": "Роли: R-01. Область определяется портфелем и проектом токена.",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "portfolioId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "manager",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Результат операции",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не выполнен вход"
+          },
+          "403": {
+            "description": "Недостаточно прав"
+          },
+          "409": {
+            "description": "Нарушены предусловия или факт TT устарел"
+          },
+          "412": {
+            "description": "Изменилась редакция"
+          },
+          "422": {
+            "description": "Неверные данные"
+          }
+        }
+      }
+    },
+    "/api/v1/annual-plan/initiatives": {
+      "post": {
+        "operationId": "createAnnualInitiative",
+        "summary": "createAnnualInitiative",
+        "description": "Роли: R-01. Область определяется портфелем и проектом токена.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Результат операции",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не выполнен вход"
+          },
+          "403": {
+            "description": "Недостаточно прав"
+          },
+          "409": {
+            "description": "Нарушены предусловия или факт TT устарел"
+          },
+          "412": {
+            "description": "Изменилась редакция"
+          },
+          "422": {
+            "description": "Неверные данные"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "portfolioId",
+                  "code",
+                  "name",
+                  "managerSubject",
+                  "start",
+                  "finish",
+                  "roleCode",
+                  "gradeCode",
+                  "hours"
+                ],
+                "properties": {
+                  "portfolioId": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "goal": {
+                    "type": "string"
+                  },
+                  "managerSubject": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "string"
+                  },
+                  "finish": {
+                    "type": "string"
+                  },
+                  "roleCode": {
+                    "type": "string"
+                  },
+                  "gradeCode": {
+                    "type": "string"
+                  },
+                  "hours": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100000
+                  },
+                  "priority": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1858,6 +2527,10 @@
             "examples": [
               8
             ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
           }
         },
         "required": [
@@ -2682,6 +3355,10 @@
                   "examples": [
                     8
                   ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
                 }
               },
               "required": [
@@ -3050,6 +3727,10 @@
                   "examples": [
                     8
                   ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
                 }
               },
               "required": [
@@ -3793,6 +4474,10 @@
                   "examples": [
                     8
                   ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
                 }
               },
               "required": [
@@ -4449,6 +5134,10 @@
                           "examples": [
                             8
                           ]
+                        },
+                        "description": {
+                          "type": "string",
+                          "maxLength": 5000
                         }
                       },
                       "required": [

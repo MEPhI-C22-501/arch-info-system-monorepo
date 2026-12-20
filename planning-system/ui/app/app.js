@@ -91,8 +91,9 @@ let selection='active', refreshSequence=0;
 async function refresh(){
  const ticket=++refreshSequence;
  const next=await api('/api/v1/workspace?projectId='+encodeURIComponent(projectId)+'&view='+encodeURIComponent(screen)+'&selection='+selection).catch(async error=>{
-  if(error.message!=='Нет собственных назначений')throw error;
   const me=await api('/api/v1/me');
+  if(error.status===404&&me.roles.includes('R-01')){const list=await api('/api/v1/project-cards');if(!list.items.length){screen='annual';return {name:'Годовой план',role:'R-01',status:'—',version:0,allocations:[],events:[],attachment:false}}}
+  if(error.message!=='Нет собственных назначений')throw error;
   if(!me.roles.includes('R-05'))throw error;
   return {projectId,name:'Мой календарь',role:'R-05',status:'—',version:0,allocations:[],events:[],attachment:false,emptyCalendar:true};
  });
@@ -577,7 +578,7 @@ function bindGanttDragging(v,unit,first){
    if(!g.moved)return;suppressClick=true;
    if(g.nextStart===g.start&&g.nextFinish===g.finish){void ganttScreen();return;}
    selectedWork=item.id;
-   previewMove(v,item,g.nextStart,g.nextFinish);
+   previewMove(v,item,isoDay(g.nextStart),isoDay(g.nextFinish));
   };
   el.onpointercancel=()=>{gesture=null;suppressClick=true;void ganttScreen()};
   el.onkeydown=e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key)||pending)return;e.preventDefault();const delta=e.key==='ArrowRight'?1:-1;selectedWork=item.id;previewMove(v,item,isoDay(dayNumber(item.start)+delta),isoDay(dayNumber(item.finish)+delta));};
