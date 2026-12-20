@@ -206,8 +206,13 @@ async function verifyPlanning(browser, tracker) {
     name: 'Планирование нового проекта', goal: 'Сквозная проверка общего Compose', managerSubject: office.subject }, 201);
   const created = await post(lead, 'POST', `projects/${project.id}/versions`, { baseVersionId: null, kind: 'PLAN', name: 'Первая версия' }, 201);
   const versionPath = `versions/${created.id}`;
-  const monday = new Date(Date.now() + 7 * 86400000);
+  // Keep the manual create/update test outside Planning's rolling 30-day HR calendar.
+  const calendar = await admin('GET', '/api/v1/availability');
+  const occupied = new Set(calendar.filter(row => row.data.employeeId === employeeId).map(row => row.data.date));
+  const monday = new Date(date.format() + 'T00:00:00Z');
+  monday.setUTCDate(monday.getUTCDate() + 35);
   monday.setUTCDate(monday.getUTCDate() + (8 - monday.getUTCDay()) % 7);
+  while (occupied.has(monday.toISOString().slice(0, 10))) monday.setUTCDate(monday.getUTCDate() + 7);
   const day = monday.toISOString().slice(0, 10);
   const next = new Date(monday.getTime() + 86400000).toISOString().slice(0, 10);
   const item = (type, name, parentItemId, start, finish, plannedHours) => ({
@@ -256,9 +261,18 @@ async function verifyPlanning(browser, tracker) {
   assert.equal(forecast.estimatedTotalCost, 8000);
   assert.equal(forecast.budgetAdjustment, 3000);
   assert.equal(forecast.forecastFinish, next);
+  const sync = await lead('GET', `/api/v1/projects/${project.id}/synchronization`);
+  assert.equal(sync.tasks.length, 1);
+  const [binding] = sync.tasks;
+  assert.equal(binding.logicalItemId, feature.logicalItemId);
+  assert.equal(binding.employeeId, employeeId);
+  assert.equal(binding.taskId, task.id);
+  assert.equal(binding.actualHours, 2);
+  assert.ok(binding.externalId);
   if (process.env.DEMO_SCREENSHOTS) {
     await mkdir(process.env.DEMO_SCREENSHOTS, { recursive: true });
-    await leadPage.reload();
+    await leadPage.locator('#nav a[href="#portfolio"]').click();
+    await leadPage.locator(`[data-project="${project.id}"][data-project-screen="portfolio"]`).click();
     await leadPage.locator(`[data-project="${project.id}"][data-project-screen="gantt"]`).click();
     await leadPage.waitForFunction(id => !pending && state.projectId === id, project.id);
     await leadPage.getByRole('heading', { name: 'Бюджет часов', exact: true }).waitFor();
@@ -267,7 +281,7 @@ async function verifyPlanning(browser, tracker) {
     await gantt.scrollIntoViewIfNeeded();
     await leadPage.screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-gantt.png')});
     await leadPage.evaluate(() => { location.hash = 'forecast'; });
-    await leadPage.waitForFunction(() => document.querySelector('#tool-picker')?.value === 'forecast');
+    await leadPage.locator('#section-tools a[href="#forecast"][aria-current="page"]').waitFor();
     await leadPage.locator('#forecast-finish').filter({ hasText: next }).waitFor();
     await leadPage.locator('#content').scrollIntoViewIfNeeded();
     await leadPage.screenshot({path:join(process.env.DEMO_SCREENSHOTS, 'planning-new-project-forecast.png')});
@@ -282,6 +296,7 @@ async function verifyPlanning(browser, tracker) {
   await leadPage.close();
   await adminPage.close();
   return { projectId: project.id, planVersionId: active.id, logicalItemId: feature.logicalItemId, scenarioId: scenario.id,
+    taskExternalId: binding.externalId,
     forecast: { actualHours: forecast.actualHours, forecastFinish: forecast.forecastFinish, budgetAdjustment: forecast.budgetAdjustment } };
 }
 

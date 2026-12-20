@@ -154,14 +154,14 @@ jobs:
       - name: Verify the new Planning project was retired in Task Tracker
         run: |
           project="$(jq -er .planning.projectId "$DEMO_FLOW_OUTPUT")"
-          logical="$(jq -er .planning.logicalItemId "$DEMO_FLOW_OUTPUT")"
-          docker compose -f compose.demo.yaml exec -T planning-api python - "$project" "$logical" <<'PY'
+          task_external_id="$(jq -er .planning.taskExternalId "$DEMO_FLOW_OUTPUT")"
+          docker compose -f compose.demo.yaml exec -T planning-api python - "$project" "$task_external_id" <<'PY'
           import json, os, sys, time
           import httpx
           from server import storage as db
           from server.worker import tracker_token
 
-          project, logical = sys.argv[1:]
+          project, task_external_id = sys.argv[1:]
           for _ in range(24):
               with db.engine.connect() as connection:
                   retirement = db.find(connection, 'tracker_retirement', project)['data']
@@ -177,7 +177,8 @@ jobs:
               headers = {'Authorization': 'Bearer ' + tracker_token(client)}
               response = client.get(url + '/facts', headers=headers)
               response.raise_for_status()
-              row = next(item for item in response.json()['items'] if item['externalId'] == logical)
+              row = next(item for item in response.json()['items'] if item['externalId'] == task_external_id)
+              assert row['type'] == 'TASK'
               assert row['planningRetired'] is True
               assert row['assigneeId'] == '11111111-1111-1111-1111-111111111111'
               replay = client.delete(url, params={'version': 2}, headers=headers)
