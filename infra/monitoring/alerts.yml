@@ -1,0 +1,25 @@
+groups:
+  - name: availability
+    rules:
+      # Если сам опрос упал, предыдущее значение probe_success уже не актуально.
+      - record: system:probe_ok
+        expr: (probe_success{job="systems"} * up{job="systems"}) or (0 * up{job="systems"})
+      - alert: EndpointUnavailable
+        expr: probe_success{job="systems"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: '{{ $labels.system }} · {{ $labels.endpoint }} не отвечает кодом 200'
+          description: 'Проверить {{ $labels.instance }} и журнал сервиса.'
+      - alert: ProbeCollectionFailed
+        expr: up{job=~"systems|blackbox"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Нет результата опроса {{ $labels.instance }}'
+      - alert: EndpointSlow
+        expr: avg_over_time(probe_duration_seconds{job="systems"}[5m]) > 1 and probe_success{job="systems"} == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Среднее время ответа {{ $labels.system }} · {{ $labels.endpoint }} превышает секунду'

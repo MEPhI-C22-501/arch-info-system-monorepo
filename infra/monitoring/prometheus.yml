@@ -1,0 +1,50 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files: [/etc/prometheus/alerts.yml]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: blackbox
+    static_configs:
+      - targets: ["blackbox:9115"]
+  - job_name: systems
+    metrics_path: /probe
+    scrape_timeout: 8s
+    params:
+      module: [http_ok]
+    static_configs:
+      - targets: ["http://task-tracker-backend:8080/actuator/health"]
+        labels: {system: "Task Tracker", endpoint: api}
+      - targets: ["http://task-tracker-frontend/"]
+        labels: {system: "Task Tracker", endpoint: ui}
+      - targets: ["http://planning-api:8000/readyz"]
+        labels: {system: Planning, endpoint: api}
+      - targets: ["http://planning-api:8000/"]
+        labels: {system: Planning, endpoint: ui}
+      - targets: ["http://qa-api:8000/readyz"]
+        labels: {system: QA, endpoint: api}
+      - targets: ["http://qa-frontend/"]
+        labels: {system: QA, endpoint: ui}
+      - targets: ["http://reference-manager:8080/v1/health/readyz"]
+        labels: {system: "Reference Manager", endpoint: api}
+      - targets: ["http://reference-manager-ui:8080/admin/"]
+        labels: {system: "Reference Manager", endpoint: ui}
+      - targets: ["http://reports-api:8081/readyz"]
+        labels: {system: Reports, endpoint: api}
+      - targets: ["http://reports-api:8081/ui/"]
+        labels: {system: Reports, endpoint: ui}
+      - targets: ["http://keycloak:9000/health/ready"]
+        labels: {system: Keycloak, endpoint: infra}
+      - targets: ["http://minio:9000/minio/health/live"]
+        labels: {system: MinIO, endpoint: infra}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
