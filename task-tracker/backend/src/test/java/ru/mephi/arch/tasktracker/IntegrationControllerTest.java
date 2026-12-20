@@ -10,6 +10,10 @@ import org.springframework.core.io.ClassPathResource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.*;
 import ru.mephi.arch.tasktracker.application.workitem.CreateWorkItem;
+import ru.mephi.arch.tasktracker.application.collaboration.LogTime;
+import ru.mephi.arch.tasktracker.application.collaboration.ListTimeLogs;
+import ru.mephi.arch.tasktracker.domain.event.TimeLogged;
+import ru.mephi.arch.tasktracker.infrastructure.event.AuditEventListener;
 import ru.mephi.arch.tasktracker.application.workitem.ViewWorkItem;
 import ru.mephi.arch.tasktracker.infrastructure.persistence.*;
 import ru.mephi.arch.tasktracker.infrastructure.security.PermissionPortAdapter;
@@ -29,7 +33,7 @@ class IntegrationControllerTest {
         var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         db = new JdbcTemplate(source);
         try (var connection = source.getConnection(); var statement = connection.createStatement()) {
-            for (String file : List.of("001-initial.sql", "002-review.sql", "003-planning.sql", "004-review.sql", "005-qa-feedback.sql"))
+            for (String file : List.of("001-initial.sql", "002-review.sql", "003-planning.sql", "004-review.sql", "005-qa-feedback.sql", "009-time-log-author.sql"))
                 statement.execute(new ClassPathResource("db/changelog/" + file).getContentAsString(StandardCharsets.UTF_8));
         }
     }
@@ -244,6 +248,65 @@ class IntegrationControllerTest {
         assertNotNull(parentRow.get("statusId"));
         assertEquals(0L, ((Number) parentRow.get("version")).longValue());
         assertEquals(1, ((List<?>) parentRow.get("children")).size());
+    }
+
+    private LogTime timeWriter() {
+        var access = new PermissionPortAdapter(new AccessService(db));
+        var outbox = new Outbox(db, "", "PLAINTEXT", "", "", "");
+        var audit = new AuditEventListener(new JdbcAuditRepository(db));
+        return new LogTime(new JdbcWorkItemRepository(db), access, new JdbcTimeLogRepository(db), event -> {
+            audit.on((TimeLogged) event);
+            outbox.record(event);
+        }, new JdbcUserDirectoryRepository(db));
+    }
+
+    @Test void leadCreditsAssigneeAndPreservesAuthorAcrossReportsAndReassignment() {
+        UUID id = seedWorkItem("Time");
+        db.update("UPDATE directory_meta SET last_success_at=now()");
+        db.update("INSERT INTO user_cache(external_user_id,display_name,active,synced_at) VALUES " +
+            "('worker','Worker',true,now()),('second','Second',true,now()),('inactive','Inactive',false,now())");
+        db.update("UPDATE work_item SET assignee_external_id='worker' WHERE id=?", id);
+        authAs("lead", "LEAD");
+        var writer = timeWriter();
+        var result = writer.execute(id, Map.of("hours", 2, "loggedDate", "2026-12-20", "authorId", "spoofed"));
+        assertEquals("worker", result.get("userId"));
+        assertEquals("lead", result.get("authorId"));
+        assertEquals("lead", db.queryForObject("SELECT actor_external_id FROM audit_entry", String.class));
+        assertEquals("lead", db.queryForObject("SELECT payload::jsonb->>'actor' FROM event_outbox", String.class));
+        assertEquals("worker", db.queryForObject("SELECT payload::jsonb->'payload'->>'userId' FROM event_outbox", String.class));
+        for (String invalid : List.of("inactive", "unknown", "")) {
+            assertEquals(422, assertThrows(ApiException.class, () -> writer.execute(id,
+                Map.of("hours", 3, "loggedDate", "2026-12-21", "userId", invalid))).status);
+        }
+        writer.execute(id, Map.of("hours", 3, "loggedDate", "2026-12-21", "userId", "second"));
+        db.update("UPDATE work_item SET assignee_external_id='second' WHERE id=?", id);
+        var logs = new ListTimeLogs(new JdbcWorkItemRepository(db), new PermissionPortAdapter(new AccessService(db)),
+            new JdbcTimeLogRepository(db)).execute(id);
+        assertEquals(List.of("worker", "second"), logs.stream().map(l -> l.get("userId")).toList());
+        assertTrue(logs.stream().allMatch(l -> "lead".equals(l.get("authorId"))));
+        authAs("reports-account", "reports-service");
+        var page = (Map<?, ?>) controller().reportTimeLogs(Map.of("assigneeId", "worker"));
+        var rows = (List<?>) page.get("items");
+        assertEquals(1, rows.size());
+        assertEquals(result.get("id"), ((Map<?, ?>) rows.getFirst()).get("id"));
+    }
+
+    @Test void membersCannotDelegateAndLegacyEntriesRetainTheirOriginalOwner() {
+        UUID id = seedWorkItem("Own time");
+        var writer = timeWriter();
+        authAs("lead", "LEAD");
+        assertEquals("lead", writer.execute(id, Map.of("hours", 1, "loggedDate", "2026-12-20")).get("userId"));
+        db.update("UPDATE work_item SET assignee_external_id='member' WHERE id=?", id);
+        authAs("member", "MEMBER");
+        assertEquals(403, assertThrows(ApiException.class, () -> writer.execute(id,
+            Map.of("hours", 1, "loggedDate", "2026-12-20", "userId", "lead"))).status);
+        assertEquals("member", writer.execute(id, Map.of("hours", 1, "loggedDate", "2026-12-21")).get("userId"));
+        db.update("INSERT INTO time_log_entry(id,work_item_id,external_user_id,logged_date,hours,created_at) " +
+            "VALUES(?,?,'legacy','2026-12-19',1,now())", UUID.randomUUID(), id);
+        var entries = new JdbcTimeLogRepository(db).findByWorkItem(id);
+        assertEquals(3, entries.size());
+        assertEquals("legacy", entries.getFirst().externalUserId);
+        assertEquals("legacy", entries.getFirst().authorId);
     }
 
     @Test void reportTimeLogsLoggedDateIsABareDateNotATimestamp() {

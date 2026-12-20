@@ -9,8 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
-import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -41,17 +39,6 @@ public class CollaborationService {
     @Transactional public void deleteComment(UUID id,UUID cid){
         read(id);var original=commentRaw(id,cid);canManageComment(original);db.update("DELETE FROM comment WHERE id=?",cid);
         items.touch(id);changes.record(id,access.subject(),null,Map.of("commentRemoved",false),Map.of("commentRemoved",cid.toString()),"Удалён комментарий");
-    }
-    public List<Map<String,Object>> timeLogs(UUID id){read(id);return db.queryForList("SELECT id,external_user_id AS \"userId\",logged_date AS \"loggedDate\",hours,comment,created_at AS \"createdAt\" FROM time_log_entry WHERE work_item_id=? ORDER BY logged_date,created_at",id);}
-    @Transactional public Map<String,Object> timeLog(UUID id,Map<String,Object> body){
-        read(id);access.require("time.create");
-        if(db.queryForObject("SELECT count(*) FROM work_item WHERE parent_id=?",Integer.class,id)>0 || Set.of("PROJECT","EPIC").contains(items.raw(id).get("type"))) throw ApiException.invalid("workItemId","time_only_for_leaf");
-        BigDecimal hours=Values.hours(body.get("hours"),"hours",true);if(hours==null)throw ApiException.invalid("hours","required");
-        LocalDate date=Values.date(body.get("loggedDate"),"loggedDate");if(date==null)throw ApiException.invalid("loggedDate","required");
-        UUID logId=UUID.randomUUID();String note=Objects.toString(body.get("comment"),"");var now=OffsetDateTime.now(ZoneOffset.UTC);
-        db.update("INSERT INTO time_log_entry(id,work_item_id,external_user_id,logged_date,hours,comment,created_at) VALUES(?,?,?,?,?,?,?)",logId,id,access.subject(),java.sql.Date.valueOf(date),hours,note,now);
-        items.touch(id);changes.record(id,access.subject(),null,Map.of("timeLogAdded",false),Map.of("timeLogAdded",logId.toString()),"Зарегистрировано время");
-        return Map.of("id",logId,"hours",hours,"loggedDate",date,"comment",note,"userId",access.subject());
     }
     public List<Map<String,Object>> attachments(UUID id){read(id);return db.queryForList("SELECT id,file_name AS \"fileName\",size_bytes AS \"sizeBytes\",content_type AS \"contentType\",uploaded_by_external_id AS \"uploadedById\",uploaded_at AS \"uploadedAt\" FROM attachment WHERE work_item_id=? ORDER BY uploaded_at",id);}
     @Transactional public Map<String,Object> attach(UUID id,MultipartFile file) throws IOException{

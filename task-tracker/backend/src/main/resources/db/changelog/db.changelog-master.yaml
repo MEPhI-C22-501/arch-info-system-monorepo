@@ -59,3 +59,9 @@ databaseChangeLog:
         - sqlFile:
             path: db/changelog/008-planning-fields.sql
             splitStatements: false
+  - changeSet:
+      id: 009-time-log-author
+      author: task-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/009-time-log-author.sql

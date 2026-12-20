@@ -1630,6 +1630,7 @@ paths:
       - UI
     post:
       summary: Register hours on a leaf item
+      description: Leads may credit an active employee. Defaults to the assignee for leads, or the authenticated user for unassigned items and members. The authenticated user is always the author.
       responses:
         '201':
           description: Added
@@ -6932,6 +6933,10 @@ components:
           format: uuid
         userId:
           type: string
+          description: Employee credited for the hours when the entry was saved.
+        authorId:
+          type: string
+          description: Authenticated author of the entry, returned by the work item API.
         loggedDate:
           type: string
           format: date
@@ -6952,6 +6957,10 @@ components:
     TimeInput:
       type: object
       properties:
+        userId:
+          type: string
+          minLength: 1
+          description: Employee to credit. Only leads may select another employee.
         loggedDate:
           type: string
           format: date

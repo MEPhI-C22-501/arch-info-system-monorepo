@@ -336,6 +336,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .composer, .file-row, .link-item { display: flex; align-items: center; gap: 10px; }
 .composer { margin-top: 16px; flex-wrap: wrap; }
 .composer textarea, .composer.row input, .composer.row select { flex: 1 1 112px; }
+.time-entry { align-items: end; }
+.time-entry label { display: grid; gap: 6px; min-width: 0; font-size: .8125rem; font-weight: 600; }
+.time-entry label:first-child { flex: 1 1 250px; }
+.time-entry input, .time-entry select { min-width: 0; width: 100%; font-size: .875rem; font-weight: 400; }
+.time-entry input[type=number] { width: 110px; }
 .composer textarea { min-height: 64px; }
 .file-row, .link-item { justify-content: space-between; }
 .file-row { flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--line); }

@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class IterationMetricsCalculatorTest {
-    @Test void factsBelongToTheirAuthorsAndSurviveDecompositionWithoutDoubleCounting() {
+    @Test void factsStayWithCreditedEmployeesAcrossDecompositionWithoutDoubleCounting() {
         var iterations = mock(IterationRepository.class);
         var items = mock(WorkItemRepository.class);
         var logs = mock(TimeLogRepository.class);
@@ -33,15 +33,15 @@ class IterationMetricsCalculatorTest {
         when(items.findDescendantIds(child)).thenReturn(List.of(child));
         when(items.getById(child)).thenReturn(new WorkItem(child, WorkItemType.SUBTASK, "Child", "", status, status, "current-assignee",
             null, null, new BigDecimal("8"), parent, null, null, null, null, null, null, 0, OffsetDateTime.now(), OffsetDateTime.now()));
-        when(logs.findByWorkItem(parent)).thenReturn(List.of(new TimeLogEntry(UUID.randomUUID(), parent, "original-author", day, new BigDecimal("3"), "", OffsetDateTime.now())));
-        when(logs.findByWorkItem(child)).thenReturn(List.of(new TimeLogEntry(UUID.randomUUID(), child, "other-author", day, new BigDecimal("2"), "", OffsetDateTime.now())));
+        when(logs.findByWorkItem(parent)).thenReturn(List.of(new TimeLogEntry(UUID.randomUUID(), parent, "original-worker", "lead", day, new BigDecimal("3"), "", OffsetDateTime.now())));
+        when(logs.findByWorkItem(child)).thenReturn(List.of(new TimeLogEntry(UUID.randomUUID(), child, "other-worker", "lead", day, new BigDecimal("2"), "", OffsetDateTime.now())));
         var calculator = new IterationMetricsCalculator(iterations, items, logs, statuses, views);
         var result = calculator.compute(iteration);
         assertEquals(result, calculator.compute(iteration));
         assertEquals(new BigDecimal("8"), result.get("plannedHours"));
         assertEquals(new BigDecimal("5"), result.get("actualHours"));
         var capacity = (List<?>) result.get("capacity");
-        assertTrue(capacity.stream().anyMatch(row -> row instanceof Map<?, ?> r && "original-author".equals(r.get("userId")) && new BigDecimal("3").equals(r.get("actualHours"))));
+        assertTrue(capacity.stream().anyMatch(row -> row instanceof Map<?, ?> r && "original-worker".equals(r.get("userId")) && new BigDecimal("3").equals(r.get("actualHours"))));
         assertTrue(capacity.stream().anyMatch(row -> row instanceof Map<?, ?> r && "current-assignee".equals(r.get("userId")) && BigDecimal.ZERO.equals(r.get("actualHours"))));
     }
 }

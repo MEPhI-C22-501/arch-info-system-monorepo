@@ -12,6 +12,7 @@ import { Empty } from '../../components/Empty';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { WorkItemPicker } from '../../components/WorkItemPicker';
 import { CreateItem } from './CreateItem';
+import { timeCredit } from './timeCredit';
 import { ItemHistory } from './ItemHistory';
 import type { HistoryEntry } from './historyDiff';
 import { can, selectPerson } from '../../context';
@@ -44,6 +45,9 @@ export function ItemDialog({ id, context, close, open, refresh }:
   useLayoutEffect(() => { if (panel.current) panel.current.scrollTop = 0; }, [tab]);
   const [error, setError] = useState('');
   const [comment, setComment] = useState('');
+  const [creditChoice, setCreditChoice] = useState<string | null>(null);
+  const [savingTime, setSavingTime] = useState(false);
+  const credit = timeCredit(context, item?.assigneeId ?? null, creditChoice);
   const [logHours, setLogHours] = useState('');
   const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));
   const [childForm, setChildForm] = useState(false);
@@ -119,8 +123,16 @@ export function ItemDialog({ id, context, close, open, refresh }:
     catch (e) { setError(getError(e)); }
   };
   const sendTime = async () => {
-    try { await request(`/work-items/${id}/time-logs`, json('POST', { hours: logHours, loggedDate: logDate })); setLogHours(''); bump(); refresh(); }
-    catch (e) { setError(getError(e)); }
+    if (savingTime || !credit.employeeId) return;
+    setSavingTime(true);
+    setError('');
+    try {
+      await request(`/work-items/${id}/time-logs`, json('POST', {
+        hours: logHours, loggedDate: logDate, userId: credit.employeeId,
+      }));
+      setLogHours(''); setCreditChoice(null); bump(); refresh();
+    } catch (e) { setError(getError(e)); }
+    finally { setSavingTime(false); }
   };
   const upload = async (file: File) => {
     setError('');
@@ -266,9 +278,27 @@ export function ItemDialog({ id, context, close, open, refresh }:
           </div>) : <Empty text="Комментариев пока нет" />}
         </div>{can(context, 'comment.create') && <div className="composer"><textarea placeholder="Написать комментарий" value={comment} onChange={e => setComment(e.target.value)} /><button className="button primary" onClick={() => void sendComment()}>Отправить</button></div>}</div>}
         {tab === 'time' && <div className="tab-body"><div className="stack">
-          {logs.length ? logs.map(log => <div className="activity" key={String(log.id)}><strong>{hours(log.hours)}</strong> · {date(log.loggedDate)} · {selectPerson(context.users, String(log.userId))}{Boolean(log.comment) && <p>{String(log.comment)}</p>}</div>) : <Empty text="Записей времени пока нет" />}
+          {logs.length ? logs.map(log => <div className="activity" key={String(log.id)}>
+            <div>
+              <strong>{hours(log.hours)}</strong> · {date(log.loggedDate)} · {selectPerson(context.users, String(log.userId))}
+            </div>
+            {Boolean(log.authorId && log.authorId !== log.userId) &&
+              <small>Автор записи — {selectPerson(context.users, String(log.authorId))}</small>}
+            {Boolean(log.comment) && <p>{String(log.comment)}</p>}
+          </div>) : <Empty text="Записей времени пока нет" />}
         </div>{can(context, 'time.create') && item.children.length === 0 && !['PROJECT', 'EPIC'].includes(item.type) &&
-          <div className="composer row"><input type="date" value={logDate} onChange={e => setLogDate(e.target.value)} /><input aria-label="Часы" type="number" min="0.01" step="0.01" placeholder="Часы" value={logHours} onChange={e => setLogHours(e.target.value)} /><button className="button primary" onClick={() => void sendTime()}>Добавить время</button></div>}</div>}
+          <form className="composer time-entry" onSubmit={event => { event.preventDefault(); void sendTime(); }}>
+            {credit.canChoose ? <label>Кому зачесть часы
+              <select value={credit.employeeId} required disabled={savingTime} onChange={e => setCreditChoice(e.target.value)}>
+                {!credit.employeeId && <option value="" disabled>Выберите активного сотрудника</option>}
+                <option value={context.userId}>{selectPerson(context.users, context.userId)} (я)</option>
+                {credit.alternatives.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
+              </select>
+            </label> : <span>Часы будут зачтены вам</span>}
+            <label>Дата<input type="date" required disabled={savingTime} value={logDate} onChange={e => setLogDate(e.target.value)} /></label>
+            <label>Часы<input type="number" min="0.01" step="0.01" required disabled={savingTime} placeholder="Часы" value={logHours} onChange={e => setLogHours(e.target.value)} /></label>
+            <button type="submit" className="button primary" disabled={savingTime || !credit.employeeId}>Добавить время</button>
+          </form>}</div>}
         {tab === 'files' && <div className="tab-body"><div className="stack">
           {attachments.length ? attachments.map(a => <div className="file-row" key={String(a.id)}>
             <div><strong>{String(a.fileName)}</strong><small>{Math.round(Number(a.sizeBytes) / 1024)} КБ · {dateTime(a.uploadedAt)}</small></div>

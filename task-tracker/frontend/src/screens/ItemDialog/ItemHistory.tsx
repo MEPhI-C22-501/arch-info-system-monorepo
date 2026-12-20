@@ -1,6 +1,7 @@
 import { date, dateTime, hours } from '../../api';
 import type { Iteration, Json } from '../../api';
 import { Empty } from '../../components/Empty';
+import { selectPerson } from '../../context';
 import type { Context } from '../../context';
 import { useApiResource } from '../../hooks/useApiResource';
 import { describeHistoryEntry } from './historyDiff';
@@ -23,7 +24,7 @@ export function ItemHistory({ history, context, attachments, logs }: {
     users: namesOf(context.users),
     iterations: namesOf(iterations ?? []),
     attachments: new Map(attachments.map(row => [String(row.id), String(row.fileName)])),
-    timeLogs: new Map(logs.map(row => [String(row.id), `${hours(row.hours)} · ${date(row.loggedDate)}`])),
+    timeLogs: new Map(logs.map(row => [String(row.id), `${hours(row.hours)} · ${date(row.loggedDate)} · ${selectPerson(context.users, String(row.userId))}`])),
   };
 
   const events = history.map(entry => ({ entry, ...describeHistoryEntry(entry, names) }))

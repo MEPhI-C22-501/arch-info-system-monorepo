@@ -16,6 +16,9 @@ public class PermissionPortAdapter implements PermissionPort {
     public PermissionPortAdapter(AccessService access) { this.access = access; }
 
     @Override public String currentSubject() { return access.subject(); }
+    @Override public boolean canLogForOthers() {
+        return access.clientRole("LEAD") && !access.ownOnly("time.create");
+    }
     @Override public boolean ownOnly(String permission) { return access.ownOnly(permission); }
     @Override public void require(String permission) { access.require(permission); }
     @Override public void requireIterationCatalog() {

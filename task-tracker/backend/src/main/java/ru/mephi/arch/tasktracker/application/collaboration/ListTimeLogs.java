@@ -21,7 +21,7 @@ public class ListTimeLogs {
     public List<Map<String, Object>> execute(UUID workItemId) {
         permissions.requireItemReadable(workItems.getById(workItemId).assigneeId);
         return timeLogs.findByWorkItem(workItemId).stream()
-            .<Map<String, Object>>map(entry -> Map.of("id", entry.id, "userId", entry.externalUserId,
+            .<Map<String, Object>>map(entry -> Map.of("id", entry.id, "userId", entry.externalUserId, "authorId", entry.authorId,
                 "loggedDate", entry.loggedDate, "hours", entry.hours, "comment", entry.comment, "createdAt", entry.createdAt))
             .toList();
     }
