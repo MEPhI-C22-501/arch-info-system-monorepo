@@ -125,3 +125,33 @@ def test_archive_retries_retirement_above_published_version(client, monkeypatch)
         retired = db.find(c, 'tracker_retirement', PID)['data']
     assert retired['status'] == 'SUCCEEDED' and retired['receipt'] == receipt
     assert call(client, 'GET', f'versions/{VID}') == active
+
+
+def test_exchange_displays_local_and_planned_work_without_counting_subtasks_twice(client):
+    def item(kind, title, hours):
+        return dict(id=str(uuid4()), type=kind, title=title, version=1, updatedAt=db.now(),
+                    status='Open', priority='High', assigneeId='member', plannedHours=8, actualHours=hours)
+
+    task = item('TASK', 'Local', 4)
+    planned = dict(item('TASK', 'Planned', 2), externalId=stable('logical-feature'))
+    rows = [item('PROJECT', 'Project', 7), item('EPIC', 'Epic', 7), task, planned,
+            item('BUG', 'Bug', 1), dict(item('SUBTASK', 'Step', 4), parentId=task['id'])]
+
+    def handle(request):
+        assert request.url.path.endswith('/snapshot')
+        return httpx.Response(200, json=dict(items=rows, total=len(rows), page=1, totalPages=1))
+
+    def refresh():
+        with httpx.Client(transport=httpx.MockTransport(handle)) as tt:
+            worker.refresh_project_facts(tt, 'https://tracker.example.test/api/v1', {}, PID, PORT)
+        return {r['taskId']: r for r in call(client, 'GET', 'projects/'+PID+'/synchronization')['tasks']}
+
+    assert len(refresh()) == 6
+    with db.engine.connect() as c:
+        facts = [r['data'] for r in db.all_rows(c, 'task', project=PID) if 'tracker' in r['data']]
+        assert sum(t['actualHours'] for t in facts) == 7
+    task.update(version=2, status='Done', priority='Low', plannedHours=5, assigneeId=None)
+    rows.remove(planned)
+    result = refresh()
+    assert planned['id'] not in result
+    assert all(result[task['id']][key] == task[key] for key in ('status', 'priority', 'plannedHours', 'assigneeId'))

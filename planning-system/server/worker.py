@@ -158,70 +158,67 @@ def refresh_tracker_facts():
 def refresh_project_facts(client, base, headers, project_id, portfolio_id):
     with db.engine.connect() as c:
         prior = db.find(c, 'tracker_poll', project_id)
-    rows, page, total = [], 1, None
-    while True:
-        response = client.get(f'{base}/planning/projects/{project_id}/facts',
-                              params={'page': page, 'pageSize': 500}, headers=headers)
-        response.raise_for_status()
-        data = response.json()
-        pagination = (data['total'], data['totalPages'])
-        if data['page'] != page or (total is not None and pagination != total):
-            raise ValueError('TT facts changed during pagination')
-        total = pagination
-        rows.extend(data['items'])
-        if page >= data['totalPages']:
-            break
-        page += 1
-    if len(rows) != total[0] or len(rows) != len({row['id'] for row in rows}):
-        raise ValueError('Incomplete TT facts')
+    response = client.get(f'{base}/planning/projects/{project_id}/snapshot', headers=headers)
+    response.raise_for_status()
+    data = response.json()
+    rows = data['items']
+    if (data['page'] != 1 or data['totalPages'] > 1 or len(rows) != data['total']
+            or len(rows) != len({row['id'] for row in rows})):
+        raise ValueError('Incomplete TT snapshot')
 
-    complete_snapshot = total[1] <= 1  # TT uses one repeatable-read transaction per HTTP response.
-    observed = {row['id'] for row in rows}
+    # Skip identical trees without locking the command path. Refresh the replacement
+    # freshness marker at least twice per minute even if nothing changed.
+    digest = hashlib.sha256(response.content).hexdigest()
+    if (prior and prior['data'].get('digest') == digest
+            and time.time() - prior['data'].get('checkedAt', 0) < 30):
+        return
     with db.engine.begin() as c:
         c.execute(select(db.schema_versions).with_for_update()).all()
-        binding_by_external={b['data']['externalId']:b['data'] for b in db.all_rows(c,'task_binding',project=project_id)}
-        employee_by_subject={e['data'].get('accountSubject'):e['id'] for e in db.all_rows(c,'employee')}
         current = db.find(c, 'tracker_poll', project_id)
         if (current and current['revision']) != (prior and prior['revision']):
-            return  # Another worker stored a snapshot while this request was in flight.
+            return
+        bindings = {r['data']['externalId']: r['data'] for r in db.all_rows(c, 'task_binding', project=project_id)}
+        employees = {e['data']['accountSubject']: e['id'] for e in db.all_rows(c, 'employee')
+                     if e['data'].get('accountSubject')}
+        existing = {r['id']: r['data'] for r in db.all_rows(c, 'task', project=project_id)}
+        observed, details = set(), []
         for row in rows:
-            if row['type'] != 'TASK' or not row.get('externalId'):
+            # TASK and BUG already include their subtasks. Other rows are display-only.
+            if row['type'] not in ('TASK', 'BUG'):
+                details.append(row)
                 continue
-            identifier = hashlib.sha256(row['id'].encode()).hexdigest()[:32]
-            old = db.find(c, 'task', identifier)
-            if old:
-                previous = old['data']
-                if (old['project_id'] != project_id or previous['logicalItemId'] != row['externalId']
-                        or previous['sourceRevision'] > row['version']):
-                    continue
-                if previous['sourceRevision'] == row['version']:
-                    retired = row.get('planningRetired', False)
-                    missing = previous.get('missingFromTrackerSnapshot', False)
-                    if missing or previous.get('projectionRetired', False) != retired or previous.get('dailyActuals') != row.get('dailyActuals') or 'projectionId' not in previous:
-                        db.put(c, 'task', {**previous, 'isDeleted': previous['isDeleted'] and not missing, 'missingFromTrackerSnapshot': False,
-                                           'projectionRetired': retired,'dailyActuals':row.get('dailyActuals'),'projectionId':row['externalId'],
-                                           'employeeId':binding_by_external.get(row['externalId'],{}).get('employeeId') or employee_by_subject.get(row.get('assigneeId')),
-                                           'logicalWorkId':binding_by_external.get(row['externalId'],{}).get('logicalItemId',row['externalId'])},
-                               portfolio_id, project_id)
-                    continue
-            db.put(c, 'task', {
+            external = row.get('externalId')
+            projection = external or 'tt:' + row['id']
+            # Unbound tasks can move between projects. Scope their records to the project.
+            key = row['id'] if external else project_id + '/' + row['id']
+            identifier = hashlib.sha256(key.encode()).hexdigest()[:32]
+            observed.add(identifier)
+            previous = existing.get(identifier)
+            if previous and previous['sourceRevision'] > row['version']:
+                continue
+            binding = bindings.get(external, {})
+            task = {
                 'id': identifier, 'externalTaskId': row['id'], 'sourceRevision': row['version'],
-                'sourceChangedAt': row['updatedAt'], 'logicalItemId': row['externalId'],
+                'sourceChangedAt': row['updatedAt'], 'logicalItemId': projection,
                 'taskStatus': row['status'], 'actualHours': row['actualHours'],
-                'projectionId':row['externalId'],'dailyActuals':row.get('dailyActuals'),
-                'employeeId':binding_by_external.get(row['externalId'],{}).get('employeeId') or employee_by_subject.get(row.get('assigneeId')),
-                'logicalWorkId':binding_by_external.get(row['externalId'],{}).get('logicalItemId',row['externalId']),
+                'projectionId': projection, 'dailyActuals': row.get('dailyActuals'),
+                'employeeId': binding.get('employeeId') or employees.get(row.get('assigneeId')),
+                'logicalWorkId': binding.get('logicalItemId', projection),
                 'sourceRemainingHours': row.get('remainingHours'), 'remainingHours': None,
                 'isDeleted': False, 'projectionRetired': row.get('planningRetired', False),
-            }, portfolio_id, project_id)
-        if complete_snapshot:
-            for record in db.all_rows(c, 'task', project=project_id):
-                task = record['data']
-                poll_id = hashlib.sha256(task['externalTaskId'].encode()).hexdigest()[:32]
-                if record['id'] == poll_id and task['externalTaskId'] not in observed and not task['isDeleted']:
-                    db.put(c, 'task', {**task, 'isDeleted': True, 'missingFromTrackerSnapshot': True},
-                           portfolio_id, project_id)
-        db.put(c, 'tracker_poll', {'id': project_id, 'readAt': db.now()}, portfolio_id, project_id)
+                'tracker': {k: v for k, v in row.items() if k != 'dailyActuals'},
+            }
+            if task != previous:
+                db.put(c, 'task', task, portfolio_id, project_id)
+        for identifier, task in existing.items():
+            if identifier in observed or task['isDeleted']:
+                continue
+            legacy = hashlib.sha256(task['externalTaskId'].encode()).hexdigest()[:32]
+            if 'tracker' in task or identifier == legacy:
+                db.put(c, 'task', {**task, 'isDeleted': True, 'missingFromTrackerSnapshot': True},
+                       portfolio_id, project_id)
+        db.put(c, 'tracker_poll', {'id': project_id, 'readAt': db.now(), 'checkedAt': time.time(),
+                                   'digest': digest, 'details': details}, portfolio_id, project_id)
 
 
 def publish_activations(producer):
@@ -313,7 +310,6 @@ if __name__=='__main__':
     logging.basicConfig(level=logging.INFO);db.migrate()
     producer = kafka_producer()
     next_refresh = 0
-    next_facts = 0
     while True:
         if os.environ.get('RM_BASE_URL') and time.monotonic() >= next_refresh:
             from .reference_manager import ReferenceManagerClient, refresh_cache
@@ -336,10 +332,9 @@ if __name__=='__main__':
                 publish_activations(producer)
             except Exception:
                 log.warning('Planning activation signal remains queued')
-        if os.environ.get('TT_FACTS_POLL') == 'true' and time.monotonic() >= next_facts:
+        if os.environ.get('TT_FACTS_POLL') == 'true':
             try:
                 refresh_tracker_facts()
             except Exception:
                 log.warning('Task Tracker facts refresh failed; keeping previous snapshot')
-            next_facts = time.monotonic() + 30
         time.sleep(2)

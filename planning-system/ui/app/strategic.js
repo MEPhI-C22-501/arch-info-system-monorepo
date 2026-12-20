@@ -14,14 +14,43 @@ render=function(){
  if(screen==='structure'&&plan&&editable())workEditor();
 };
 function openView(view,pid){if(pid)projectId=pid;screen=view;history.replaceState(null,'','#'+view);void refresh().catch(showProblem)}
+let exchangeTimer, lastExchange, changeRequest=0;
+function showTrackerExchange(data){
+ const pub=data.publication;
+ const types={PROJECT:'Проект',EPIC:'Эпик',TASK:'Задача',BUG:'Ошибка',SUBTASK:'Подзадача'};
+ const rows=data.tasks.map(t=>{
+  const name=escape(t.title||t.workName||'Без названия');
+  const label=t.taskId?`<a target="_blank" rel="noopener" href="${escape(location.protocol+'//'+location.hostname+':3000/work-items/'+encodeURIComponent(t.taskId))}">${name}</a>`:name;
+  const person=t.taskId?(t.assigneeName||t.assigneeId||'Не назначен'):t.employeeId;
+  return `<tr><td>${types[t.type]||'Задача'}${t.retired?' · отозвана':''}</td><td>${label}</td>
+    <td>${escape(person||'—')}</td><td>${escape(t.status||(t.taskId?'—':'Ожидает обмена'))}</td>
+    <td>${escape(t.priority||'—')}</td><td>${pretty(t.plannedHours)}</td><td>${pretty(t.actualHours)}</td>
+    <td>${t.at?new Date(t.at).toLocaleString('ru-RU'):'—'}</td></tr>`;
+ }).join('');
+ const html=`<h2>Задачи и исполнители Task Tracker</h2>
+  <p>Публикация: ${escape(pub?.status||'нет')} · попыток ${pub?.attempts||0} · ${escape(pub?.lastError||'без ошибок')}</p>
+  <div class="scroll"><table><thead><tr><th>Тип</th><th>Название</th><th>Исполнитель</th><th>Статус</th><th>Приоритет</th><th>План</th><th>Факт</th><th>Изменено</th></tr></thead>
+  <tbody>${rows||'<tr><td colspan="8">Ожидаем данные из Task Tracker</td></tr>'}</tbody></table></div>`;
+ let panel=$('tracker-exchange');
+ if(!panel){
+  panel=document.createElement('section');panel.id='tracker-exchange';panel.className='card';$('content').append(panel);
+ }
+ if(html!==lastExchange||!panel.hasChildNodes()){
+  const scroll=panel.querySelector('.scroll')?.scrollLeft||0;
+  panel.innerHTML=html;panel.querySelector('.scroll').scrollLeft=scroll;lastExchange=html;
+ }
+}
 async function changeTools(){
+ clearTimeout(exchangeTimer);
+ const request=++changeRequest;
  const current=screen,pid=projectId;
  try{
   const data=await api('/api/v1/projects/'+pid+(screen==='exchange'?'/synchronization':'/changes'));
-  if(screen!==current||projectId!==pid)return;
+  if(screen!==current||projectId!==pid||request!==changeRequest)return;
   if(current==='exchange'){
-   const pub=data.publication;
-   $('content').insertAdjacentHTML('beforeend',`<section class="card"><h2>Задачи и исполнители Task Tracker</h2><p>Публикация: ${escape(pub?.status||'нет')} · попыток ${pub?.attempts||0} · ${escape(pub?.lastError||'без ошибок')}. Ссылка становится доступна после получения факта TT.</p><div class="scroll"><table><thead><tr><th>Работа / сотрудник</th><th>Задача</th><th>Факт</th><th>Последнее изменение</th></tr></thead><tbody>${data.tasks.map(t=>`<tr><td>${escape(t.workName)}<br>${escape(t.employeeId)}${t.retired?' · проекция отозвана':''}</td><td>${t.taskId?`<a target="_blank" rel="noopener" href="${escape(location.protocol+'//'+location.hostname+':3000/work-items/'+encodeURIComponent(t.taskId))}">${escape(t.taskId)}</a>`:'Ожидает подтверждения / опроса'}</td><td>${pretty(t.actualHours)}</td><td>${escape(t.at||'—')}</td></tr>`).join('')}</tbody></table></div></section>`);return;
+   showTrackerExchange(data);
+   exchangeTimer=setTimeout(()=>{if(screen===current&&projectId===pid)void changeTools()},2000);
+   return;
   }
   const el=document.createElement('section');el.className='card change-management';
   const counts=data.synchronization;

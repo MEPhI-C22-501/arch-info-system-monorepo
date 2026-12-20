@@ -164,8 +164,22 @@ def install(app,command_tx):
         a=actor(req);allowed(a,['R-01','R-02','R-03','R-06'])
         with db.engine.begin() as c:
             p=get(c,'project',req.path_params['projectId'],a,['R-01','R-02','R-03','R-06']);pubs=sorted([r['data'] for r in db.all_rows(c,'publication',project=p['id'])],key=lambda v:v['plan']['versionNumber'],reverse=True);pub=pubs[0] if pubs else None
-            facts={r['data'].get('projectionId',r['data']['logicalItemId']):r['data'] for r in db.all_rows(c,'task',project=p['id'])}
-            tasks=[]
-            for r in db.all_rows(c,'task_binding',project=p['id']):
-                f=facts.get(r['data']['externalId'],{});tasks.append(dict(r['data'],taskId=f.get('externalTaskId'),actualHours=f.get('actualHours'),retired=f.get('projectionRetired',False),at=f.get('sourceChangedAt')))
+            poll = db.find(c, 'tracker_poll', p['id'])
+            facts = [r['data'] for r in db.all_rows(c, 'task', project=p['id']) if not r['data'].get('isDeleted')]
+            bindings = {r['data']['externalId']: r['data'] for r in db.all_rows(c, 'task_binding', project=p['id'])}
+            tasks = []
+            for fact in facts:
+                key = fact.get('projectionId', fact['logicalItemId'])
+                binding = bindings.pop(key, {})
+                row = fact.get('tracker', {})
+                if not binding and not row:
+                    continue
+                tasks.append(dict({**binding, **row}, taskId=fact.get('externalTaskId'),
+                                  actualHours=fact.get('actualHours'), retired=fact.get('projectionRetired',False),
+                                  at=fact.get('sourceChangedAt')))
+            tasks.extend(dict(b, taskId=None) for b in bindings.values())
+            for row in poll['data'].get('details', []) if poll else []:
+                tasks.append(dict(row, taskId=row['id'], retired=row.get('planningRetired'), at=row['updatedAt']))
+            order = {'PROJECT': 0, 'EPIC': 1, 'TASK': 2, 'BUG': 3, 'SUBTASK': 4}
+            tasks.sort(key=lambda t: (order.get(t.get('type'), 5), t.get('title', ''), t.get('taskId') or ''))
             return dict(projectId=p['id'],publication={k:pub.get(k) for k in ['id','status','attempts','lastError','deliveredAt','planVersionId']} if pub else None,tasks=tasks)
