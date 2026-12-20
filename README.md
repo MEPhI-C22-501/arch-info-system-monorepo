@@ -17,3 +17,7 @@ docker compose -f compose.demo.yaml --profile modules up -d --build --wait --wai
 Интерфейсы доступны на localhost: Task Tracker — 3000, Reference Manager — 8084 (/admin/), Planning — 8085, QA — 8091, Reports — 8095 (/ui/). Вход обслуживает общий Keycloak на порту 8081. Демонстрационные настройки перечислены в `.env.example`.
 
 QA отдельно поднимается командой `docker compose -f qa/compose.yaml up -d --build --wait qa-frontend`. Этот запуск также использует общий Keycloak.
+
+### Planning: управление изменениями и годовой обзор
+
+[Версионирование активных проектов, несколько исполнителей TT, Reports и стратегический экран](planning-system/docs/change-management/README.md).
