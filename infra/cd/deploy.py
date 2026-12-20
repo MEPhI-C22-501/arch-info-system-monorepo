@@ -1,6 +1,7 @@
-"""Pull a CI-approved main revision into the existing HTTP Compose project on the VM."""
+"""Deploy a CI-approved set of GHCR images to the existing HTTP Compose project."""
 
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ from urllib.request import Request, urlopen
 
 REPO = "MEPhI-C22-501/arch-info-system-monorepo"
 REMOTE = f"https://github.com/{REPO}.git"
+PACKAGE = "ghcr.io/mephi-c22-501/arch-info-stand"
 ROOT = Path("/opt/arch-info")
 CD = ROOT / "cd"
 DATABASES = ("keycloak", "reference-manager", "task-tracker", "planning", "qa", "reports")
@@ -25,9 +27,22 @@ GROUPS = (
     ("reports-api", "reports-events", "reports-jobs", "reports-load-planning",
      "reports-load-profiles", "reports-load-qa", "reports-load-tracker"),
 )
-BUILD = ("keycloak-bootstrap", "reference-manager", "reference-manager-ui", "task-tracker-backend",
-         "task-tracker-frontend", "planning-api", "qa-api", "qa-frontend", "reports-api")
+IMAGES = ("keycloak-bootstrap", "reference-manager", "reference-manager-ui", "task-tracker-backend",
+          "task-tracker-frontend", "planning-api", "qa-api", "qa-frontend", "reports-api")
 MIGRATIONS = ("keycloak-bootstrap", "reference-manager-migrations", "reference-manager-db-role", "qa-migrations")
+
+
+def tag(name, sha):
+    return f"{PACKAGE}:{name}-{sha}"
+
+
+def labels(name, sha, host):
+    return {
+        "org.opencontainers.image.source": f"https://github.com/{REPO}",
+        "org.opencontainers.image.revision": sha,
+        "org.opencontainers.image.title": name,
+        "ru.mephi.stand.host": host,
+    }
 
 
 def github(path):
@@ -63,11 +78,34 @@ def approved(sha):
         return False
     jobs = github(f"actions/runs/{ci[0]['id']}/jobs?filter=latest&per_page=100")["jobs"]
     passed = {j["name"] for j in jobs if j["conclusion"] == "success" and j["head_sha"] == sha}
-    return {"infra / demo", "infra / config", "infra / security / scan", "release / ready"} <= passed
+    return {"infra / demo", "infra / config", "infra / security / scan",
+            "release / publish", "release / ready"} <= passed
 
 
 def config():
     return json.loads(subprocess.check_output(["./dc", "config", "--format", "json"]))
+
+
+def resolve(name, sha):
+    # The raw OCI manifest (or image index) is exactly what its digest identifies.
+    raw = subprocess.check_output(
+        ["docker", "buildx", "imagetools", "inspect", tag(name, sha), "--raw"], timeout=60
+    )
+    return f"{PACKAGE}@sha256:{hashlib.sha256(raw).hexdigest()}"
+
+
+def pull(name, sha):
+    check_disk(3)
+    ref = resolve(name, sha)
+    # Pin before pulling. Workers, migrations and subsequent ./dc runs use the same digest.
+    subprocess.run(["docker", "pull", "--platform", "linux/amd64", ref], check=True, timeout=600)
+    image, = json.loads(subprocess.check_output(["docker", "image", "inspect", ref]))
+    expected = labels(name, sha, os.environ["STAND_HOST"])
+    actual = image["Config"].get("Labels") or {}
+    if (image["Os"], image["Architecture"]) != ("linux", "amd64") or not expected.items() <= actual.items():
+        raise ValueError(f"Unexpected platform, source, revision, component or stand for {ref}")
+    print(f"{name}: {ref}", flush=True)
+    return ref
 
 
 def prepare(directory, sha):
@@ -78,9 +116,13 @@ def prepare(directory, sha):
         raise ValueError("Site credentials changed")
     os.environ["ARCH_RELEASE_DIR"] = str(directory)
     services = config()["services"]
-    tags = {services[key]["image"]: f"arch-cd-{key}:git-{sha}" for key in BUILD}
-    overrides = {name: {"image": tags[service["image"]]}
-                 for name, service in services.items() if service.get("image") in tags}
+    # The HTTP overlay groups workers and migration jobs by their original image names.
+    originals = {services[key]["image"]: key for key in IMAGES}
+    if len(originals) != len(IMAGES):
+        raise ValueError("Ambiguous stand image mapping")
+    images = {original: pull(key, sha) for original, key in originals.items()}
+    overrides = {name: {"image": images[service["image"]], "pull_policy": "never"}
+                 for name, service in services.items() if service.get("image") in images}
     for name in ("qa-api", "qa-worker", "qa-migrations", "qa-seed"):
         overrides[name]["environment"] = {"TRACKER_UI_HOST": os.environ["STAND_HOST"]}
     for name in ("planning-api", "planning-worker"):
@@ -135,11 +177,12 @@ def backup(sha):
 
 
 def rollout(sha, services):
-    for name in BUILD:
-        check_disk(3)
-        subprocess.run(["./dc", "--progress", "plain", "build", name], check=True)
     for name in (*MIGRATIONS, *(n for group in GROUPS for n in group)):
-        subprocess.run(["docker", "image", "inspect", services[name]["image"]],
+        image = services[name]["image"]
+        if (name not in ("reference-manager-migrations", "reference-manager-db-role")
+                and not image.startswith(PACKAGE + "@sha256:")):
+            raise ValueError(f"Missing GHCR image for {name}")
+        subprocess.run(["docker", "image", "inspect", image],
                        check=True, stdout=subprocess.DEVNULL)
     check_disk(2)
     backup(sha)
@@ -183,6 +226,7 @@ def deploy(sha):
             archive.seek(0)
             subprocess.run(["tar", "-xf", "-", "-C", stage], stdin=archive, umask=0o022, check=True)
         services = prepare(stage, sha)
+        (CD / "attempted").write_text(sha + "\n")
         release = ROOT / "releases" / f"cd-{sha}-{int(time.time())}"
         stage.rename(release)
     os.environ["ARCH_RELEASE_DIR"] = str(release)
@@ -214,7 +258,7 @@ def main():
         if not approved(sha):
             print(f"Waiting for green main CI and release approval for {sha}")
             return
-        attempted.write_text(sha + "\n")
+        # A temporarily unavailable registry can be retried before any migrations.
         print(f"Preparing {sha}. See logs/cd-{sha}.log", flush=True)
         with (ROOT / "logs" / f"cd-{sha}.log").open("a") as log:
             os.dup2(log.fileno(), 1)
