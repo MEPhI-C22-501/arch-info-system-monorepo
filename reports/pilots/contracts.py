@@ -1,11 +1,29 @@
 """Validate against the owner's OpenAPI, without maintaining a second schema."""
+import math
 import os
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 
 import yaml
-from jsonschema import Draft202012Validator, FormatChecker, ValidationError
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError, validators
 from adapters import Rejected
+
+
+def _decimal_multiple_of(validator, step, value, schema):
+    # A float quotient such as 0.29 / 0.01 can be just below an integer.
+    # Preserve the decimal step without rounding the payload or using a tolerance.
+    if isinstance(step, float):
+        step = Fraction(str(step))
+        if isinstance(value, float):
+            if not math.isfinite(value):
+                yield ValidationError("Expected a finite number")
+                return
+            value = Fraction(str(value))
+    yield from Draft202012Validator.VALIDATORS["multipleOf"](validator, step, value, schema)
+
+
+TrackerValidator = validators.extend(Draft202012Validator, {"multipleOf": _decimal_multiple_of})
 
 
 @lru_cache
@@ -20,7 +38,7 @@ def tracker_validator(name):
         path = parents[2] / "api/openapi/task-tracker/v1/openapi.yaml"
     document = yaml.safe_load(path.read_text())
     schema = {"$ref": "#/components/schemas/" + name, "components": document["components"]}
-    return Draft202012Validator(schema, format_checker=FormatChecker())
+    return TrackerValidator(schema, format_checker=FormatChecker())
 
 
 def validate_tracker(name, item):
