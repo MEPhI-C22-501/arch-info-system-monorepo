@@ -4,7 +4,7 @@ import os
 import time
 import unittest
 import uuid
-from datetime import datetime,timezone
+from datetime import datetime,timedelta,timezone
 from unittest.mock import patch
 from test_product import seed,claims,QUERY,MEMBER_1
 from db import Database
@@ -15,6 +15,7 @@ from maintenance import run,reconcile
 from event_outbox import publish
 from product_service import Service,tick
 from product_store import packed
+from report_engine import Engine
 
 
 def tracker(kind,payload,aggregate=None,at='2026-10-25T11:00:00Z'):
@@ -27,6 +28,46 @@ class StarEvents(unittest.TestCase):
         self.db=Database('sqlite::memory:');self.db.initialize();self.data=seed(self.db)
         self.task=self.data['tracker']['work-items'][0]['id'];self.project=self.data['tracker']['work-items'][0]['projectId']
     def tearDown(self):self.db.close()
+    def test_standalone_defect_uses_only_its_linked_tracker_bug(self):
+        bug=dict(self.data['tracker']['work-items'][0],type='BUG')
+        defect=self.data['qa']['defects'][0]
+        defect.pop('planningProjectId')
+        defect['trackerWorkItemId']=bug['id']
+        with self.db.transaction():
+            for entity,row in [('work-items',bug),('defects',defect)]:
+                self.db.execute('UPDATE dwh.source_record SET payload=? WHERE entity=? AND entity_id=?',
+                                (packed(row),entity,row['id']))
+            refresh(self.db,now())
+        self.assertEqual(self.db.execute('SELECT project_id FROM dwh.current_defect_daily').fetchone()[0],self.project)
+        engine=Engine(self.db)
+        row=engine.qa_rows('defects')[0]
+        self.assertEqual((row['project'],row['iteration']),(self.project,bug['iterationId']))
+        engine.cache['tracker','work-items']=[dict(bug,externalDefectId='different')]
+        self.assertIsNone(engine.qa_rows('defects')[0]['project'])
+        engine.cache['tracker','work-items']=[bug]
+        engine.cache['qa','defects']=[dict(defect,trackerProjectId='other')]
+        row=engine.qa_rows('defects')[0]
+        self.assertEqual((row['project'],row['iteration']),('other',None))
+
+    def test_pending_employee_keeps_hr_dimension_without_a_login(self):
+        profile=dict(id='employees/1',employeeId=1,accountState='PENDING',userId=None)
+        availability=self.data['planning']['availability'][0]
+        availability['data']['date']=(datetime.now(timezone.utc).date()+timedelta(days=1)).isoformat()
+        with self.db.transaction():
+            self.db.execute("INSERT INTO dwh.source_record VALUES ('reference','profiles',?,?,?)",
+                            (profile['id'],packed(profile),now()))
+            self.db.execute("UPDATE dwh.source_record SET payload=? WHERE entity='availability'",(packed(availability),))
+            refresh(self.db,now())
+        engine=Engine(self.db)
+        row=engine.planning_rows('availability')[0]
+        self.assertEqual((row['employee'],row['unit']),(None,'1'))
+        self.assertNotIn('MISSING_MAPPING:planning-employee',engine.notes)
+        key,user=self.db.execute('SELECT employee_key,user_id FROM dwh.fact_availability').fetchone()
+        self.assertNotEqual(key,-1)
+        self.assertIsNone(user)
+        engine.cache['planning','availability']=[dict(id='unknown',data={'employeeId':'employees/unknown'})]
+        engine.planning_rows('availability')
+        self.assertIn('MISSING_MAPPING:planning-employee',engine.notes)
     def send(self,body,offset=0,topic=None,key=None,**kwargs):
         return process(self.db,topic or TOPICS['tracker'],0,offset,key or body.get('aggregateId'),packed(body).encode(),**kwargs)
     def test_typed_star_unknown_fk_and_observed_scd2(self):

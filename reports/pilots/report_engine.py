@@ -205,9 +205,15 @@ class Engine:
         self.db=db; self.notes=set(); self.cache={}; self.transition_cache={}; self.name_cache={}; self.record_labels={}
         self.links={(k,s):t for k,s,t in db.execute('SELECT kind,source_id,target_id FROM app.entity_link')}
         self.bindings={u:s for s,u in db.execute('SELECT subject,tracker_user_id FROM app.subject_binding')}
+        self.pending_employees={}
         for row in self.records('reference','profiles'):
-            if row.get('employeeId') and row.get('userId') and not row.get('isTechnical'):
-                self.links['planning-employee', 'employees/'+str(row['employeeId'])] = row['userId']
+            if not row.get('employeeId') or row.get('isTechnical'): continue
+            ref='employees/'+str(row['employeeId'])
+            if row.get('userId'):
+                self.links['planning-employee',ref] = row['userId']
+            elif row.get('accountState')=='PENDING':
+                self.pending_employees[ref]=str(row['employeeId'])
+                self.links.pop(('planning-employee',ref),None)
 
     def records(self,source,entity):
         key=(source,entity)
@@ -304,6 +310,8 @@ class Engine:
     def qa_rows(self,entity):
         plans={p['id']:p for p in self.records('qa','test-plans')}
         runs={r['id']:r for r in self.records('qa','test-runs')}
+        bugs={w['id']:w for w in self.records('tracker','work-items')
+              if w.get('type')=='BUG' and not w.get('isDeleted')} if entity=='defects' else {}
         rows=[]
         for item in self.records('qa',entity):
             run=runs.get(item.get('runId'),item if entity=='test-runs' else {})
@@ -313,9 +321,15 @@ class Engine:
             # different systems' project IDs based on coincident UUID strings.
             project=item.get('trackerProjectId') or plan.get('trackerProjectId')
             if planning_id: project=self.link('planning-project',planning_id)
+            iteration=item.get('trackerIterationId') or plan.get('trackerIterationId')
+            # Standalone defects can have a confirmed tracker link without a test plan.
+            bug=bugs.get(item.get('trackerWorkItemId'))
+            if bug and (not bug.get('externalDefectId') or str(bug['externalDefectId'])==str(item['id'])):
+                if not planning_id and not project: project=bug.get('projectId')
+                if project and project==bug.get('projectId'): iteration=iteration or bug.get('iterationId')
             owner=item.get('authorId') or item.get('assigneeId')
             if item.get('title') or item.get('name'): self.record_labels[item['id']]=item.get('title') or item.get('name')
-            rows.append(dict(item,project=project,iteration=item.get('trackerIterationId') or plan.get('trackerIterationId'),
+            rows.append(dict(item,project=project,iteration=iteration,
                              employee=self.bindings.get(owner),record=item['id'],severity=item.get('severity'),
                              status=item.get('status'),week=(day(item.get('createdAt')).strftime('%G-W%V') if day(item.get('createdAt')) else None)))
         return rows
@@ -329,6 +343,8 @@ class Engine:
         item_versions={i.get('id'):p['id'] for p in plans for i in p['data'].get('items',[])}
         version_status={p['id']:p['data'].get('status') for p in plans}
         demand_by_id={d['id']:d['data'] for d in self.records('planning','demand')}
+        employees={str(e['id']):e for e in self.records('reference','employees')}
+        by_subject={employee_subject(e,self.links):e for e in employees.values()}
         for record in self.records('planning',entity):
             item=record.get('data',{})
             demand=demand_by_id.get(item.get('demandId'),{})
@@ -338,11 +354,15 @@ class Engine:
             if not pid and item.get('planVersionId'):
                 plan=next((p['data'] for p in self.records('planning','plan') if p['id']==item['planVersionId']),{})
                 pid=plan.get('projectId')
-            subject=self.link('planning-employee',item.get('employeeId')) if item.get('employeeId') else None
-            unit=next((str(e['org_unit_id']) for e in self.records('reference','employees') if employee_subject(e,self.links)==subject and e.get('org_unit_id') is not None),None) if subject else None
+            ref=item.get('employeeId')
+            # A pending HR profile identifies a person, never a login or a permission.
+            pending_id=self.pending_employees.get(ref)
+            subject=self.link('planning-employee',ref) if ref and not pending_id else None
+            employee=by_subject.get(subject) if subject else employees.get(pending_id)
+            unit=str(employee['org_unit_id']) if employee and employee.get('org_unit_id') is not None else None
             result.append(dict(item,unit=unit,record=record['id'],planVersion=version,planStatus=version_status.get(version),
                                project=self.link('planning-project',pid) if pid else None,
-                               employee=self.link('planning-employee',item.get('employeeId')) if item.get('employeeId') else None,
+                               employee=subject,_pending_id=pending_id,
                                role=item.get('roleCode') or demand.get('roleCode'),grade=item.get('gradeCode') or demand.get('gradeCode')))
         return result
 

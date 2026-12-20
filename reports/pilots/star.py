@@ -341,14 +341,17 @@ def refresh(db,at,batch_id=None,*,observed_at=None):
         for r in engine.planning_rows(entity):
             original=originals[r['record']];p=original.get('data',{});when=p.get('date') or p.get('periodStart') or p.get('dataAsOf') or at
             common=dict(project_id=r.get('project'))
+            if entity in {'allocation','availability'}:
+                common['employee_key']=(k('employee','reference',r['_pending_id'],when)
+                                        if r.get('_pending_id') else emp(r.get('employee'),when))
             if entity in {'demand','allocation','forecast'}:common['project_key']=project(r.get('project'),when)
             if entity=='demand':
                 start=p.get('periodStart');end=p.get('periodEnd');week=-1
                 if start and end and date.fromisoformat(start).isocalendar()[:2]==date.fromisoformat(end).isocalendar()[:2]:week=day_key((date.fromisoformat(start)-__import__('datetime').timedelta(days=date.fromisoformat(start).weekday())).isoformat())
                 else:db.execute("INSERT INTO etl.star_issue VALUES ('planning','demand',?,'UNSPLIT_SOURCE_PERIOD',?) ON CONFLICT DO NOTHING",(r['record'],at))
                 common.update(plan_version_id=p.get('planVersionId') or item_version.get(p.get('planItemId')),demand_id=r['record'],project_role_key=k('project_role','reference',p.get('roleCode')),week_key=week,role_code=p.get('roleCode'),grade_code=p.get('gradeCode'),period_start=start,period_end=end,required_hours=numeric(p.get('hours')))
-            elif entity=='allocation':common.update(plan_version_id=p.get('planVersionId') or demand_version.get(p.get('demandId')),demand_id=p.get('demandId'),employee_key=emp(r.get('employee'),when),project_role_key=k('project_role','reference',r.get('role')),week_key=day_key((date.fromisoformat(when[:10])-__import__('datetime').timedelta(days=date.fromisoformat(when[:10]).weekday())).isoformat()) if when else -1,date_key=day_key(when),user_id=r.get('employee'),role_code=r.get('role'),allocated_hours=numeric(p.get('hours')),status=p.get('status'))
-            elif entity=='availability':common.update(date_key=day_key(when),employee_key=emp(r.get('employee'),when),user_id=r.get('employee'),available_hours=numeric(p.get('availableHours')),is_absent=int((numeric(p.get('absenceHours')) or 0)>0),status=p.get('status'),day=p.get('date'))
+            elif entity=='allocation':common.update(plan_version_id=p.get('planVersionId') or demand_version.get(p.get('demandId')),demand_id=p.get('demandId'),project_role_key=k('project_role','reference',r.get('role')),week_key=day_key((date.fromisoformat(when[:10])-__import__('datetime').timedelta(days=date.fromisoformat(when[:10]).weekday())).isoformat()) if when else -1,date_key=day_key(when),user_id=r.get('employee'),role_code=r.get('role'),allocated_hours=numeric(p.get('hours')),status=p.get('status'))
+            elif entity=='availability':common.update(date_key=day_key(when),user_id=r.get('employee'),available_hours=numeric(p.get('availableHours')),is_absent=int((numeric(p.get('absenceHours')) or 0)>0),status=p.get('status'),day=p.get('date'))
             else:common.update(plan_version_id=p.get('planVersionId'),as_of_date_key=day_key(p.get('dataAsOf')),remaining_hours=numeric(p.get('remainingHours')),forecast_finish=p.get('forecastFinish'),estimated_total_cost=numeric(p.get('estimatedTotalCost')),budget_adjustment=numeric(p.get('budgetAdjustment')),currency=p.get('currencyCode'),quality=p.get('quality'),calculated_at=p.get('calculatedAt'))
             upsert(db,'fact_'+entity,r['record'],common,original,at)
     for plan in plans:
