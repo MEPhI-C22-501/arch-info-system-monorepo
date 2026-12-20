@@ -262,8 +262,14 @@ async function verifyPlanning(browser, tracker) {
   assert.equal(forecast.budgetAdjustment, 3000);
   assert.equal(forecast.forecastFinish, next);
   const sync = await lead('GET', `/api/v1/projects/${project.id}/synchronization`);
-  assert.equal(sync.tasks.length, 1);
-  const [binding] = sync.tasks;
+  assert.deepEqual(sync.tasks.map(row => row.type).sort(), ['EPIC', 'PROJECT', 'TASK']);
+  const root = sync.tasks.find(row => row.type === 'PROJECT');
+  const group = sync.tasks.find(row => row.type === 'EPIC');
+  const binding = sync.tasks.find(row => row.type === 'TASK');
+  assert.equal(root.externalId, project.id);
+  assert.equal(group.externalId, epic.logicalItemId);
+  assert.equal(group.parentId, root.taskId);
+  assert.equal(binding.parentId, group.taskId);
   assert.equal(binding.logicalItemId, feature.logicalItemId);
   assert.equal(binding.employeeId, employeeId);
   assert.equal(binding.taskId, task.id);
