@@ -52,3 +52,10 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/007-planning-binding-retirement.sql
+  - changeSet:
+      id: 008-planning-fields
+      author: task-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/008-planning-fields.sql
+            splitStatements: false

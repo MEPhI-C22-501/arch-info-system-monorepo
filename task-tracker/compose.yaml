@@ -32,6 +32,7 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: jdbc:postgresql://postgres:5432/task_tracker
+      QA_DEFAULT_EPIC_ID: ${QA_DEFAULT_EPIC_ID:-dddddddd-0000-0000-0000-000000000002}
       DATABASE_USER: task_tracker
       DATABASE_PASSWORD: task_tracker_dev
       OIDC_ISSUER_URI: http://localhost:8081/realms/arch-info-system

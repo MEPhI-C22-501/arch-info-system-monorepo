@@ -625,7 +625,7 @@ paths:
         schema:
           type: string
     post:
-      summary: Create a work item
+      summary: Создание дочернего элемента в проекте Planning
       requestBody:
         required: true
         content:
@@ -634,6 +634,7 @@ paths:
               $ref: '#/components/schemas/CreateWorkItem'
             example:
               type: TASK
+              parentId: dddddddd-0000-0000-0000-000000000002
               title: example
               description: example
               plannedHours: 1
@@ -5846,6 +5847,61 @@ paths:
       operationId: delete_planning_projects_externalId
       tags:
       - Planning
+  /planning/projects/{externalId}/snapshot:
+    get:
+      operationId: getPlanningSnapshot
+      summary: Согласованный снимок всех карточек проекта с итогами по поддеревьям
+      tags: [Planning]
+      parameters:
+      - name: externalId
+        in: path
+        required: true
+        schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: Все карточки опубликованного проекта за одну транзакцию
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, totalPages]
+                properties:
+                  total: {type: integer}
+                  page: {const: 1}
+                  totalPages: {const: 1}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, type, title, version, status, priority, plannedHours, actualHours, updatedAt]
+                      properties:
+                        id: {type: string, format: uuid}
+                        externalId: {type: [string, 'null']}
+                        parentId: {type: [string, 'null'], format: uuid}
+                        type: {type: string}
+                        title: {type: string}
+                        status: {type: string}
+                        priority: {type: string}
+                        assigneeId: {type: [string, 'null']}
+                        assigneeName: {type: [string, 'null']}
+                        plannedHours: {type: number}
+                        actualHours: {type: number}
+                        remainingHours: {type: number}
+                        startDate: {type: [string, 'null'], format: date}
+                        dueDate: {type: [string, 'null'], format: date}
+                        planningRetired: {type: boolean}
+                        version: {type: integer}
+                        updatedAt: {type: string, format: date-time}
+                        dailyActuals:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              date: {type: string, format: date}
+                              hours: {type: number}
+        '401': {description: Требуется токен}
+        '403': {description: Требуется роль planning-service}
+        '404': {description: Публикация отсутствует}
   /planning/projects/{externalId}/iterations:
     parameters:
     - name: externalId
@@ -6260,6 +6316,7 @@ components:
       - description
       - severity
       properties:
+        parentId: {type: string, format: uuid, description: Эпик для ошибки вместо QA_DEFAULT_EPIC_ID}
         externalSource:
           type: string
         externalDefectId:
@@ -6447,6 +6504,8 @@ components:
     WorkItem:
       type: object
       properties:
+        directPlannedHours: {type: [number, 'null'], minimum: 0}
+        planningManaged: {type: boolean}
         qaStatus: {type: string, enum: [NEW, READY_FOR_TEST, CLOSED, REOPENED]}
         id:
           type: string
@@ -6726,6 +6785,7 @@ components:
         type:
           type: string
           enum:
+          - EPIC
           - TASK
           - BUG
           - SUBTASK
@@ -6761,9 +6821,7 @@ components:
           minimum: 0
           multipleOf: 0.01
         parentId:
-          type:
-          - string
-          - 'null'
+          type: string
           format: uuid
         version:
           type: integer
@@ -6771,6 +6829,7 @@ components:
       required:
       - type
       - title
+      - parentId
     UpdateWorkItem:
       type: object
       properties:

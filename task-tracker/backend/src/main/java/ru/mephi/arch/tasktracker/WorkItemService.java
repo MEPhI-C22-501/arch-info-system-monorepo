@@ -1,6 +1,7 @@
 package ru.mephi.arch.tasktracker;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import static ru.mephi.arch.tasktracker.infrastructure.persistence.JdbcWorkItemRepository.HOURS_SQL;
 import static ru.mephi.arch.tasktracker.infrastructure.persistence.JdbcUserDirectoryRepository.ACTIVE_SUBJECT;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,7 +40,7 @@ public class WorkItemService {
     }
     private void parent(UUID id, String type, UUID parentId) {
         if (parentId==null) {
-            if ("EPIC".equals(type)||"SUBTASK".equals(type)) throw ApiException.invalid("parentId","required_for_type");
+            if (!"PROJECT".equals(type)) throw ApiException.invalid("parentId","required_for_type");
             return;
         }
         if (parentId.equals(id)) throw ApiException.invalid("parentId","self_parent");
@@ -60,6 +61,8 @@ public class WorkItemService {
     }
     private void estimate(String type, UUID id, BigDecimal planned) {
         if(planned==null) return;
+        if(id!=null && Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM planning_binding WHERE work_item_id=?)",Boolean.class,id))) return;
         if("PROJECT".equals(type)||"EPIC".equals(type)) throw ApiException.invalid("plannedHours","parent_is_computed");
         if(id!=null && db.queryForObject("SELECT count(*) FROM work_item WHERE parent_id=?",Integer.class,id)>0)
             throw ApiException.invalid("plannedHours","parent_is_computed");
@@ -76,6 +79,7 @@ public class WorkItemService {
     @Transactional
     public Map<String,Object> createAs(Map<String,Object> input,String actor,String source) {
         String type=Values.type(Values.str(input,"type",true));
+        if ("PROJECT".equals(type)) throw ApiException.invalid("type","project_created_in_planning");
         String title=Values.str(input,"title",true);
         Integer enabled=db.queryForObject("SELECT count(*) FROM type_setting WHERE type=? AND enabled=true",Integer.class,type);
         if(enabled==0) throw ApiException.invalid("type","disabled");
@@ -99,7 +103,7 @@ public class WorkItemService {
             id,type,title,Objects.toString(input.getOrDefault("description",""),""),status,priority,assignee,sqlDate(start),sqlDate(due),planned,parentId,
             input.get("externalSource"),input.get("externalDefectId"),input.get("severity"),input.get("environment"),input.get("testRunUrl"),input.get("testCaseUrl"),now,now);
         if(parentId!=null) {
-            db.update("UPDATE work_item SET planned_hours=NULL,version=version+1,updated_at=? WHERE id=?",now,parentId);
+            db.update("UPDATE work_item SET planned_hours=CASE WHEN EXISTS (SELECT 1 FROM planning_binding WHERE work_item_id=work_item.id) THEN planned_hours END,version=version+1,updated_at=? WHERE id=?",now,parentId);
             changes.record(parentId,actor,source,Map.of("childAdded",false),Map.of("childAdded",id.toString()),"Изменена иерархия");
         }
         Map<String,Object> auditNew=new LinkedHashMap<>();
@@ -160,7 +164,7 @@ public class WorkItemService {
         if(updated!=1)throw ApiException.conflict("version","stale_work_item");
         if(!Objects.equals(before.get("parent_id"),parentId)) {
             if(before.get("parent_id")!=null) {touch((UUID)before.get("parent_id"));changes.record((UUID)before.get("parent_id"),actor,source,Map.of("childRemoved",false),Map.of("childRemoved",id.toString()),"Изменена иерархия");}
-            if(parentId!=null) {db.update("UPDATE work_item SET planned_hours=NULL,version=version+1,updated_at=? WHERE id=?",OffsetDateTime.now(ZoneOffset.UTC),parentId);changes.record(parentId,actor,source,Map.of("childAdded",false),Map.of("childAdded",id.toString()),"Изменена иерархия");}
+            if(parentId!=null) {db.update("UPDATE work_item SET planned_hours=CASE WHEN EXISTS (SELECT 1 FROM planning_binding WHERE work_item_id=work_item.id) THEN planned_hours END,version=version+1,updated_at=? WHERE id=?",OffsetDateTime.now(ZoneOffset.UTC),parentId);changes.record(parentId,actor,source,Map.of("childAdded",false),Map.of("childAdded",id.toString()),"Изменена иерархия");}
         }
         changes.record(id,actor,source,oldVals,newVals,"Изменена карточка");
         return view(id);
@@ -178,12 +182,13 @@ public class WorkItemService {
     }
     public Map<String,Object> view(UUID id) {
         var w=raw(id);
-        var totals=db.queryForMap("WITH RECURSIVE d AS (SELECT id,planned_hours FROM work_item WHERE id=? UNION ALL SELECT w.id,w.planned_hours FROM work_item w JOIN d ON w.parent_id=d.id), leaves AS (SELECT d.id,d.planned_hours FROM d WHERE NOT EXISTS(SELECT 1 FROM work_item c WHERE c.parent_id=d.id)) SELECT COALESCE(SUM(planned_hours),0) AS planned, (SELECT COALESCE(SUM(t.hours),0) FROM time_log_entry t JOIN d ON d.id=t.work_item_id) AS actual, COUNT(*) FILTER (WHERE planned_hours IS NULL) AS unestimated FROM leaves",id);
+        var totals=db.queryForMap(HOURS_SQL,id);
         BigDecimal planned=(BigDecimal)totals.get("planned"),actual=(BigDecimal)totals.get("actual");
         Map<String,Object> out=new LinkedHashMap<>();
         out.put("id",id);out.put("type",w.get("type"));out.put("title",w.get("title"));out.put("description",w.get("description"));
         out.put("statusId",w.get("status_id"));out.put("priorityId",w.get("priority_id"));
         out.put("assigneeId",w.get("assignee_external_id"));out.put("startDate",w.get("start_date"));out.put("dueDate",w.get("due_date"));
+        out.put("directPlannedHours",w.get("planned_hours"));
         out.put("plannedHours",planned);out.put("actualHours",actual);out.put("remainingHours",planned.subtract(actual));
         out.put("unestimatedLeaves",((Number)totals.get("unestimated")).longValue());
         out.put("parentId",w.get("parent_id"));out.put("version",w.get("version"));

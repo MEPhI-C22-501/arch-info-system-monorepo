@@ -6,6 +6,6 @@ export function validateItem(form: Record<string,unknown>): Record<string,string
   if (form.startDate && form.dueDate && String(form.dueDate)<String(form.startDate)) errors.dueDate='Срок раньше даты начала';
   if (form.plannedHours!=='' && form.plannedHours!=null && (!/^\d+(\.\d{1,2})?$/.test(String(form.plannedHours)) || Number(form.plannedHours)>9999999999.99)) errors.plannedHours='Введите неотрицательное число, не более двух знаков после запятой';
   if (['PROJECT','EPIC'].includes(String(form.type)) && form.plannedHours) errors.plannedHours='Оценка рассчитывается по дочерним задачам';
-  if (['EPIC','SUBTASK'].includes(String(form.type)) && !form.parentId) errors.parentId='Выберите родительский элемент';
+  if (['EPIC','TASK','BUG','SUBTASK'].includes(String(form.type)) && !form.parentId) errors.parentId=['TASK','BUG'].includes(String(form.type)) ? 'Выберите эпик' : 'Выберите родительский элемент';
   return errors;
 }

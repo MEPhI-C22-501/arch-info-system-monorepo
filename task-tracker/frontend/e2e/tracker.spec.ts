@@ -196,6 +196,8 @@ test('create a task, discuss it, log time and change status in a batch',async ({
   const title=`E2E task ${Date.now()}`;
   await page.getByLabel('Название',{exact:true}).fill(title);
   await page.getByLabel('План, ч',{exact:true}).fill('4');
+  await page.getByRole('dialog').getByPlaceholder('Начните вводить название…').fill(demo.epic);
+  await page.getByRole('button', { name: 'Эпик · ' + demo.epic, exact: true }).click();
   await page.getByRole('button',{name:'Создать',exact:true}).click();
   await expect(page).toHaveURL(/\/work-items\//);
   const id=new URL(page.url()).pathname.split('/')[2];

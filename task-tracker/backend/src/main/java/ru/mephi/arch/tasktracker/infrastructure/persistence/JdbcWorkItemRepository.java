@@ -81,13 +81,23 @@ public class JdbcWorkItemRepository implements WorkItemRepository {
                 rs.getString("title"), (UUID) rs.getObject("status_id"), rs.getString("assignee_external_id")), id);
     }
 
+    // A manual estimate covers its subtree. Time entries always count, even below an override.
+    public static final String HOURS_SQL = """
+        WITH RECURSIVE tree AS (
+            SELECT id, planned_hours, false AS covered FROM work_item WHERE id=?
+            UNION ALL
+            SELECT w.id, w.planned_hours, t.covered OR t.planned_hours IS NOT NULL
+            FROM work_item w JOIN tree t ON w.parent_id=t.id
+        )
+        SELECT COALESCE(SUM(planned_hours) FILTER (WHERE NOT covered), 0) AS planned,
+               (SELECT COALESCE(SUM(l.hours),0) FROM time_log_entry l JOIN tree t ON t.id=l.work_item_id) AS actual,
+               COUNT(*) FILTER (WHERE NOT covered AND planned_hours IS NULL AND
+                   NOT EXISTS (SELECT 1 FROM work_item c WHERE c.parent_id=tree.id)) AS unestimated
+        FROM tree
+        """;
+
     @Override public HoursSummary computeHoursSummary(UUID id) {
-        var totals = db.queryForMap("WITH RECURSIVE d AS (SELECT id,planned_hours FROM work_item WHERE id=? " +
-            "UNION ALL SELECT w.id,w.planned_hours FROM work_item w JOIN d ON w.parent_id=d.id), " +
-            "leaves AS (SELECT d.id,d.planned_hours FROM d WHERE NOT EXISTS(SELECT 1 FROM work_item c WHERE c.parent_id=d.id)) " +
-            "SELECT COALESCE(SUM(planned_hours),0) AS planned, " +
-            "(SELECT COALESCE(SUM(t.hours),0) FROM time_log_entry t JOIN d ON d.id=t.work_item_id) AS actual, " +
-            "COUNT(*) FILTER (WHERE planned_hours IS NULL) AS unestimated FROM leaves", id);
+        var totals = db.queryForMap(HOURS_SQL, id);
         return new HoursSummary((BigDecimal) totals.get("planned"), (BigDecimal) totals.get("actual"),
             ((Number) totals.get("unestimated")).longValue());
     }

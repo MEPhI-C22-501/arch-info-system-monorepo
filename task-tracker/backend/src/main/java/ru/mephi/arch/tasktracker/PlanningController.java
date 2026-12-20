@@ -8,7 +8,7 @@ import ru.mephi.arch.tasktracker.application.workitem.UpdateWorkItem;
 import java.time.OffsetDateTime;
 import java.util.*;
 
-/** Projects created locally and published projects coexist; only explicit IDs establish a binding. */
+/** Only Planning publishes projects. Explicit IDs can adopt existing local items. */
 @RestController
 @RequestMapping("/api/v1/planning/projects")
 public class PlanningController {
@@ -61,26 +61,36 @@ public class PlanningController {
             if(version<=oldVersion) throw ApiException.conflict("version","stale_or_conflicting_publication");
         }
         db.queryForObject("SELECT set_config('app.planning_write','true',true)",String.class);
+        Map<String,Map<String,Object>> prior = new HashMap<>();
+        if (!previous.isEmpty()) {
+            var documentBefore = json.parseMap(previous.getFirst().get("document"));
+            prior.put(externalId, documentBefore);
+            for (var epic : children(documentBefore, "epics")) {
+                prior.put((String)epic.get("externalId"), epic);
+                for (var task : children(epic, "tasks")) prior.put((String)task.get("externalId"), task);
+            }
+        }
         Set<String> externalIds=new HashSet<>();
-        UUID project=apply(externalId,externalId,"PROJECT",null,body,externalIds);
+        UUID project=apply(externalId,externalId,"PROJECT",null,body,externalIds,prior);
         if(previous.isEmpty()) db.update("INSERT INTO planning_publication(external_id,work_item_id,version,document) VALUES(?,?,?,CAST(? AS jsonb))",externalId,project,version,document);
         else db.update("UPDATE planning_publication SET version=?,document=CAST(? AS jsonb),retired=false WHERE external_id=?",version,document,externalId);
         db.update("UPDATE planning_binding SET retired=true WHERE project_external_id=?", externalId);
         bind(externalId,externalId,project);
         for(var epic:children(body,"epics")) {
             String epicId=Values.str(epic,"externalId",true);
-            UUID localEpic=apply(externalId,epicId,"EPIC",project,epic,externalIds);
+            UUID localEpic=apply(externalId,epicId,"EPIC",project,epic,externalIds,prior);
             bind(externalId,epicId,localEpic);
             for(var task:children(epic,"tasks")) {
                 String taskId=Values.str(task,"externalId",true);
-                UUID localTask=apply(externalId,taskId,"TASK",localEpic,task,externalIds);
+                UUID localTask=apply(externalId,taskId,"TASK",localEpic,task,externalIds,prior);
                 bind(externalId,taskId,localTask);
             }
         }
         db.queryForObject("SELECT set_config('app.planning_write','false',true)",String.class);
         return receipt(externalId,project,version,"applied");
     }
-    private UUID apply(String project,String external,String type,UUID parent,Map<String,Object> input,Set<String> seen) {
+    private UUID apply(String project,String external,String type,UUID parent,Map<String,Object> input,Set<String> seen,
+                       Map<String,Map<String,Object>> prior) {
         if(external.isBlank() || external.contains(":") || !seen.add(external)) throw ApiException.invalid("externalId","duplicate_or_invalid");
         var existing=db.queryForList("SELECT work_item_id FROM planning_binding WHERE project_external_id=? AND external_id=?",project,external);
         UUID explicit=Values.uuid(input.get("localWorkItemId"),"localWorkItemId");
@@ -89,8 +99,17 @@ public class PlanningController {
         Map<String,Object> fields=new LinkedHashMap<>();
         fields.put("title",Values.str(input,"title",true)); fields.put("parentId",parent);
         if (input.containsKey("description")) fields.put("description",Values.str(input,"description",false));
-        for(String field:List.of("assigneeId","startDate","dueDate")) fields.put(field,input.get(field));
-        fields.put("plannedHours","TASK".equals(type)?input.get("plannedHours"):null);
+        for (String field : List.of("startDate","dueDate")) fields.put(field,input.get(field));
+        // Replaying an unchanged assignment or estimate must not undo an operational edit.
+        var last = prior.get(external);
+        if (last == null || !Objects.equals(last.get("assigneeId"), input.get("assigneeId")))
+            fields.put("assigneeId", input.get("assigneeId"));
+        if ("TASK".equals(type)) {
+            var next = Values.hours(input.get("plannedHours"), "plannedHours", false);
+            var old = last == null ? null : Values.hours(last.get("plannedHours"), "plannedHours", false);
+            if (last == null || (next == null ? old != null : old == null || next.compareTo(old) != 0))
+                fields.put("plannedHours", next);
+        }
         if(id==null) {
             fields.put("type",type);
             return (UUID)create.execute(fields,access.subject(),"planning-system").get("id");
@@ -134,6 +153,54 @@ public class PlanningController {
         if(rows.isEmpty()) throw ApiException.missing("externalId");
         var selection=new HashMap<>(filters); selection.put("projectId",rows.getFirst().get("work_item_id").toString());
         return reports.workItemPage(selection, externalId);
+    }
+
+    /** One consistent project tree per poll, including unbound descendants and pre-split time logs. */
+    @GetMapping("/{externalId}/snapshot")
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Map<String,Object> snapshot(@PathVariable String externalId) {
+        authorize();
+        var rows = publication(externalId);
+        if (rows.isEmpty()) throw ApiException.missing("externalId");
+        var items = db.queryForList("""
+            WITH RECURSIVE tree AS (
+                SELECT id, parent_id, planned_hours FROM work_item WHERE id=?
+                UNION ALL
+                SELECT w.id, w.parent_id, w.planned_hours FROM work_item w JOIN tree t ON w.parent_id=t.id
+            ), subtree AS (
+                SELECT id AS root, id, planned_hours, false AS covered FROM tree
+                UNION ALL
+                SELECT s.root, t.id, t.planned_hours, s.covered OR s.planned_hours IS NOT NULL
+                FROM subtree s JOIN tree t ON t.parent_id=s.id
+            ), estimates AS (
+                SELECT root, COALESCE(SUM(planned_hours) FILTER (WHERE NOT covered), 0) AS planned
+                FROM subtree GROUP BY root
+            ), daily AS (
+                SELECT s.root, l.logged_date, SUM(l.hours) AS hours FROM subtree s
+                JOIN time_log_entry l ON l.work_item_id=s.id GROUP BY s.root, l.logged_date
+            ), totals AS (
+                SELECT root, SUM(hours) AS actual, jsonb_object_agg(logged_date::text,hours)::text AS days
+                FROM daily GROUP BY root
+            )
+            SELECT w.id, w.parent_id AS "parentId", w.type, w.title, w.version, w.updated_at AS "updatedAt",
+                   b.external_id AS "externalId", COALESCE(b.retired,false) AS "planningRetired",
+                   w.assignee_external_id AS "assigneeId", u.display_name AS "assigneeName",
+                   st.name AS status, p.name AS priority, e.planned AS "plannedHours",
+                   COALESCE(t.actual,0) AS "actualHours", e.planned-COALESCE(t.actual,0) AS "remainingHours",
+                   t.days, w.start_date AS "startDate", w.due_date AS "dueDate"
+            FROM estimates e JOIN work_item w ON w.id=e.root
+            JOIN status st ON st.id=w.status_id JOIN priority p ON p.id=w.priority_id
+            LEFT JOIN user_cache u ON u.external_user_id=w.assignee_external_id
+            LEFT JOIN totals t ON t.root=w.id
+            LEFT JOIN planning_binding b ON b.work_item_id=w.id AND b.project_external_id=?
+            ORDER BY w.id
+            """, rows.getFirst().get("work_item_id"), externalId);
+        for (var item : items) {
+            var days = new TreeMap<>(json.parseMap(item.remove("days")));
+            item.put("dailyActuals", days.entrySet().stream()
+                .map(day -> Map.of("date",day.getKey(),"hours",day.getValue())).toList());
+        }
+        return Map.of("items", items, "total", items.size(), "page", 1, "totalPages", 1);
     }
 
     @GetMapping("/{externalId}/iterations")

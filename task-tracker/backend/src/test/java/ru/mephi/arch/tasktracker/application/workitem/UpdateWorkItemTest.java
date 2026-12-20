@@ -24,11 +24,21 @@ class UpdateWorkItemTest {
     private UUID itemId;
 
     @BeforeEach void seedOneTask() {
+        UUID epicId = UUID.randomUUID();
+        repo.insert(new WorkItem(epicId, WorkItemType.EPIC, "Epic", "", FixedReferenceData.DEFAULT_STATUS,
+            FixedReferenceData.DEFAULT_PRIORITY, null, null, null, null, null, null, null, null, null, null, null,
+            0L, OffsetDateTime.now(), OffsetDateTime.now()));
         itemId = UUID.randomUUID();
         var item = new WorkItem(itemId, WorkItemType.TASK, "Original title", "", FixedReferenceData.DEFAULT_STATUS,
-            FixedReferenceData.DEFAULT_PRIORITY, "member-1", null, null, null, null, null, null, null, null, null, null,
+            FixedReferenceData.DEFAULT_PRIORITY, "member-1", null, null, null, epicId, null, null, null, null, null, null,
             0L, OffsetDateTime.now(), OffsetDateTime.now());
         repo.insert(item);
+    }
+
+    @Test void taskCannotLoseItsEpic() {
+        var error = assertThrows(ApiException.class, () ->
+            updateWorkItem.execute(itemId, java.util.Collections.singletonMap("parentId", null), "member-1", null));
+        assertEquals("required_for_type", error.getMessage());
     }
 
     @Test void staleVersionIsRejected() {

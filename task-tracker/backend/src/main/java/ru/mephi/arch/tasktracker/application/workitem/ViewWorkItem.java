@@ -29,6 +29,7 @@ public class ViewWorkItem {
         out.put("planningManaged", workItems.isPlanningManaged(id));
         out.put("description", item.description); out.put("statusId", item.statusId); out.put("priorityId", item.priorityId);
         out.put("assigneeId", item.assigneeId); out.put("startDate", item.startDate); out.put("dueDate", item.dueDate);
+        out.put("directPlannedHours", item.plannedHours);
         out.put("plannedHours", hours.planned()); out.put("actualHours", hours.actual()); out.put("remainingHours", hours.remaining());
         out.put("unestimatedLeaves", hours.unestimatedLeafCount());
         out.put("parentId", item.parentId); out.put("version", item.version);

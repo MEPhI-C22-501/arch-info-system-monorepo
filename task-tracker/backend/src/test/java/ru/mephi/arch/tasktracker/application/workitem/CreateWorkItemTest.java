@@ -27,6 +27,11 @@ class CreateWorkItemTest {
     @Test void memberCreatingTaskWithoutAssigneeDefaultsToSelf() {
         var input = new LinkedHashMap<String, Object>();
         input.put("type", "TASK"); input.put("title", "Do the thing");
+        UUID epicId = UUID.randomUUID();
+        repo.insert(new WorkItem(epicId, WorkItemType.EPIC, "Epic", "", FixedReferenceData.DEFAULT_STATUS,
+            FixedReferenceData.DEFAULT_PRIORITY, null, null, null, null, null, null, null, null, null, null, null,
+            0L, OffsetDateTime.now(), OffsetDateTime.now()));
+        input.put("parentId", epicId);
         var result = createWorkItem.execute(input, "member-1", null);
         assertEquals("member-1", result.get("assigneeId"));
     }
@@ -73,10 +78,10 @@ class CreateWorkItemTest {
         assertEquals("unknown_or_inactive", e.getMessage());
     }
 
-    @Test void plannedHoursCannotBeSetOnAProjectEvenIfValid() {
+    @Test void onlyPlanningCanCreateProjects() {
         var input = new LinkedHashMap<String, Object>();
-        input.put("type", "PROJECT"); input.put("title", "x"); input.put("plannedHours", new BigDecimal("5"));
+        input.put("type", "PROJECT"); input.put("title", "x");
         var e = assertThrows(ApiException.class, () -> createWorkItem.execute(input, "lead-1", null));
-        assertEquals("parent_is_computed", e.getMessage());
+        assertEquals("project_created_in_planning", e.getMessage());
     }
 }

@@ -38,8 +38,8 @@ export function CreateItem({ context, close, created, parentId, suggestedType }:
       <div className="dialog-title"><h2>Новый рабочий элемент</h2><button onClick={close} aria-label="Закрыть">×</button></div>
       <form onSubmit={e => void save(e)} className="form-grid">
         <ErrorBanner message={error} />
-        <label>Тип<select value={form.type} onChange={e => set('type', e.target.value)} disabled={Boolean(parentId && suggestedType)}>
-          {context.types.filter(row => row.enabled).map(row => <option key={row.type} value={row.type}>{typeName(row.type)}</option>)}
+        <label>Тип<select value={form.type} onChange={e => setForm({ ...form, type: e.target.value, parentId: '' })} disabled={Boolean(parentId && suggestedType)}>
+          {context.types.filter(row => row.enabled && row.type !== 'PROJECT').map(row => <option key={row.type} value={row.type}>{typeName(row.type)}</option>)}
         </select></label>
         <label>Название<input required maxLength={255} value={form.title} onChange={e => set('title', e.target.value)} />{fieldErrors.title && <small role="alert">{fieldErrors.title}</small>}</label>
         <label className="span-2">Описание<textarea rows={3} value={form.description} onChange={e => set('description', e.target.value)} />{fieldErrors.description && <small role="alert">{fieldErrors.description}</small>}</label>
@@ -53,8 +53,8 @@ export function CreateItem({ context, close, created, parentId, suggestedType }:
         <label>Начало<input type="date" value={form.startDate} onChange={e => set('startDate', e.target.value)} />{fieldErrors.startDate && <small role="alert">{fieldErrors.startDate}</small>}</label>
         <label>Срок<input type="date" value={form.dueDate} onChange={e => set('dueDate', e.target.value)} />{fieldErrors.dueDate && <small role="alert">{fieldErrors.dueDate}</small>}</label>
         <label>План, ч<input type="number" min="0" step="0.01" value={form.plannedHours} onChange={e => set('plannedHours', e.target.value)} />{fieldErrors.plannedHours && <small role="alert">{fieldErrors.plannedHours}</small>}</label>
-        <label>Родительский элемент
-          <WorkItemPicker value={form.parentId} onChange={id => set('parentId', id)} placeholder="Начните вводить название…" />
+        <label>{['TASK', 'BUG'].includes(form.type) ? 'Эпик' : 'Родительский элемент'} *
+          <WorkItemPicker key={form.type} childType={form.type} value={form.parentId} onChange={id => set('parentId', id)} placeholder="Начните вводить название…" />
         {fieldErrors.parentId && <small role="alert">{fieldErrors.parentId}</small>}</label>
         <div className="dialog-actions span-2">
           <button type="button" className="button secondary" onClick={close}>Отмена</button>

@@ -49,6 +49,8 @@ public class CreateWorkItem {
         if (source == null && (input.get("externalSource") != null || input.get("externalDefectId") != null))
             throw ApiException.invalid("externalSource", "reserved_for_testing_service");
         WorkItemType type = WorkItemType.from(Values.str(input, "type", true));
+        if (type == WorkItemType.PROJECT && !"planning-system".equals(source))
+            throw ApiException.invalid("type", "project_created_in_planning");
         if (!typeSettings.isEnabled(type)) throw ApiException.invalid("type", "disabled");
         String title = Values.str(input, "title", true);
 
@@ -81,7 +83,7 @@ public class CreateWorkItem {
         workItems.insert(item);
 
         if (parentId != null) {
-            parent.plannedHours = null;
+            if (parent.plannedHours != null && !workItems.isPlanningManaged(parentId)) parent.plannedHours = null;
             parent.touch(now);
             workItems.update(parent);
             events.publish(new HierarchyChanged(parentId, actor, source, Map.of("childAdded", false), Map.of("childAdded", id.toString())));

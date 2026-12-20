@@ -28,9 +28,10 @@ class WorkItemFactoryTest {
         assertEquals("required_for_type", e.getMessage());
     }
 
-    @Test void projectAndTaskMayHaveNoParent() {
+    @Test void onlyProjectMayHaveNoParent() {
         assertDoesNotThrow(() -> WorkItemFactory.validateParentage(UUID.randomUUID(), WorkItemType.PROJECT, null, null));
-        assertDoesNotThrow(() -> WorkItemFactory.validateParentage(UUID.randomUUID(), WorkItemType.TASK, null, null));
+        for (var type : new WorkItemType[] {WorkItemType.TASK, WorkItemType.BUG})
+            assertThrows(ApiException.class, () -> WorkItemFactory.validateParentage(UUID.randomUUID(), type, null, null));
     }
 
     @Test void itemCannotBeItsOwnParent() {

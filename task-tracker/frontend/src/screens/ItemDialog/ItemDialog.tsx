@@ -67,7 +67,7 @@ export function ItemDialog({ id, context, close, open, refresh }:
   const form: Json = item ? {
     title: item.title, description: item.description, statusId: item.statusId, priorityId: item.priorityId,
     assigneeId: item.assigneeId || '', startDate: iso(item.startDate), dueDate: iso(item.dueDate),
-    plannedHours: item.children.length || ['PROJECT', 'EPIC'].includes(item.type) ? '' : String(item.plannedHours),
+    plannedHours: String(item.directPlannedHours ?? ''),
     parentId: item.parentId || '', ...edits,
   } : {};
   const set = (key: string, value: unknown) => {
@@ -76,11 +76,16 @@ export function ItemDialog({ id, context, close, open, refresh }:
   };
   const save = async (button: HTMLButtonElement) => {
     const invalid = validateItem(form);
+    if (canChangeParent && !form.parentId) invalid.parentId = 'Выберите родительский элемент';
     if (Object.keys(invalid).length) { setError(Object.values(invalid).join('; ')); return; }
     if (!item) return;
     try {
       const values = item.planningManaged
-        ? { description: form.description, statusId: form.statusId, priorityId: form.priorityId, version: item.version }
+        ? {
+            ...(!planningFrame && { description: form.description }),
+            statusId: form.statusId, priorityId: form.priorityId, assigneeId: form.assigneeId || null,
+            plannedHours: form.plannedHours || null, version: item.version,
+          }
         : { ...form, assigneeId: form.assigneeId || null, parentId: form.parentId || null, startDate: form.startDate || null, dueDate: form.dueDate || null, plannedHours: form.plannedHours || null, version: item.version };
       const updated = await request<Item>(`/work-items/${id}`, json('PATCH', values));
       celebrate([item.statusId], updated.statusId, button);
@@ -194,7 +199,7 @@ export function ItemDialog({ id, context, close, open, refresh }:
       <ErrorBanner message={error} clear={() => setError('')} />
       {item && <div className="dialog-scroll" ref={panel} role="tabpanel" id="item-panel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
         <div hidden={tab !== 'details'}>
-          {item.planningManaged && <p className="field-note">Плановые поля управляются Planning System. Локальные проекты и эпики редактируются в Task Tracker.</p>}
+          {item.planningManaged && <p className="field-note">Название и даты задаются в Planning. Очистите оценку, чтобы использовать сумму дочерних оценок.</p>}
           <div className="item-details-layout">
             <div className="item-writing">
               <div className="form-grid writing-fields">
@@ -212,14 +217,14 @@ export function ItemDialog({ id, context, close, open, refresh }:
               <h3>Свойства</h3>
               <div className="form-grid property-fields">
                 {item.externalDefectId && <div>Статус тестирования <strong>{item.qaStatus ? qaStatusNames[item.qaStatus] || item.qaStatus : 'Ещё не получен'}</strong></div>}
-                <label>{item.externalDefectId ? "Статус разработки" : "Статус"}<select value={String(form.statusId ?? '')} onChange={e => set('statusId', e.target.value)} disabled={planningFrame || !can(context, 'item.update') || !can(context, 'item.status')}>
+                <label>{item.externalDefectId ? "Статус разработки" : "Статус"}<select value={String(form.statusId ?? '')} onChange={e => set('statusId', e.target.value)} disabled={!can(context, 'item.update') || !can(context, 'item.status')}>
                   {context.statuses.filter(s => s.active || s.id === item.statusId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select></label>
-                <label>Исполнитель<select value={String(form.assigneeId ?? '')} onChange={e => set('assigneeId', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')}>
+                <label>Исполнитель<select value={String(form.assigneeId ?? '')} onChange={e => set('assigneeId', e.target.value)} disabled={!can(context, 'item.update')}>
                   <option value="">Не назначен</option>
                   {context.users.filter(u => u.active || u.id === item.assigneeId).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select></label>
-                <label>Приоритет<select value={String(form.priorityId ?? '')} onChange={e => set('priorityId', e.target.value)} disabled={planningFrame || !can(context, 'item.update')}>
+                <label>Приоритет<select value={String(form.priorityId ?? '')} onChange={e => set('priorityId', e.target.value)} disabled={!can(context, 'item.update')}>
                   {context.priorities.filter(p => p.active || p.id === item.priorityId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select></label>
               </div>
@@ -228,7 +233,8 @@ export function ItemDialog({ id, context, close, open, refresh }:
                 <label>Дата начала<input type="date" value={String(form.startDate ?? '')} onChange={e => set('startDate', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')} /></label>
                 <label>Срок<input type="date" value={String(form.dueDate ?? '')} onChange={e => set('dueDate', e.target.value)} disabled={item.planningManaged || !can(context, 'item.update')} /></label>
                 <label>Плановая оценка, ч<input type="number" step="0.01" min="0" value={String(form.plannedHours ?? '')} onChange={e => set('plannedHours', e.target.value)}
-                  disabled={item.planningManaged || !can(context, 'item.update') || item.children.length > 0 || ['PROJECT', 'EPIC'].includes(item.type)} /></label>
+                  placeholder={item.children.length ? String(item.plannedHours) : undefined}
+                  disabled={!can(context, 'item.update') || (!item.planningManaged && (item.children.length > 0 || ['PROJECT', 'EPIC'].includes(item.type)))} /></label>
               </div>
               <dl className="iteration-property"><dt>Итерация</dt><dd>{(iteration?.id === item.iterationId && iteration.name) || item.iterationId || 'Не назначена'}</dd></dl>
               {item.unestimatedLeaves > 0 && <p className="field-note warning">Есть элементы без оценки · {item.unestimatedLeaves}</p>}
@@ -238,7 +244,7 @@ export function ItemDialog({ id, context, close, open, refresh }:
                 <div className="mini-head"><h3>Иерархия</h3>{allowedChild && can(context, 'item.create') && <button className="text-button" onClick={() => setChildForm(true)}>＋ Дочерний элемент</button>}</div>
                 {canChangeParent && <div className="form-grid parent-editor">
                   <label>Родительский элемент
-                    <WorkItemPicker value={String(form.parentId ?? '')} knownItem={parentLink} onChange={value => set('parentId', value)} excludeId={id} placeholder="Начните вводить название…" />
+                    <WorkItemPicker childType={item.type} value={String(form.parentId ?? '')} knownItem={parentLink} onChange={value => set('parentId', value)} excludeId={id} placeholder="Начните вводить название…" />
                   </label>
                 </div>}
                 {parentLink
@@ -277,7 +283,7 @@ export function ItemDialog({ id, context, close, open, refresh }:
           {can(context, 'excel.export') && <button className="button secondary" onClick={() => void exportItem()}>Экспорт задачи .xlsx</button>}
           {!item.planningManaged && can(context, 'item.delete') && <button className="button danger" onClick={() => void remove()}>Безвозвратно удалить</button>}
           <button className="button secondary" onClick={close}>Закрыть</button>
-          {!planningFrame && can(context, 'item.update') && <button className="button primary" onClick={e => void save(e.currentTarget)}>Сохранить изменения</button>}
+          {can(context, 'item.update') && <button className="button primary" onClick={e => void save(e.currentTarget)}>Сохранить изменения</button>}
         </div>}
       </div>}
       {childForm && allowedChild && <CreateItem context={context} parentId={id} suggestedType={allowedChild} close={() => setChildForm(false)} created={childId => { setChildForm(false); refresh(); open(childId); }} />}

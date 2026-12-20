@@ -11,6 +11,9 @@ import java.util.*;
 
 @RestController @RequestMapping("/api/v1")
 public class IntegrationController {
+    @org.springframework.beans.factory.annotation.Value("${QA_DEFAULT_EPIC_ID:}")
+    private String qaDefaultEpicId;
+
     private final JdbcTemplate db;private final AccessService access;private final WorkItemService items;private final ChangeRecorder changes;private final CreateWorkItem create;
     public IntegrationController(JdbcTemplate db,AccessService access,WorkItemService items,ChangeRecorder changes,CreateWorkItem create){this.db=db;this.access=access;this.items=items;this.changes=changes;this.create=create;}
     @PostMapping("/bugs") @Transactional public ResponseEntity<?> bug(@RequestBody Map<String,Object> body){
@@ -27,6 +30,7 @@ public class IntegrationController {
         Map<String,Object> request=new LinkedHashMap<>();request.put("type","BUG");request.put("title",title);request.put("description",description);
         request.put("priorityId",priority);request.put("externalSource",source);request.put("externalDefectId",external);request.put("severity",severity);
         request.put("environment",Objects.toString(body.getOrDefault("environment",body.get("build")),""));request.put("testRunUrl",body.get("testRunUrl"));request.put("testCaseUrl",body.get("testCaseUrl"));
+        request.put("parentId", body.getOrDefault("parentId", qaDefaultEpicId));
         var created=create.execute(request,access.subject(),source);UUID id=(UUID)created.get("id");
         return ResponseEntity.created(URI.create("/api/v1/work-items/"+id)).body(Map.of("id",id,"status","created","workItemUrl","/work-items/"+id));
     }

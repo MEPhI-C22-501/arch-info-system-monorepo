@@ -11,10 +11,9 @@ public enum WorkItemType {
         catch (IllegalArgumentException e) { throw ApiException.invalid("type", "invalid_type"); }
     }
 
-    /** EPIC/SUBTASK must have a parent; PROJECT/TASK/BUG don't require one. */
-    public boolean requiresParent() { return this == EPIC || this == SUBTASK; }
+    public boolean requiresParent() { return this != PROJECT; }
 
-    /** PROJECT/EPIC have their plannedHours computed from leaf descendants, never set directly. */
+    /** Default for unbound cards. Published items can override their estimate. */
     public boolean allowsPlannedHoursDirectly() { return this != PROJECT && this != EPIC; }
 
     public boolean isValidChildOf(WorkItemType parentType) {

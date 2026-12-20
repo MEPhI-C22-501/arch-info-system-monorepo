@@ -66,8 +66,17 @@ class IntegrationControllerTest {
         return id;
     }
 
+    private UUID seedEpic() {
+        var epic = seedWorkItem("Epic");
+        var project = seedWorkItem("Project");
+        db.update("UPDATE work_item SET type='PROJECT' WHERE id=?",project);
+        db.update("UPDATE work_item SET type='EPIC', parent_id=? WHERE id=?",project,epic);
+        return epic;
+    }
+
     @Test void singleTaskExcelCanBeEditedAndImportedWithoutChangingOtherTasks() throws Exception {
         UUID selected = seedWorkItem("Selected task"), other = seedWorkItem("Other task");
+        db.update("UPDATE work_item SET parent_id=? WHERE id=?",seedEpic(),selected);
         authAs("lead", "LEAD");
         var access = new AccessService(db);
         var changes = new ChangeRecorder(db);
@@ -111,7 +120,7 @@ class IntegrationControllerTest {
         var access = new AccessService(db);
         var feedback = new QaFeedbackController(db, access, repo, event -> {});
         authAs("testing", "testing-service");
-        var received = controller().bug(Map.of("externalSource", "qa-system", "externalDefectId", "DEF-1",
+        var received = controller().bug(Map.of("parentId",seedEpic(),"externalSource", "qa-system", "externalDefectId", "DEF-1",
             "title", "QA defect", "description", "Expected and actual", "severity", "critical",
             "environment", "demo", "testCaseUrl", "https://qa/test-cases/1"));
         UUID id = (UUID) ((Map<?,?>) received.getBody()).get("id");
@@ -249,14 +258,14 @@ class IntegrationControllerTest {
 
     @Test void bugCreationPublishesAWorkItemCreatedEventAndDedupSkipsTheSecondCall() {
         authAs("service-account-testing-client", "testing-service");
-        Map<String,Object> body = Map.of("externalSource", "qa-system", "externalDefectId", "DEF-1",
+        Map<String,Object> body = Map.of("parentId",seedEpic(),"externalSource", "qa-system", "externalDefectId", "DEF-1",
             "title", "Login broken", "description", "Cannot log in", "severity", "high",
             "environment", "staging", "build", "demo-1", "testCaseUrl", "https://qa/test-cases/1");
         var response = controller().bug(body);
         assertEquals(201, response.getStatusCode().value());
-        assertEquals(1, db.queryForObject("SELECT count(*) FROM event_outbox", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM event_outbox WHERE payload LIKE '%WorkItemCreated%'", Integer.class));
         UUID workItemId = (UUID) ((Map<?,?>) response.getBody()).get("id");
-        var outboxRow = db.queryForMap("SELECT aggregate_id,payload FROM event_outbox");
+        var outboxRow = db.queryForMap("SELECT aggregate_id,payload FROM event_outbox WHERE payload LIKE '%WorkItemCreated%'");
         assertEquals(workItemId.toString(), outboxRow.get("aggregate_id"));
         assertTrue(outboxRow.get("payload").toString().contains("\"eventType\":\"WorkItemCreated\""));
         assertTrue(outboxRow.get("payload").toString().contains("\"externalSource\":\"qa-system\""));
@@ -265,6 +274,6 @@ class IntegrationControllerTest {
         var repeat = controller().bug(body);
         assertEquals(200, repeat.getStatusCode().value());
         assertEquals("already-exists", ((Map<?,?>) repeat.getBody()).get("status"));
-        assertEquals(1, db.queryForObject("SELECT count(*) FROM event_outbox", Integer.class));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM event_outbox WHERE payload LIKE '%WorkItemCreated%'", Integer.class));
     }
 }

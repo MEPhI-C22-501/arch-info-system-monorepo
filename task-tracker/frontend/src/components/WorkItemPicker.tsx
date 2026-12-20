@@ -7,8 +7,9 @@ import type { Item } from '../api';
  * ID" / "add item to iteration". Falls back to showing the bare id if the item can't be loaded
  * (e.g. a stale/typo'd value) so it never silently hides what's actually stored.
  */
-export function WorkItemPicker({ value, onChange, placeholder, excludeId, knownItem }:
-  { value: string; onChange: (id: string) => void; placeholder?: string; excludeId?: string; knownItem?: Pick<Item, 'id' | 'title'> }) {
+export function WorkItemPicker({ value, onChange, placeholder, excludeId, knownItem, childType }:
+  { value: string; onChange: (id: string) => void; placeholder?: string; excludeId?: string; childType?: string; knownItem?: Pick<Item, 'id' | 'title'> }) {
+  const parentType = childType === 'EPIC' ? 'PROJECT' : ['TASK', 'BUG'].includes(childType || '') ? 'EPIC' : '';
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<Item[]>([]);
@@ -29,12 +30,12 @@ export function WorkItemPicker({ value, onChange, placeholder, excludeId, knownI
     if (!open || query.trim().length < 2) return;
     let active = true;
     const handle = setTimeout(() => {
-      request<{ items: Item[] }>(`/work-items?search=${encodeURIComponent(query)}&pageSize=8`)
-        .then(page => { if (active) setOptions(page.items.filter(item => item.id !== excludeId)); })
+      request<{ items: Item[] }>(`/work-items?search=${encodeURIComponent(query)}&pageSize=8&type=${parentType}`)
+        .then(page => { if (active) setOptions(page.items.filter(item => item.id !== excludeId && (childType !== 'SUBTASK' || ['TASK', 'BUG'].includes(item.type)))); })
         .catch(() => { if (active) setOptions([]); });
     }, 250);
     return () => { active = false; clearTimeout(handle); };
-  }, [query, open, excludeId]);
+  }, [query, open, excludeId, parentType, childType]);
   const visibleOptions = query.trim().length >= 2 ? options : [];
 
   const pick = (item: Item) => { onChange(item.id); setSelection(item); setQuery(''); setOpen(false); };

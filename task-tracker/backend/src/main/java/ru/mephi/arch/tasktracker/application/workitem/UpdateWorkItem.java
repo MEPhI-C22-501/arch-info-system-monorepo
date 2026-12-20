@@ -86,8 +86,10 @@ public class UpdateWorkItem {
         if (planned != null && before.plannedHours != null && planned.compareTo(before.plannedHours) == 0) {
             planned = before.plannedHours;
         }
-        WorkItemFactory.validatePlannedHoursAllowed(before.type, planned);
-        if (planned != null && workItems.hasChildren(id)) throw ApiException.invalid("plannedHours", "parent_is_computed");
+        if (planned != null && !workItems.isPlanningManaged(id)) {
+            WorkItemFactory.validatePlannedHoursAllowed(before.type, planned);
+            if (workItems.hasChildren(id)) throw ApiException.invalid("plannedHours", "parent_is_computed");
+        }
         String description = Objects.toString(field(input, "description", before.description), "");
 
         Map<String, Object> oldVals = snapshot(before);
@@ -110,7 +112,7 @@ public class UpdateWorkItem {
                 events.publish(new HierarchyChanged(oldParentId, actor, source, Map.of("childRemoved", false), Map.of("childRemoved", id.toString())));
             }
             if (parentId != null) {
-                parent.plannedHours = null;
+                if (parent.plannedHours != null && !workItems.isPlanningManaged(parentId)) parent.plannedHours = null;
                 parent.touch(now);
                 workItems.update(parent);
                 events.publish(new HierarchyChanged(parentId, actor, source, Map.of("childAdded", false), Map.of("childAdded", id.toString())));

@@ -9,6 +9,10 @@ describe('task validation',()=>{
     expect(validateItem({title:'Задача',plannedHours:'0.25'})).toEqual({});
     expect(validateItem({title:'Задача',plannedHours:'0'})).toEqual({});
   });
+  it.each(['TASK','BUG'])('requires an epic for %s',type=>{
+    expect(validateItem({title:'x',type})).toHaveProperty('parentId');
+    expect(validateItem({title:'x',type,parentId:'epic'})).toEqual({});
+  });
   it('requires parents for subtasks and disallows direct epic estimates',()=>{
     expect(validateItem({title:'x',type:'SUBTASK'})).toHaveProperty('parentId');
     expect(validateItem({title:'x',type:'EPIC',parentId:'p',plannedHours:'4'})).toHaveProperty('plannedHours');

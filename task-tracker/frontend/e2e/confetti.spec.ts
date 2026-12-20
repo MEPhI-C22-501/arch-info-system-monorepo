@@ -1,3 +1,4 @@
+import { demo } from './demo';
 import { expect, test } from '@playwright/test';
 import type { Status } from '../src/api';
 
@@ -16,6 +17,8 @@ test('confetti follows a confirmed completion and respects reduced motion', asyn
   await page.getByRole('button', { name: '＋ Создать элемент' }).click();
   const title = `Проверка завершения ${Date.now()}`;
   await page.getByLabel('Название', { exact: true }).fill(title);
+  await page.getByRole('dialog').getByPlaceholder('Начните вводить название…').fill(demo.epic);
+  await page.getByRole('button', { name: 'Эпик · ' + demo.epic, exact: true }).click();
   await page.getByRole('button', { name: 'Создать', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Карточка рабочего элемента' });
   await expect(dialog.getByRole('heading', { name: title })).toBeVisible();

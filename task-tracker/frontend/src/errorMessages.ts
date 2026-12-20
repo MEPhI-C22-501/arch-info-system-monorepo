@@ -1,6 +1,9 @@
 type ErrorDetail = { row?: number; field: string; reason: string };
 
 const reasons: Record<string, string> = {
+  required_for_type: 'Выберите родительский элемент.',
+  invalid_hierarchy: 'Выберите родителя подходящего типа.',
+  project_created_in_planning: 'Создать проект можно только в Planning.',
   internal_error: 'На сервере произошла ошибка. Попробуйте ещё раз.',
   storage_unavailable: 'Хранилище вложений временно недоступно. Повторите попытку позже.',
   attachment_content_missing: 'Файл больше недоступен в хранилище.',

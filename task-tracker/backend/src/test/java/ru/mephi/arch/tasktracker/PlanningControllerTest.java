@@ -24,11 +24,12 @@ class PlanningControllerTest {
     PlanningController controller;
     AccessService access;
     WorkItemService items;
+    UpdateWorkItem update;
     @BeforeAll static void schema() throws Exception {
         var source=new DriverManagerDataSource(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());
         db=new JdbcTemplate(source);tx=new TransactionTemplate(new DataSourceTransactionManager(source));
         try(var connection=source.getConnection();var statement=connection.createStatement()) {
-            for(String file:List.of("001-initial.sql","002-review.sql","003-planning.sql", "004-review.sql", "005-qa-feedback.sql", "006-iteration-projection.sql", "007-planning-binding-retirement.sql")) statement.execute(new ClassPathResource("db/changelog/"+file).getContentAsString(StandardCharsets.UTF_8));
+            for(String file:List.of("001-initial.sql","002-review.sql","003-planning.sql", "004-review.sql", "005-qa-feedback.sql", "006-iteration-projection.sql", "007-planning-binding-retirement.sql", "008-planning-fields.sql")) statement.execute(new ClassPathResource("db/changelog/"+file).getContentAsString(StandardCharsets.UTF_8));
         }
     }
     @BeforeEach void setup() {
@@ -44,20 +45,19 @@ class PlanningControllerTest {
             outbox.record(event);
         };
         var create=new CreateWorkItem(repo,new JdbcStatusRepository(db),new JdbcPriorityRepository(db),new JdbcTypeSettingRepository(db),new JdbcUserDirectoryRepository(db),permissions,events,view);
-        var update=new UpdateWorkItem(repo,new JdbcStatusRepository(db),new JdbcPriorityRepository(db),new JdbcUserDirectoryRepository(db),permissions,events,view);
+        update=new UpdateWorkItem(repo,new JdbcStatusRepository(db),new JdbcPriorityRepository(db),new JdbcUserDirectoryRepository(db),permissions,events,view);
         controller=new PlanningController(db,access,items,create,update,changes,new IntegrationController(db,access,items,changes,create));
     }
     Map<String,Object> plan(long version) {
         return new LinkedHashMap<>(Map.of("version",version,"title","Published project","epics",List.of(Map.of("externalId","epic-1","title","Epic","tasks",List.of(Map.of("externalId","task-1","title","Task","plannedHours",8))))));
     }
     Map<?,?> publish(Map<String,Object> body) {return (Map<?,?>)tx.execute(s->controller.publish("external-project",body));}
-    @Test void localAndPublishedProjectsCoexistAndRetriesAreIdempotent() {
-        var local=tx.execute(s->items.createAs(Map.of("type","PROJECT","title","Local project"),"lead",null));
+    @Test void onlyPlanningCreatesProjectsAndRetriesAreIdempotent() {
+        assertThrows(ApiException.class, () -> items.create(Map.of("type","PROJECT","title","Local project")));
         var first=publish(plan(1));
         assertEquals("applied",first.get("status"));
         assertEquals("already-applied",publish(plan(1)).get("status"));
-        assertEquals(4,db.queryForObject("SELECT count(*) FROM work_item",Integer.class));
-        assertNotEquals(local.get("id"),first.get("id"));
+        assertEquals(3,db.queryForObject("SELECT count(*) FROM work_item",Integer.class));
         assertThrows(ApiException.class,()->publish(plan(0)));
         var conflict=plan(1);conflict.put("title","Conflicting");
         assertThrows(ApiException.class,()->publish(conflict));
@@ -106,6 +106,7 @@ class PlanningControllerTest {
         assertThrows(ApiException.class,()->publish(plan(1)));
         assertThrows(ApiException.class,()->controller.retire("external-project",2));
         assertThrows(ApiException.class,()->controller.facts("external-project",Map.of()));
+        assertThrows(ApiException.class,()->controller.snapshot("external-project"));
         assertThrows(ApiException.class,()->controller.iterations("external-project"));
     }
 
@@ -159,4 +160,42 @@ class PlanningControllerTest {
         assertEquals("already-applied",publish(next).get("status"));
     }
 
+    @Test void operationalFieldsSurvivePublicationAndSnapshotCountsNestedWorkOnce() {
+        var project = (UUID)publish(plan(1)).get("id");
+        var epic = db.queryForObject("SELECT work_item_id FROM planning_binding WHERE external_id='epic-1'", UUID.class);
+        var task = db.queryForObject("SELECT work_item_id FROM planning_binding WHERE external_id='task-1'", UUID.class);
+        db.update("UPDATE directory_meta SET last_success_at=now()");
+        db.update("INSERT INTO user_cache(external_user_id,display_name,active,synced_at) VALUES('member','Member',true,now())");
+        var changes = Map.<String,Object>of("assigneeId","member", "statusId","00000000-0000-0000-0000-000000000102",
+            "priorityId","00000000-0000-0000-0000-000000000202", "plannedHours","12.50");
+        for (var id : List.of(project, epic, task)) {
+            var result = tx.execute(s -> update.execute(id, changes, "lead", null));
+            assertEquals(new java.math.BigDecimal("12.50"), result.get("plannedHours"));
+        }
+        var child = tx.execute(s -> items.create(Map.of("type","SUBTASK","parentId",task,"title","Step","plannedHours",4)));
+        db.update("INSERT INTO time_log_entry(id,work_item_id,external_user_id,logged_date,hours,created_at) VALUES(?,?,'member',current_date,2,now())",
+            UUID.randomUUID(), child.get("id"));
+        var second = plan(2);
+        second.put("epics",List.of(Map.of("externalId","epic-1","title","Epic","tasks",
+            List.of(Map.of("externalId","task-1","title","Task","plannedHours",8.0)))));
+        publish(second);
+        tx.execute(s -> controller.publish("other-project", plan(1)));
+        var rows = (List<?>)controller.snapshot("external-project").get("items");
+        assertEquals(4, rows.size());
+        for (var entry : rows) {
+            var row = (Map<?,?>)entry;
+            assertEquals(2, ((Number)row.get("actualHours")).intValue());
+            assertEquals(1, ((List<?>)row.get("dailyActuals")).size());
+            if ("SUBTASK".equals(row.get("type"))) continue;
+            assertEquals("member", row.get("assigneeId"));
+            assertEquals("В работе", row.get("status"));
+            assertEquals("Высокий", row.get("priority"));
+            assertEquals(new java.math.BigDecimal("12.50"), row.get("plannedHours"));
+        }
+        for (var id : List.of(project,epic,task))
+            tx.executeWithoutResult(s -> update.execute(id, Collections.singletonMap("plannedHours",null),"lead",null));
+        assertEquals(4, ((Number)items.view(project).get("plannedHours")).intValue());
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+            () -> tx.execute(s -> db.update("UPDATE work_item SET description='Forbidden' WHERE id=?",epic)));
+    }
 }
