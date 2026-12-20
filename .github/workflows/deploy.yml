@@ -1,23 +1,27 @@
-name: Deploy
+name: Approve VM release
 
-# Внешний хост не подключён. Workflow проверяет манифест выпуска и не получает секреты публикации.
+# The VM reads the result of this job for the exact main SHA. No SSH credentials in Actions.
 on:
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  release-manifest:
+  ready:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Validate release manifest
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Validate the release and the VM agent
         run: |
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -m pip install --user PyYAML==6.0.3
           python3 infra/scripts/validate-release.py
-      - name: External deploy
-        run: |
-          echo "Площадка, TLS и runner стенда не заданы. Доставка наружу не выполняется."
-          exit 0
+          python3 -m py_compile infra/cd/deploy.py
+          systemd-analyze verify infra/cd/arch-info-cd.{service,timer}
+          echo "Approved for pickup by the demo VM: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
