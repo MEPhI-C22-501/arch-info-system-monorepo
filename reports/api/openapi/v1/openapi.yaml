@@ -51,6 +51,7 @@ paths:
                 type: object
                 required: [items]
                 properties:
+                  activeProjectCount: {type: integer, minimum: 0, description: Активные проекты Planning в области доступа пользователя}
                   items:
                     type: array
                     items:
@@ -634,6 +635,7 @@ paths:
                 type: object
                 required: [items]
                 properties:
+                  revision: {type: string, nullable: true, description: Время последней загрузки изменённых данных}
                   items:
                     type: array
                     items:

@@ -335,21 +335,25 @@ if __name__=='__main__':
     logging.basicConfig(level=logging.INFO);db.migrate()
     producer = kafka_producer()
     next_refresh = 0
+    next_calendar = 0
     while True:
         if os.environ.get('RM_BASE_URL') and time.monotonic() >= next_refresh:
             from .reference_manager import ReferenceManagerClient, refresh_cache
             try:
-                refresh_cache(ReferenceManagerClient.from_env())
+                refresh = refresh_cache(ReferenceManagerClient.from_env())
             except Exception:
                 log.warning('Reference Manager refresh failed; keeping previous snapshot')
             else:
                 try:
                     from .staff import sync
-                    with db.engine.begin() as c:
-                        sync(c)
+                    if time.monotonic() >= next_calendar or refresh['changed']:
+                        with db.engine.begin() as c:
+                            sync(c)
+                        next_calendar = time.monotonic() + 900
                 except Exception:
+                    next_calendar = 0
                     log.exception('Automatic calendar update failed; retrying on next HR refresh')
-            next_refresh = time.monotonic() + 900
+            next_refresh = time.monotonic() + 3
         try:tick()
         except Exception:log.exception('worker tick failed')
         if producer is not None:

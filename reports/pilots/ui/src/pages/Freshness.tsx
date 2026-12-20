@@ -15,10 +15,10 @@ const SIZE = 20;
 export function Freshness() {
   const session = useSession();
   const can = abilities(session);
-  const streams = useLoad(() => api<Page<Stream>>(session.token, 'freshness'), [session.token]);
-  const latest = useLoad(() => (can.etlJournal ? api<Page<Batch>>(session.token, 'etl/batches?pageSize=100') : Promise.resolve(null)), [session.token, can.etlJournal]);
-  const checks = useLoad(() => (can.etlJournal ? api<Page<Reconciliation>>(session.token, 'etl/reconciliations?pageSize=100') : Promise.resolve(null)), [session.token, can.etlJournal]);
-  const requests = useLoad(() => (can.etlJournal ? api<{ items: LoadRequest[] }>(session.token, 'etl/loads') : Promise.resolve(null)), [session.token, can.etlJournal]);
+  const streams = useLoad(() => api<Page<Stream>>(session.token, 'freshness'), [session.token], true);
+  const latest = useLoad(() => (can.etlJournal ? api<Page<Batch>>(session.token, 'etl/batches?pageSize=100') : Promise.resolve(null)), [session.token, can.etlJournal], true);
+  const checks = useLoad(() => (can.etlJournal ? api<Page<Reconciliation>>(session.token, 'etl/reconciliations?pageSize=100') : Promise.resolve(null)), [session.token, can.etlJournal], true);
+  const requests = useLoad(() => (can.etlJournal ? api<{ items: LoadRequest[] }>(session.token, 'etl/loads') : Promise.resolve(null)), [session.token, can.etlJournal], true);
   const [message, setMessage] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
   // Requests sent from this page: when one is done, say what changed.
   const [sent, setSent] = useState<LoadRequest[]>([]);

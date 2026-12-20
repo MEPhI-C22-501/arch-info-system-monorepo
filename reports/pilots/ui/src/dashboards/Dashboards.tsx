@@ -16,7 +16,7 @@ const DASHBOARDS = [
 
 export function Dashboards() {
   const session = useSession();
-  const catalog = useLoad(() => api<Page<ReportDefinition>>(session.token, 'reports'), [session.token]);
+  const catalog = useLoad(() => api<Page<ReportDefinition> & { activeProjectCount?: number }>(session.token, 'reports'), [session.token], true);
   if (catalog.loading) return <Loading />;
   if (catalog.error) return <Failure message={errorMessage(catalog.error)} onRetry={catalog.reload} />;
   const available = new Set(catalog.data!.items.map((r) => r.reportId));
@@ -24,6 +24,9 @@ export function Dashboards() {
   return (
     <>
       <h1>Дашборды</h1>
+      {catalog.data?.activeProjectCount != null && (
+        <p role="status">Активных проектов Planning в вашей области доступа — <strong>{catalog.data.activeProjectCount}</strong></p>
+      )}
       {!shown.length ? <Empty>Для вашей роли дашбордов нет.</Empty> : (
         <ul className="card-grid">
           {shown.map((d) => (

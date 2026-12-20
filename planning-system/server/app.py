@@ -260,6 +260,47 @@ def audit_budget(c, a, project, previous_cents, reason):
     ))
 
 
+@app.get('/api/v1/reporting/revisions')
+def reporting_revisions(req: Request):
+    """Discover export changes without materializing a new batch for each poll."""
+    a = actor(req)
+    allowed(a, ['S-06'])
+    if 'reports.export' not in a.scopes:
+        fail(403, 'Нужен reports.export')
+    portfolios = []
+    with db.engine.connect() as c:
+        for record in db.all_rows(c, 'portfolio'):
+            portfolio = record['id']
+            if portfolio not in a.portfolios:
+                continue
+            projects = {r['id']: r['data'] for r in db.all_rows(c, 'project', portfolio)
+                        if r['data']['status'] != 'ARCHIVED'}
+            plans = {r['id']: r for r in db.all_rows(c, 'plan', portfolio)
+                     if r['project_id'] in projects and r['data']['status'] in {'ACTIVE','APPROVED','SUPERSEDED'}}
+            visible = {r['project_id'] for r in plans.values()}
+            metadata = {pid: {'name': projects[pid]['name']} for pid in sorted(visible)}
+            for row in db.all_rows(c, 'publication', portfolio):
+                pub = row['data']
+                pid = row['project_id']
+                if pid not in metadata or pub['status'] != 'SUCCEEDED' or pub.get('integrationMode') != 'real':
+                    continue
+                try:
+                    receipt = json.loads(pub['externalReceipt'])
+                except (TypeError, ValueError, KeyError):
+                    continue
+                if isinstance(receipt, dict) and receipt.get('externalProjectId') == pid and receipt.get('id'):
+                    metadata[pid]['trackerId'] = receipt['id']
+            records = db.records.c
+            revisions = c.execute(select(records.kind, records.id, records.revision).where(
+                records.portfolio_id == portfolio, records.kind.in_(['availability','forecast'])
+            ).order_by(records.kind, records.id))
+            inputs = [sorted(a.scopes), metadata, sorted((v['id'], v['revision']) for v in plans.values()),
+                      [tuple(row) for row in revisions]]
+            digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+            portfolios.append(dict(portfolioId=portfolio, revision=digest, projects=metadata))
+    return {'items': portfolios}
+
+
 def dispatch(c,op,req,a,b):
     pp=req.path_params
     if op=='listProjects':

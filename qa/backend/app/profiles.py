@@ -217,4 +217,4 @@ async def sync_forever():
             await asyncio.to_thread(sync_profiles)
         except Exception:
             log.warning("Reference Manager profile refresh failed; keeping previous snapshot")
-        await asyncio.sleep(900)
+        await asyncio.sleep(5)

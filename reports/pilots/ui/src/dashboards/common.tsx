@@ -13,7 +13,7 @@ export type Report = Loaded<ReportResult | null>;
 export function useReport(reportId: string, query: ReportQuery | null): Report {
   const { token } = useSession();
   return useLoad(() => (query ? api<ReportResult>(token, `reports/${reportId}/query`, 'POST', query) : Promise.resolve(null)),
-    [token, reportId, JSON.stringify(query)]);
+    [token, reportId, JSON.stringify(query)], true);
 }
 
 /** Period and the chosen value live in the address, so a dashboard link can be shared. */
@@ -183,7 +183,7 @@ export function Choice({ reportId, slice, label, from, to, value, onChange, opti
   const { token } = useSession();
   const options = useLoad(() => (from <= to
     ? api<{ items: DimensionOption[] }>(token, `reports/${reportId}/options`, 'POST', { params: { periodFrom: from, periodTo: to }, slice: [slice] })
-    : Promise.resolve({ items: [] })), [token, reportId, slice, from, to]);
+    : Promise.resolve({ items: [] })), [token, reportId, slice, from, to], true);
   const items = options.data?.items ?? [];
   return (
     <label>{label}

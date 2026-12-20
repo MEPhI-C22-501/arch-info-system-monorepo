@@ -58,6 +58,27 @@ export function App({ initialSession, initialError }: { initialSession: Session 
 function Shell() {
   const session = useSession();
   const can = abilities(session);
+  useEffect(() => {
+    let stopped = false;
+    let previous: string | undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    async function check() {
+      try {
+        if (document.hidden) return;
+        const data = await api<{ revision: string | null; items: { state: string }[] }>(session.token, 'freshness');
+        if (stopped) return;
+        const revision = JSON.stringify([data.revision, data.items.map(item => item.state)]);
+        if (revision !== previous) window.dispatchEvent(new Event('reports-changed'));
+        previous = revision;
+      } catch {
+        // Keep the open report during a transient outage and retry on the next tick.
+      } finally {
+        if (!stopped) timer = setTimeout(check, 2000);
+      }
+    }
+    void check();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [session.token]);
   const notifications = useLoad(() => api<{ items: Notification[] }>(session.token, 'notifications'), [session.token]);
   const unread = (notifications.data?.items ?? []).filter((n) => !n.readAt).length;
   const [snapshotError, setSnapshotError] = useState('');

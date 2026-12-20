@@ -320,3 +320,56 @@ class JointRun(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LiveReports(unittest.TestCase):
+    def test_multiple_portfolios_current_version_links_scope_and_archive(self):
+        from etl import live_load
+        from product_service import Service
+        from test_product import claims, PM, ADMIN, QUERY
+
+        db = Database('sqlite::memory:')
+        self.addCleanup(db.close)
+        db.initialize()
+        owner = Owner()
+        portfolios = [dict(portfolioId=p, revision='1', projects={p.lower()+'-project': {
+            'name': 'Project '+p, 'trackerId': 'tt-'+p}}) for p in ['A', 'B']]
+        historical = copy.deepcopy(owner.data['A'][0])
+        historical['entityId'] = historical['data']['id'] = 'z-history'
+        historical['data'].update(status='SUPERSEDED', items=[], demands=[], allocations=[])
+        owner.data['A'].append(historical)
+
+        class LiveOwner:
+            def request(self, path, *args, **kwargs):
+                if path == '/api/v1/reporting/revisions':
+                    return {'items': portfolios}
+                return owner.request(path, *args, **kwargs)
+
+        def sync():
+            return live_load(db, LiveOwner(), 'planning')['changed']
+
+        self.assertEqual(sync(), 2)
+        self.assertEqual(sync(), 0)
+        self.assertEqual(owner.posts, 2)
+        self.assertEqual(db.execute('SELECT COUNT(*) FROM dwh.plan_version').fetchone()[0], 3)
+        at = datetime.now(timezone.utc).isoformat()
+        load(db, 'tracker', lambda: ({'work-items': []}, at, at, None))
+        analyst = Service(db, claims())
+        self.assertEqual(analyst.route('GET','reports')[1]['activeProjectCount'], 2)
+        db.execute("INSERT INTO app.user_scope VALUES (?,?,?,?)", (ADMIN,PM,'tt-A',''))
+        scoped = Service(db, claims(ADMIN,[PM]))
+        self.assertEqual(scoped.route('GET','reports')[1]['activeProjectCount'], 1)
+        self.assertEqual(scoped.route('POST','reports/R-06/options',QUERY)[1]['items'],
+                         [{'id':'tt-A','label':'Project A'}])
+        original = owner.data['A']
+        owner.data['A'] = []
+        portfolios[0].update(revision='2', projects={})
+        self.assertEqual(sync(), 1)
+        self.assertEqual(scoped.route('GET','reports')[1]['activeProjectCount'], 0)
+        self.assertEqual(analyst.route('GET','reports')[1]['activeProjectCount'], 1)
+        self.assertEqual(sync(), 0)
+
+        owner.data['A'] = original
+        portfolios[0].update(revision='1', projects={'a-project': {'name':'Project A','trackerId':'tt-A'}})
+        self.assertEqual(sync(), 1)
+        self.assertEqual(analyst.route('GET','reports')[1]['activeProjectCount'], 2)

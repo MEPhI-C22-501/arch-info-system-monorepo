@@ -17,7 +17,7 @@ export function OptionPicker({ reportId, slice, title, periodFrom, periodTo, sel
     () => (validPeriod
       ? api<{ items: DimensionOption[] }>(token, `reports/${reportId}/options`, 'POST', { params: { periodFrom, periodTo }, slice: [slice] })
       : Promise.resolve({ items: [] })),
-    [token, reportId, slice, periodFrom, periodTo, validPeriod],
+    [token, reportId, slice, periodFrom, periodTo, validPeriod], true,
   );
   const known = options.data?.items ?? [];
   const extra = selected.filter((id) => !known.some((o) => o.id === id)).map((id) => ({ id, label: id }));

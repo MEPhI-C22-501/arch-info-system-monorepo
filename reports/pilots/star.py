@@ -222,11 +222,21 @@ def refresh(db,at,batch_id=None,*,observed_at=None):
     bindings={u:s for s,u in db.execute('SELECT subject,tracker_user_id FROM app.subject_binding')}
     # The reference engine is used only for natural-key reconciliation; it reads
     # staging observations here. Serving paths below use the typed star.
-    engine=Engine(db);engine.records=lambda source,entity:records(db,source,entity)
+    # A refresh holds the star lock. Read each source collection once per transaction.
+    from functools import cache
+    @cache
+    def rows(source, entity):
+        return records(db, source, entity)
+    @cache
+    def day_key(value):
+        return date_key(db, value)
+    engine=Engine(db)
+    engine.records=rows
+    @cache
     def k(name,source,value,when=at):return key_at(db,name,source,value,when)
     project_inverse={target:source for (kind,source),target in links.items() if kind=='planning-project'}
-    employees=records(db,'reference','employees')
-    grade_code={str(g['id']):reference_key('grades',g) for g in records(db,'reference','grades')}
+    employees=rows('reference','employees')
+    grade_code={str(g['id']):reference_key('grades',g) for g in rows('reference','grades')}
     employee_inverse={target:source for (kind,source),target in links.items() if kind=='hr-employee'}
     employee_inverse.update({subject:str(r['id']) for r in employees for subject in [employee_subject(r,links)] if subject})
     def emp(subject,when=at):return k('employee','reference',employee_inverse.get(subject),when)
@@ -238,51 +248,64 @@ def refresh(db,at,batch_id=None,*,observed_at=None):
     # Org units and positions are referenced by id; project roles and grades by their code, which
     # Reference Manager never changes after creation (#201, BR-RM-18) and Planning facts carry.
     for entity,name,idcol in [('org_units','org_unit','org_unit_id'),('positions','position','position_id'),('project_roles','project_role','role_code'),('grades','grade','grade_id')]:
-        for r in records(db,'reference',entity):
+        for r in rows('reference',entity):
             key=reference_key(entity,r)
             dimension(db,name,'reference',key,{idcol:key if entity=='project_roles' else str(r['id']),'name':r.get('name'),'parent_id':str(r['parent_id']) if r.get('parent_id') is not None else None},r,at)
-    plans=records(db,'planning','plan')
+    plans=rows('planning','plan')
+    current = {}
     for r in plans:
-        p=r.get('data',{});pid=p.get('projectId')
+        p = r.get('data', {})
+        pid = p.get('projectId')
         if pid:
+            rank = (p.get('status') == 'ACTIVE', p.get('versionNumber') or 0, r['id'])
+            if pid not in current or rank > current[pid][0]:
+                current[pid] = (rank, r)
+    for (pid,) in db.execute("SELECT source_id FROM dwh.dim_project WHERE source='planning' AND is_current=1").fetchall():
+        if pid not in current:
+            db.execute("UPDATE dwh.dim_project SET is_current=0,valid_to=? WHERE source='planning' AND source_id=? AND is_current=1",(at,pid))
+    for r in sorted(plans, key=lambda row: row['id']):
+        p=r.get('data',{});pid=p.get('projectId')
+        if pid and current[pid][1] is r:
             dimension(db,'project','planning',pid,dict(project_id=pid,tracker_project_id=links.get(('planning-project',pid)),name=p.get('projectName'),portfolio_id=p.get('portfolioId'),status=p.get('status'),manager_employee_id=p.get('managerEmployeeId')),p,at)
             for item in p.get('items',[]):
                 kind=item.get('type') or item.get('kind')
                 if kind in {'EPIC','RELEASE'}:
                     dim='epic' if kind=='EPIC' else 'release'
                     dimension(db,dim,'planning',item.get('logicalItemId',item.get('id')),{dim+'_id':item.get('logicalItemId',item.get('id')),'project_key':k('project','planning',pid),'name':item.get('name')},item,at)
+    for r in plans:
+        p=r.get('data',{});pid=p.get('projectId')
         upsert(db,'plan_version',r['id'],dict(project_key=k('project','planning',pid),project_id=links.get(('planning-project',pid)),version_number=p.get('versionNumber'),revision=p.get('revision'),status=p.get('status')),r,at)
-    for r in records(db,'tracker','iterations'):dimension(db,'iteration','tracker',r['id'],dict(iteration_id=r['id'],name=r.get('name'),start_date=r.get('startDate'),end_date=r.get('endDate'),state=r.get('state')),r,at)
-    for r in records(db,'tracker','statuses'):dimension(db,'status','tracker',r['id'],dict(status_id=r['id'],name=r.get('name'),category=links.get(('tracker-status-category',r['id'])) or r.get('category')),r,at)
-    for r in records(db,'tracker','work-items'):
+    for r in rows('tracker','iterations'):dimension(db,'iteration','tracker',r['id'],dict(iteration_id=r['id'],name=r.get('name'),start_date=r.get('startDate'),end_date=r.get('endDate'),state=r.get('state')),r,at)
+    for r in rows('tracker','statuses'):dimension(db,'status','tracker',r['id'],dict(status_id=r['id'],name=r.get('name'),category=links.get(('tracker-status-category',r['id'])) or r.get('category')),r,at)
+    for r in rows('tracker','work-items'):
         dimension(db,'priority','tracker',r.get('priorityId','UNKNOWN'),dict(priority_id=r.get('priorityId'),name=r.get('priority'),rank=None),{'id':r.get('priorityId')},at)
         dimension(db,'work_item','tracker',r['id'],dict(work_item_id=r['id'],work_item_type=r.get('type'),title=r.get('title'),parent_work_item_id=r.get('parentId'),project_key=project(r.get('projectId')),epic_key=k('epic','planning',r.get('epicId')),created_at=r.get('createdAt')),r,at)
     tasks=engine.task_rows();taskmap={r['id']:r for r in tasks}
     snapshot=datetime.fromisoformat(at).astimezone(ZoneInfo('Europe/Moscow')).date().isoformat()
-    raw_tasks={r['id']:r for r in records(db,'tracker','work-items')}
+    raw_tasks={r['id']:r for r in rows('tracker','work-items')}
     for t in tasks:
         changes=engine.transitions(t);finish=next((dt for dt,c in changes if c=='COMPLETED'),None);start=next((dt for dt,c in changes if c=='WORKING'),None);created=timestamp(t.get('createdAt'));created_dt=datetime.fromisoformat(created) if created else None
         values=dict(snapshot_date=snapshot,work_item_id=t['id'],work_item_key=k('work_item','tracker',t['id']),project_key=project(t.get('project')),epic_key=k('epic','planning',t.get('epic')),iteration_key=k('iteration','tracker',t.get('iteration')),status_key=k('status','tracker',t.get('status')),priority_key=k('priority','tracker',t.get('priority')),assignee_key=emp(t.get('employee')),project_id=t.get('project'),user_id=t.get('employee'),planned_hours=numeric(t.get('plannedHours')),actual_hours=numeric(t.get('actualHours')),remaining_hours=numeric(t.get('remainingHours')),start_date=t.get('startDate'),due_date=t.get('dueDate'),created_at=t.get('createdAt'),completed_at=finish.isoformat() if finish else None,category=t.get('_category'),is_leaf=1,is_deleted=int(bool(t.get('isDeleted'))),cycle_days=(finish-start).total_seconds()/86400 if finish and start and finish>=start else None,lead_days=(finish-created_dt).total_seconds()/86400 if finish and created_dt and finish>=created_dt else None,is_overdue=int(bool(t.get('dueDate') and t['dueDate']<snapshot and t.get('_category') not in {'COMPLETED','ARCHIVED'})),source_revision=t.get('version'))
         original=raw_tasks[t['id']]
         upsert(db,'fact_work_item_daily',snapshot+':'+t['id'],values,original,at)
-    for r in records(db,'tracker','history'):
+    for r in rows('tracker','history'):
         t=taskmap.get(r.get('workItemId'),{});sid=r.get('newValues',{}).get('statusId')
         if not sid:continue
         old=r.get('oldValues',{}).get('statusId');changed=r.get('occurredAt')
-        category=links.get(('tracker-status-category',sid)) or next((s.get('category') for s in records(db,'tracker','statuses') if s['id']==sid),None)
-        upsert(db,'fact_status_transition',r['id'],dict(work_item_id=r.get('workItemId'),work_item_key=k('work_item','tracker',r.get('workItemId'),changed),project_key=project(t.get('project'),changed),from_status_key=k('status','tracker',old,changed),to_status_key=k('status','tracker',sid,changed),changed_by_key=emp(bindings.get(r.get('actorId')),changed),date_key=date_key(db,changed),project_id=t.get('project'),user_id=t.get('employee'),from_status=old,to_status=sid,category=category,changed_at=changed),r,at)
+        category=links.get(('tracker-status-category',sid)) or next((s.get('category') for s in rows('tracker','statuses') if s['id']==sid),None)
+        upsert(db,'fact_status_transition',r['id'],dict(work_item_id=r.get('workItemId'),work_item_key=k('work_item','tracker',r.get('workItemId'),changed),project_key=project(t.get('project'),changed),from_status_key=k('status','tracker',old,changed),to_status_key=k('status','tracker',sid,changed),changed_by_key=emp(bindings.get(r.get('actorId')),changed),date_key=day_key(changed),project_id=t.get('project'),user_id=t.get('employee'),from_status=old,to_status=sid,category=category,changed_at=changed),r,at)
     for row in db.execute('SELECT id,user_id,project_id,work_item_id,logged_date FROM dwh.fact_time_log').fetchall():
         rid,user,pid,wid,day=row;t=taskmap.get(wid,{})
         db.execute('''UPDATE dwh.fact_time_log SET date_key=?,employee_key=?,work_item_key=?,project_key=?,iteration_key=?,epic_key=?,batch_id=? WHERE id=?''',
-          (date_key(db,day),emp(bindings.get(user),day),k('work_item','tracker',wid,day),project(pid,day),k('iteration','tracker',t.get('iteration'),day),k('epic','planning',t.get('epic'),day),batch_id,rid))
+          (day_key(day),emp(bindings.get(user),day),k('work_item','tracker',wid,day),project(pid,day),k('iteration','tracker',t.get('iteration'),day),k('epic','planning',t.get('epic'),day),batch_id,rid))
     qa_project={}
     for r in engine.qa_rows('test-plans'):
         qa_project[r['id']]=r
         dimension(db,'test_plan','qa',r['id'],dict(test_plan_id=r['id'],project_key=project(r.get('project')),iteration_key=k('iteration','tracker',r.get('iteration')),release_key=k('release','planning',r.get('planningReleaseId')),name=r.get('title')),r,at)
-    for r in records(db,'qa','test-cases'):dimension(db,'test_case','qa',r['id'],dict(test_case_id=r['id'],case_version=r.get('version'),name=r.get('title'),automated=int(bool(r.get('automated')))),r,at)
+    for r in rows('qa','test-cases'):dimension(db,'test_case','qa',r['id'],dict(test_case_id=r['id'],case_version=r.get('version'),name=r.get('title'),automated=int(bool(r.get('automated')))),r,at)
     # The tracker's "Ошибка" created from a QA defect carries externalDefectId (#159, 10.11.2026);
     # QA's own trackerWorkItemId wins when both are present.
-    bug_of={str(w['externalDefectId']):w['id'] for w in records(db,'tracker','work-items') if w.get('type')=='BUG' and w.get('externalDefectId')}
+    bug_of={str(w['externalDefectId']):w['id'] for w in rows('tracker','work-items') if w.get('type')=='BUG' and w.get('externalDefectId')}
     for d in engine.qa_rows('defects'):
         severity=d.get('severity')
         dimension(db,'severity','qa',severity or 'UNKNOWN',dict(code=severity,name=severity),{'id':severity},at)
@@ -292,12 +315,12 @@ def refresh(db,at,batch_id=None,*,observed_at=None):
         first=closes[0] if closes else d.get('closedAt');created=timestamp(d.get('createdAt'));closed=timestamp(first)
         latency=(datetime.fromisoformat(closed)-datetime.fromisoformat(created)).total_seconds()/86400 if created and closed else None
         values=dict(snapshot_date=snapshot,defect_id=d['id'],defect_key=k('defect','qa',d['id']),project_key=project(d.get('project')),iteration_key=k('iteration','tracker',d.get('iteration')),release_key=k('release','planning',d.get('planningReleaseId')),severity_key=k('severity','qa',severity or 'UNKNOWN'),priority_key=-1,assignee_key=emp(d.get('employee')),project_id=d.get('project'),user_id=d.get('employee'),status_code=d.get('status'),created_at=d.get('createdAt'),first_closed_at=first,close_days=latency,history_known=int(bool(history) or d.get('status')=='OPEN'),is_open=int(d.get('status')!='CLOSED'),reopen_count=d.get('reopenCount'),is_deleted=int(bool(d.get('isDeleted'))))
-        original=next(r for r in records(db,'qa','defects') if r['id']==d['id']);upsert(db,'fact_defect_daily',snapshot+':'+d['id'],values,original,at)
+        original=next(r for r in rows('qa','defects') if r['id']==d['id']);upsert(db,'fact_defect_daily',snapshot+':'+d['id'],values,original,at)
         for h in history:
             changed=h['occurredAt'];status=h.get('newValue') or h.get('status');identity=hashlib.sha256(packed([d['id'],changed,h.get('oldValue'),status]).encode()).hexdigest()
-            upsert(db,'fact_defect_transition',h.get('eventId') or identity,dict(defect_id=d['id'],defect_key=k('defect','qa',d['id'],changed),project_key=project(d.get('project'),changed),date_key=date_key(db,changed),project_id=d.get('project'),user_id=d.get('employee'),severity=severity,from_status=h.get('oldValue'),to_status=status,changed_at=changed,is_reopen=int(status=='REOPENED'),is_first_close=int(status=='CLOSED' and changed==first),close_days=latency if status=='CLOSED' and changed==first else None),h,at)
+            upsert(db,'fact_defect_transition',h.get('eventId') or identity,dict(defect_id=d['id'],defect_key=k('defect','qa',d['id'],changed),project_key=project(d.get('project'),changed),date_key=day_key(changed),project_id=d.get('project'),user_id=d.get('employee'),severity=severity,from_status=h.get('oldValue'),to_status=status,changed_at=changed,is_reopen=int(status=='REOPENED'),is_first_close=int(status=='CLOSED' and changed==first),close_days=latency if status=='CLOSED' and changed==first else None),h,at)
     runs={r['id']:r for r in engine.qa_rows('test-runs')};latest={}
-    for r in records(db,'qa','test-results'):
+    for r in rows('qa','test-results'):
         natural=(r.get('runId'),r.get('testCaseId')) if r.get('runId') and r.get('testCaseId') else (r['id'],)
         order=(r.get('finishedAt') or r.get('updatedAt') or '',str(r['id']))
         if natural not in latest or order>latest[natural][0]:latest[natural]=(order,r)
@@ -307,25 +330,26 @@ def refresh(db,at,batch_id=None,*,observed_at=None):
     for run in runs.values():
         states=[r.get('status') for _,r in latest.values() if r.get('runId')==run['id']]
         counts={name:states.count(name) for name in ['PASSED','FAILED','BLOCKED','SKIPPED','NOT_RUN']}
-        upsert(db,'fact_test_run',run['id'],dict(run_id=run['id'],test_plan_key=k('test_plan','qa',run.get('planId')),project_key=project(run.get('project')),iteration_key=k('iteration','tracker',run.get('iteration')),project_id=run.get('project'),user_id=run.get('employee'),status=run.get('status'),started_at=run.get('startedAt'),finished_at=run.get('finishedAt'),case_count=run.get('caseCount',run.get('summary',{}).get('total')),passed=counts['PASSED'],failed=counts['FAILED'],blocked=counts['BLOCKED'],skipped=counts['SKIPPED'],not_run=counts['NOT_RUN']),next(r for r in records(db,'qa','test-runs') if r['id']==run['id']),at)
+        upsert(db,'fact_test_run',run['id'],dict(run_id=run['id'],test_plan_key=k('test_plan','qa',run.get('planId')),project_key=project(run.get('project')),iteration_key=k('iteration','tracker',run.get('iteration')),project_id=run.get('project'),user_id=run.get('employee'),status=run.get('status'),started_at=run.get('startedAt'),finished_at=run.get('finishedAt'),case_count=run.get('caseCount',run.get('summary',{}).get('total')),passed=counts['PASSED'],failed=counts['FAILED'],blocked=counts['BLOCKED'],skipped=counts['SKIPPED'],not_run=counts['NOT_RUN']),next(r for r in rows('qa','test-runs') if r['id']==run['id']),at)
     # Planning 1.0.0 demand/allocation rows carry no planVersionId: the version
     # is the plan row whose items contain planItemId, reached via demandId.
     item_version={i.get('id'):plan['id'] for plan in plans for i in plan.get('data',{}).get('items',[])}
     demand_version={d['id']:d.get('data',{}).get('planVersionId') or item_version.get(d.get('data',{}).get('planItemId'))
-                    for d in records(db,'planning','demand')}
+                    for d in rows('planning','demand')}
     for entity in ['demand','allocation','availability','forecast']:
+        originals = {v['id']: v for v in rows('planning',entity)}
         for r in engine.planning_rows(entity):
-            original=next(v for v in records(db,'planning',entity) if v['id']==r['record']);p=original.get('data',{});when=p.get('date') or p.get('periodStart') or p.get('dataAsOf') or at
+            original=originals[r['record']];p=original.get('data',{});when=p.get('date') or p.get('periodStart') or p.get('dataAsOf') or at
             common=dict(project_id=r.get('project'))
             if entity in {'demand','allocation','forecast'}:common['project_key']=project(r.get('project'),when)
             if entity=='demand':
                 start=p.get('periodStart');end=p.get('periodEnd');week=-1
-                if start and end and date.fromisoformat(start).isocalendar()[:2]==date.fromisoformat(end).isocalendar()[:2]:week=date_key(db,(date.fromisoformat(start)-__import__('datetime').timedelta(days=date.fromisoformat(start).weekday())).isoformat())
+                if start and end and date.fromisoformat(start).isocalendar()[:2]==date.fromisoformat(end).isocalendar()[:2]:week=day_key((date.fromisoformat(start)-__import__('datetime').timedelta(days=date.fromisoformat(start).weekday())).isoformat())
                 else:db.execute("INSERT INTO etl.star_issue VALUES ('planning','demand',?,'UNSPLIT_SOURCE_PERIOD',?) ON CONFLICT DO NOTHING",(r['record'],at))
                 common.update(plan_version_id=p.get('planVersionId') or item_version.get(p.get('planItemId')),demand_id=r['record'],project_role_key=k('project_role','reference',p.get('roleCode')),week_key=week,role_code=p.get('roleCode'),grade_code=p.get('gradeCode'),period_start=start,period_end=end,required_hours=numeric(p.get('hours')))
-            elif entity=='allocation':common.update(plan_version_id=p.get('planVersionId') or demand_version.get(p.get('demandId')),demand_id=p.get('demandId'),employee_key=emp(r.get('employee'),when),project_role_key=k('project_role','reference',r.get('role')),week_key=date_key(db,(date.fromisoformat(when[:10])-__import__('datetime').timedelta(days=date.fromisoformat(when[:10]).weekday())).isoformat()) if when else -1,date_key=date_key(db,when),user_id=r.get('employee'),role_code=r.get('role'),allocated_hours=numeric(p.get('hours')),status=p.get('status'))
-            elif entity=='availability':common.update(date_key=date_key(db,when),employee_key=emp(r.get('employee'),when),user_id=r.get('employee'),available_hours=numeric(p.get('availableHours')),is_absent=int((numeric(p.get('absenceHours')) or 0)>0),status=p.get('status'),day=p.get('date'))
-            else:common.update(plan_version_id=p.get('planVersionId'),as_of_date_key=date_key(db,p.get('dataAsOf')),remaining_hours=numeric(p.get('remainingHours')),forecast_finish=p.get('forecastFinish'),estimated_total_cost=numeric(p.get('estimatedTotalCost')),budget_adjustment=numeric(p.get('budgetAdjustment')),currency=p.get('currencyCode'),quality=p.get('quality'),calculated_at=p.get('calculatedAt'))
+            elif entity=='allocation':common.update(plan_version_id=p.get('planVersionId') or demand_version.get(p.get('demandId')),demand_id=p.get('demandId'),employee_key=emp(r.get('employee'),when),project_role_key=k('project_role','reference',r.get('role')),week_key=day_key((date.fromisoformat(when[:10])-__import__('datetime').timedelta(days=date.fromisoformat(when[:10]).weekday())).isoformat()) if when else -1,date_key=day_key(when),user_id=r.get('employee'),role_code=r.get('role'),allocated_hours=numeric(p.get('hours')),status=p.get('status'))
+            elif entity=='availability':common.update(date_key=day_key(when),employee_key=emp(r.get('employee'),when),user_id=r.get('employee'),available_hours=numeric(p.get('availableHours')),is_absent=int((numeric(p.get('absenceHours')) or 0)>0),status=p.get('status'),day=p.get('date'))
+            else:common.update(plan_version_id=p.get('planVersionId'),as_of_date_key=day_key(p.get('dataAsOf')),remaining_hours=numeric(p.get('remainingHours')),forecast_finish=p.get('forecastFinish'),estimated_total_cost=numeric(p.get('estimatedTotalCost')),budget_adjustment=numeric(p.get('budgetAdjustment')),currency=p.get('currencyCode'),quality=p.get('quality'),calculated_at=p.get('calculatedAt'))
             upsert(db,'fact_'+entity,r['record'],common,original,at)
     for plan in plans:
         p=plan.get('data',{})
@@ -342,6 +366,8 @@ READERS={('tracker','work-items'):'dim_work_item',('tracker','iterations'):'dim_
 
 
 def read(db,source,entity):
+    if (source,entity)==('reference','profiles'):
+        return records(db,source,entity)
     table=READERS.get((source,entity))
     if not table:return []
     where=' WHERE is_current=1 AND '+table.removeprefix('dim_')+'_key<>-1' if table.startswith('dim_') else ''

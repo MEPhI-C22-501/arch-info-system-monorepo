@@ -18,7 +18,7 @@ export function DrillPanel({ report, query, path, onPath }: {
   const next = nextSlice(report.slices, used);
   const result = useLoad<ReportResult | null>(
     () => (next ? api<ReportResult>(token, `reports/${report.reportId}/drilldown`, 'POST', drillQuery(query, path, next)) : Promise.resolve(null)),
-    [token, report.reportId, JSON.stringify(query), JSON.stringify(path), next],
+    [token, report.reportId, JSON.stringify(query), JSON.stringify(path), next], true,
   );
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), [path.length]);

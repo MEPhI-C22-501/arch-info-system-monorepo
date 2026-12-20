@@ -286,3 +286,28 @@ def test_second_page_failure_is_atomic_and_same_batch_recovers(export_fixture, r
             'REJECTED': 1, 'LOADED': 1}
     finally:
         warehouse.close()
+
+
+def test_reports_live_revision_and_publication_receipt(client, export_fixture, reports):
+    active, consumer = export_fixture
+    warehouse = reports['db'].Database('sqlite::memory:')
+    warehouse.initialize()
+    source = consumer()
+    try:
+        def sync():
+            return reports['etl'].live_load(warehouse, source, 'planning')['changed']
+
+        call(client, 'GET', 'reporting/revisions', role='R-02', expected=403)
+        assert sync() == 1
+        assert sync() == 0
+        with db.engine.begin() as c:
+            db.put(c, 'publication', dict(id=db.uid(), planVersionId=active['id'], status='SUCCEEDED',
+                   integrationMode='real', externalReceipt=json.dumps(dict(externalProjectId=PID, id='tracker-pid'))),
+                   PORT, PID)
+        assert sync() == 1
+        assert sync() == 0
+        assert warehouse.execute("SELECT project_id,tracker_project_id,status FROM dwh.dim_project "
+                                 "WHERE source='planning' AND is_current=1").fetchall() == [(PID,'tracker-pid','ACTIVE')]
+        assert sum(method == 'POST' for method, _, _ in source.opener.journal) == 2
+    finally:
+        warehouse.close()

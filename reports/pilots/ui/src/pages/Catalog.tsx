@@ -17,8 +17,8 @@ const GROUPS: [string, string[]][] = [
 export function Catalog() {
   const { token } = useSession();
   const [search, setSearch] = useState('');
-  const catalog = useLoad(() => api<Page<ReportDefinition>>(token, 'reports'), [token]);
-  const freshness = useLoad(() => api<Page<Freshness>>(token, 'freshness'), [token]);
+  const catalog = useLoad(() => api<Page<ReportDefinition> & { activeProjectCount?: number }>(token, 'reports'), [token], true);
+  const freshness = useLoad(() => api<Page<Freshness>>(token, 'freshness'), [token], true);
   const views = useLoad(() => api<Page<SavedView>>(token, 'views'), [token]);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [viewError, setViewError] = useState('');
@@ -55,6 +55,9 @@ export function Catalog() {
   return (
     <>
       <h1>Каталог отчётов</h1>
+      {catalog.data?.activeProjectCount != null && (
+        <p role="status">Активных проектов Planning в вашей области доступа — <strong>{catalog.data.activeProjectCount}</strong></p>
+      )}
       <label className="search">
         Поиск отчёта
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Например, дефекты" />

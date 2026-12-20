@@ -40,6 +40,17 @@ describe('Header', () => {
 });
 
 describe('Catalog', () => {
+  it('refreshes the scoped active project count without resetting search', async () => {
+    const catalog = { items: [definition('R-06', 'План-факт')], activeProjectCount: 5 };
+    mockApi({ reports: [200, catalog], freshness: [200, { items: [] }], views: [200, { items: [] }] });
+    renderAt(<Catalog />, ['reports-analyst']);
+    expect(await screen.findByText('5')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Поиск отчёта'), 'план');
+    catalog.activeProjectCount = 6;
+    window.dispatchEvent(new Event('reports-changed'));
+    expect(await screen.findByText('6')).toBeInTheDocument();
+    expect(screen.getByLabelText('Поиск отчёта')).toHaveValue('план');
+  });
   it('groups reports and filters by search', async () => {
     mockApi({
       reports: [200, { items: [definition('R-01', 'Трудозатраты'), definition('R-08', 'Дефекты')] }],

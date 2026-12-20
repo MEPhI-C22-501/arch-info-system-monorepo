@@ -71,7 +71,7 @@ export function ReportPage() {
   }), [setSearch]);
   const result = useLoad<ReportResult | null>(
     () => (query ? api<ReportResult>(token, `reports/${reportId}/query`, 'POST', query) : Promise.resolve(null)),
-    [token, reportId, JSON.stringify(query)],
+    [token, reportId, JSON.stringify(query)], true,
   );
   useEffect(() => {
     if (query) sessionStorage.setItem(remembered(reportId), searchFromQuery(query).toString());

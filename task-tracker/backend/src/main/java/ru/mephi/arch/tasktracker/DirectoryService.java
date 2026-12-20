@@ -81,6 +81,10 @@ public class DirectoryService {
                 users.add(entry);
             }
             String nextVersion=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(List.of(employees,units))));
+            // Frequent scheduled checks should not rewrite the entire directory on a cache hit.
+            if (db.update("UPDATE directory_meta SET last_success_at=now() WHERE singleton=true AND version=?", nextVersion) == 1) {
+                return Map.of("version",nextVersion,"users",users.size(),"teams",teams.size(),"departments",departments.size());
+            }
             tx.executeWithoutResult(s->{
                 db.update("UPDATE user_cache SET active=false");db.update("UPDATE directory_team SET active=false");db.update("UPDATE directory_department SET active=false");
                 for(var e:teams)db.update("INSERT INTO directory_team(external_id,display_name,active) VALUES(?,?,?) ON CONFLICT(external_id) DO UPDATE SET display_name=EXCLUDED.display_name,active=EXCLUDED.active",e.get("id"),e.get("name"),e.get("active"));

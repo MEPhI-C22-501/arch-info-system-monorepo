@@ -177,9 +177,20 @@ class Service:
             return 200, {'displayName': profile['displayName'] if profile else None}, {}
         if parts==['reports'] and method=='GET':
             items=[definition(f'R-{n:02d}') for n in range(1,12) if self.roles & ACCESS[n] or AD in self.roles]
-            return 200,{'items':items},{}
+            result = {'items': items}
+            if self.roles & ACCESS[6]:
+                # A personal employee scope does not imply project-wide visibility.
+                projects = {pid for role, pid in self.db.execute(
+                    'SELECT role,project_id FROM app.user_scope WHERE subject=?', (self.subject,))
+                    if role in self.roles & ACCESS[6] and pid}
+                active = self.db.execute('''SELECT project_id,tracker_project_id FROM dwh.dim_project
+                    WHERE is_current=1 AND is_deleted=0 AND status='ACTIVE' AND source='planning' ''')
+                result['activeProjectCount'] = len({pid for pid, tracker in active
+                                                    if AN in self.roles or tracker in projects})
+            return 200,result,{}
         if parts==['freshness'] and method=='GET':
-            return 200, {'items': [source_freshness(self.db, source) for source in SOURCE_NAMES]}, {}
+            revision = self.db.execute('SELECT MAX(loaded_at) FROM etl.source_state').fetchone()[0]
+            return 200, {'revision': revision, 'items': [source_freshness(self.db, source) for source in SOURCE_NAMES]}, {}
         if parts[:1]==['etl'] and len(parts)==2:
             return self.etl(method,parts[1],body,params)
         if parts==['audit'] and method=='GET':
@@ -198,6 +209,14 @@ class Service:
                 if not isinstance(body,dict) or set(body)-{'params','slice'} or not isinstance(body.get('slice'),list) or len(body['slice'])!=1: raise Problem(422,'INVALID_PARAMETER')
                 result=self.query(rid,{'params':body.get('params'),'slice':body['slice']});s=body['slice'][0]
                 values={(r[s]['id'],r[s]['label']) for r in result['rows'] if r[s]['id'] is not None}
+                if rid == 'R-06' and s == 'project' and set(body['params']) <= {'periodFrom','periodTo'}:
+                    scope = Scope(self.db, self.claims, rid)
+                    names = dict(values)
+                    for tracker, name in self.db.execute('''SELECT tracker_project_id,name FROM dwh.dim_project
+                            WHERE source='planning' AND is_current=1 AND status='ACTIVE' AND is_deleted=0'''):
+                        if tracker and name and scope.permits({'project': tracker}):
+                            names[tracker] = name
+                    values = names.items()
                 return 200,{'items':[{'id':i,'label':l} for i,l in sorted(values,key=lambda v:(v[1].lower(),str(v[0])))]},{}
             if len(parts)==3 and method=='POST' and parts[2] in {'query','drilldown','print'}:
                 if not isinstance(body,dict): raise Problem(422,'INVALID_PARAMETER')

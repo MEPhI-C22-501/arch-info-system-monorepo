@@ -67,6 +67,10 @@ def source_freshness(db, source, now=None):
     row = db.execute('SELECT data_as_of,loaded_at FROM etl.source_state WHERE source=?', (source,)).fetchone()
     if not row:
         return result
+    checked = db.execute('SELECT loaded_at FROM etl.checkpoint WHERE source=?', ('checked:'+source,)).fetchone()
+    if checked:
+        threshold = result['thresholdSeconds'] = 10
+        row = (checked[0], checked[0])
     observed = instant(row[0])
     lag = (now - observed).total_seconds() if observed else None
     failure = db.execute("SELECT MAX(completed_at) FROM etl.batch WHERE source=? AND status='REJECTED'", (source,)).fetchone()[0]
@@ -201,6 +205,9 @@ class Engine:
         self.db=db; self.notes=set(); self.cache={}; self.transition_cache={}; self.name_cache={}; self.record_labels={}
         self.links={(k,s):t for k,s,t in db.execute('SELECT kind,source_id,target_id FROM app.entity_link')}
         self.bindings={u:s for s,u in db.execute('SELECT subject,tracker_user_id FROM app.subject_binding')}
+        for row in self.records('reference','profiles'):
+            if row.get('employeeId') and row.get('userId') and not row.get('isTechnical'):
+                self.links['planning-employee', 'employees/'+str(row['employeeId'])] = row['userId']
 
     def records(self,source,entity):
         key=(source,entity)
@@ -224,7 +231,8 @@ class Engine:
             result={i['id']:i.get('title') for i in items if i.get('type')=='PROJECT'}
             for plan in self.records('planning','plan'):
                 data=plan.get('data',{});tracker=self.links.get(('planning-project',str(data.get('projectId'))))
-                if tracker and not result.get(tracker): result[tracker]=data.get('projectName')
+                if tracker and data.get('projectName') and (data.get('status')=='ACTIVE' or not result.get(tracker)):
+                    result[tracker]=data['projectName']
         elif slice=='epic': result={i['id']:i.get('title') for i in items if i.get('type')=='EPIC'}
         elif slice=='iteration': result=named(self.records('tracker','iterations'))
         elif slice=='status': result=named(self.records('tracker','statuses'))
@@ -412,9 +420,12 @@ class Engine:
                 joins={(r.get('project'),r.get('role'),r.get('grade')) for r in [*allocations,*logs] if r.get('employee')==a.get('employee') and a.get('employee') is not None}
                 for project,role,grade in joins:
                     availability.append(dict(a,project=project,role=role,grade=grade))
-            forecasts=visible(self.planning_rows('forecast'))
+            forecasts=[r for r in visible(self.planning_rows('forecast')) if current(r)]
             if n==2: population=[*demands,*allocations,*availability,*logs]
-            else: population=[*tasks,*forecasts]
+            else:
+                population=[*tasks,*forecasts]
+                if slices == ['project']:
+                    population.extend(demands)
         groups=defaultdict(list)
         for row in population: groups[tuple(row.get(s) for s in slices)].append(row)
         if len(groups)>limit: raise Problem(422,'RESULT_TOO_LARGE')

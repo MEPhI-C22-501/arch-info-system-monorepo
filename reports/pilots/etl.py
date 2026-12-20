@@ -1,5 +1,6 @@
 """Reproducible pilot ETL. Full REST scans, atomic merge and checkpoints."""
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -105,7 +106,7 @@ def bind_tracker_users(db, user_ids):
         db.execute('INSERT INTO app.subject_binding VALUES (?,?) ON CONFLICT DO NOTHING', (user, user))
 
 
-def load(db, source, extract, scope=None):
+def load(db, source, extract, scope=None, *, probe=None):
     batch_id, started = str(uuid.uuid4()), now()
     with db.transaction():
         db.execute("INSERT INTO etl.batch(id,source,status,started_at) VALUES (?,?,?,?)",
@@ -142,6 +143,19 @@ def load(db, source, extract, scope=None):
             if take_snapshot:
                 db.execute('INSERT INTO etl.snapshot_batch VALUES (?,?,?,?)',
                            (snapshot_date, source, batch_id, data_as_of))
+            if source == 'planning':
+                for plan in entities.get('plan', []):
+                    data = plan['data']
+                    if data.get('trackerId'):
+                        db.execute('''INSERT INTO app.entity_link VALUES ('planning-project',?,?)
+                            ON CONFLICT(kind,source_id) DO UPDATE SET target_id=excluded.target_id''',
+                            (data['projectId'], data['trackerId']))
+            if source == 'reference' and 'profiles' in entities:
+                # The profile endpoint returns the complete, validated account directory.
+                present = {str(row['id']) for row in entities['profiles']}
+                for (eid,) in db.execute("SELECT entity_id FROM dwh.source_record WHERE source='reference' AND entity='profiles'").fetchall():
+                    if eid not in present:
+                        db.execute("DELETE FROM dwh.source_record WHERE source='reference' AND entity='profiles' AND entity_id=?", (eid,))
             for entity, rows in entities.items():
                 for row in rows:
                     from ops import rest
@@ -194,6 +208,10 @@ def load(db, source, extract, scope=None):
                 db.execute("""INSERT INTO etl.checkpoint VALUES (?,?,?)
                     ON CONFLICT(source) DO UPDATE SET value=excluded.value,loaded_at=excluded.loaded_at""",
                            ('planning:' + scope, json.dumps({'batchId': checkpoint, 'dataAsOf': data_as_of}), completed))
+            if probe:
+                db.execute('''INSERT INTO etl.checkpoint VALUES (?,?,?)
+                    ON CONFLICT(source) DO UPDATE SET value=excluded.value,loaded_at=excluded.loaded_at''',
+                    ('live:' + probe[0], probe[1], completed))
             db.execute("UPDATE etl.batch SET status='LOADED',completed_at=?,row_count=? WHERE id=?",
                        (completed, sum(map(len, entities.values())), batch_id))
             # Payloads live in source_record; staging is not retained indefinitely.
@@ -286,6 +304,75 @@ def catalog_extract(client, source):
     return entities, started, started, None
 
 
+def probe_matches(db, key, revision):
+    row = db.execute('SELECT value FROM etl.checkpoint WHERE source=?', ('live:' + key,)).fetchone()
+    return row and row[0] == revision
+
+
+def live_load(db, client, source):
+    """Poll without creating batches or rebuilding the star for unchanged inputs."""
+    started = now()
+    with db.transaction():
+        pending = db.execute("SELECT aggregate_id,requested_at FROM etl.reload_request "
+                             "WHERE source=? AND status='PENDING'", (source,)).fetchall()
+    # Refresh the daily observation even in the absence of user edits.
+    day = started[:10]
+    if source == 'planning':
+        portfolios = client.request('/api/v1/reporting/revisions')['items']
+        if not portfolios:
+            raise Rejected('NO_VISIBLE_PORTFOLIOS')
+        results = []
+        for portfolio in portfolios:
+            pid = portfolio['portfolioId']
+            projects = portfolio['projects']
+            key = source + ':' + pid
+            requested = max((t for item, t in pending if item == '*' or item in projects), default='')
+            revision = day + ':' + portfolio['revision']
+            with db.transaction():
+                if not requested and probe_matches(db, key, revision):
+                    continue
+                # The same contents can recur after archive/restore. Chain the owner's
+                # idempotency key to the last committed batch, not just its contents.
+                checkpoint = db.execute('SELECT value FROM etl.checkpoint WHERE source=?', (key,)).fetchone()
+                previous = json.loads(checkpoint[0])['batchId'] if checkpoint else ''
+            def extract():
+                slot = ':'.join((revision, requested, previous))
+                entities, batch, at, facts = planning_extract(client, pid, slot)
+                for row in entities['plan']:
+                    data = row['data']
+                    project = projects.get(data['projectId'])
+                    if project is None:
+                        raise Rejected('PORTFOLIO_CHANGED_DURING_EXPORT')
+                    data['projectName'] = project['name']
+                    data['portfolioId'] = pid
+                    if project.get('trackerId'):
+                        data['trackerId'] = project['trackerId']
+                return entities, batch, at, facts
+            results.append(load(db, source, extract, scope=pid, probe=(key, revision)))
+        # A manual reload of '*' covers every authorized portfolio.
+        if results:
+            complete_planning_requests(db, min(r['dataAsOf'] for r in results), pending)
+    else:
+        snapshot = tracker_extract(client) if source == 'tracker' else catalog_extract(client, source)
+        revision = day + ':' + hashlib.sha256(json.dumps(snapshot[0], sort_keys=True).encode()).hexdigest()
+        with db.transaction():
+            changed = not probe_matches(db, source, revision)
+        results = []
+        if changed or pending:
+            results.append(load(db, source, lambda: snapshot, probe=(source, revision)))
+            with db.transaction():
+                for identity, at in pending:
+                    if timestamp(at) <= started:
+                        db.execute("UPDATE etl.reload_request SET status='COMPLETED' WHERE source=? "
+                                   "AND aggregate_id=? AND requested_at=?", (source, identity, at))
+    with db.transaction():
+        db.execute("""INSERT INTO etl.checkpoint VALUES (?,?,?)
+                      ON CONFLICT(source) DO UPDATE SET loaded_at=excluded.loaded_at""",
+                   ('checked:' + source, 'ok', started))
+    return {'status': 'LOADED', 'source': source, 'changed': len(results), 'checkedAt': started,
+            'seconds': round((datetime.now(timezone.utc)-datetime.fromisoformat(started)).total_seconds(), 3)}
+
+
 def run_once(args):
     # Credentials are never command-line parameters. The launcher loads these
     # variables from ~/secrets.env, never from a repository .env file.
@@ -305,10 +392,15 @@ def run_once(args):
             token = json.load(response)["access_token"]
     elif args.allow_http:
         token = os.getenv("REPORTS_SOURCE_TOKEN")
-    client = Client(args.url, token, allow_http=args.allow_http)
+    live = getattr(args, 'live', False)
+    client = Client(args.url, token, allow_http=args.allow_http, interval=0.01 if live else 0.2)
     db = Database(os.environ["REPORTS_DATABASE_URL"])
     try:
-        db.initialize()
+        if not live or not getattr(args, '_initialized', False):
+            db.initialize()
+            args._initialized = True
+        if live:
+            return live_load(db, client, args.source)
         if args.source == "planning":
             pending = pending_planning_requests(db)
             if getattr(args, 'only_if_requested', False) and not pending:
@@ -351,6 +443,7 @@ def main():
     parser.add_argument('--source', choices=['tracker', 'planning', 'reference', 'qa'], default='tracker')
     parser.add_argument('--url', required=True)
     parser.add_argument('--portfolio-id')
+    parser.add_argument('--live', action='store_true', help='Check all authorized scopes and merge changed snapshots')
     parser.add_argument('--only-if-requested', action='store_true',
                         help='Planning: run only when a Planning signal is pending (hourly CronJob)')
     parser.add_argument('--planning-daily', action='store_true',
@@ -360,7 +453,7 @@ def main():
     parser.add_argument('--every', type=float, help='Repeat at this interval in seconds; skip missed ticks')
     parser.add_argument('--runs', type=int, default=0, help='Stop after N runs; 0 repeats until SIGTERM')
     args = parser.parse_args()
-    if args.source == 'planning' and not args.portfolio_id:
+    if args.source == 'planning' and not args.live and not args.portfolio_id:
         parser.error('--portfolio-id required for planning')
     if args.runs < 0 or (args.every is not None and (not math.isfinite(args.every) or args.every <= 0)):
         parser.error('Positive finite --every and nonnegative --runs required')

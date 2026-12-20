@@ -25,6 +25,8 @@ NEIGHBOURS = {
         ('get', '/reports/statuses'), ('get', '/reports/history')]),
     'planning-system': ('api/openapi/planning-system/v1/openapi.json', [
         ('post', '/api/v1/exports'), ('get', '/api/v1/exports/{batchId}'), ('get', '/api/v1/exports/{batchId}/rows')]),
+    'planning-system/runtime': ('api/openapi/planning-system/runtime/v1/openapi.json', [
+        ('get', '/api/v1/reporting/revisions')]),
     'qa': ('api/openapi/qa/v1/openapi.yaml', [('get', '/reports/{resource}')]),
     **{f'reference-manager/{name}': (RM.format(name), [('get', f'/v1/{name}s/')])
        for name in ['employee', 'org_unit', 'position', 'project_role', 'grade']},

@@ -2447,6 +2447,67 @@
           }
         }
       }
+    },
+    "/api/v1/reporting/revisions": {
+      "get": {
+        "operationId": "reportingRevisions",
+        "summary": "Проверить изменения доступных портфелей для Reports",
+        "description": "S-06 с reports.export. Возвращает ревизию выгрузки, имена проектов и подтверждённые идентификаторы Task Tracker.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Доступные портфели",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "portfolioId": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": "string"
+                          },
+                          "projects": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "object",
+                              "required": [
+                                "name"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "trackerId": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "required": [
+                          "portfolioId",
+                          "revision",
+                          "projects"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

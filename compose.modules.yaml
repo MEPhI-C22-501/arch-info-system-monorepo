@@ -30,6 +30,7 @@ services:
       DATABASE_PASSWORD: task_tracker_dev
       OIDC_ISSUER_URI: http://localhost:8081/realms/arch-info-system
       OIDC_JWKS_URI: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/certs
+      DIRECTORY_CRON: "*/5 * * * * *"
       DIRECTORY_URL: http://reference-manager:8080
       DIRECTORY_TOKEN_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/token
       DIRECTORY_CLIENT_SECRET: ${KC_TRACKER_DIRECTORY_SECRET:-localdemotrackerdirectory}
@@ -468,7 +469,7 @@ services:
     profiles: ["modules"]
     image: reports-modules:local
     pull_policy: never
-    command: ["python", "etl.py", "--source", "qa", "--url", "http://qa-api:8000", "--allow-http", "--every", "3600"]
+    command: ["python", "etl.py", "--source", "qa", "--url", "http://qa-api:8000", "--allow-http", "--live", "--every", "3"]
     environment: &reports-load-runtime
       <<: *reports-runtime
       REPORTS_SOURCE_TOKEN_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/token
@@ -485,7 +486,7 @@ services:
     profiles: ["modules"]
     image: reports-modules:local
     pull_policy: never
-    command: ["python", "etl.py", "--source", "tracker", "--url", "http://task-tracker-backend:8080", "--allow-http", "--every", "3600"]
+    command: ["python", "etl.py", "--source", "tracker", "--url", "http://task-tracker-backend:8080", "--allow-http", "--live", "--every", "3"]
     environment:
       <<: *reports-load-runtime
       REPORTS_TRACKER_CONTRACT: /contracts/openapi.yaml
@@ -499,7 +500,7 @@ services:
     profiles: ["modules"]
     image: reports-modules:local
     pull_policy: never
-    command: ["python", "etl.py", "--source", "reference", "--url", "http://reference-manager:8080", "--allow-http", "--every", "3600"]
+    command: ["python", "etl.py", "--source", "reference", "--url", "http://reference-manager:8080", "--allow-http", "--live", "--every", "3"]
     environment: *reports-load-runtime
     depends_on:
       reports-api:
@@ -514,7 +515,7 @@ services:
     profiles: ["modules"]
     image: reports-modules:local
     pull_policy: never
-    command: ["python", "etl.py", "--source", "planning", "--url", "http://planning-api:8000", "--portfolio-id", "10000000-0000-4000-8000-000000000001", "--allow-http", "--planning-daily", "--every", "60"]
+    command: ["python", "etl.py", "--source", "planning", "--url", "http://planning-api:8000", "--allow-http", "--live", "--every", "2"]
     environment: *reports-load-runtime
     depends_on:
       reports-api: {condition: service_healthy}

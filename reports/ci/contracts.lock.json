@@ -17,6 +17,12 @@
       "GET /api/v1/exports/{batchId}/rows": "0f90098c0a2e404f3f3183b0cfd3a742572a020475f91ba97bfa0863d1a34334"
     }
   },
+  "planning-system/runtime": {
+    "file": "api/openapi/planning-system/runtime/v1/openapi.json",
+    "operations": {
+      "GET /api/v1/reporting/revisions": "1ec40d4439d840ada81507152de58e27362ff5db0f30c25f3645b912d7f0e24f"
+    }
+  },
   "qa": {
     "file": "api/openapi/qa/v1/openapi.yaml",
     "operations": {

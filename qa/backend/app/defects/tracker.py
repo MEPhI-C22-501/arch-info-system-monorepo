@@ -181,7 +181,9 @@ def run() -> None:
     if sync_tracker:
         base = endpoint("TRACKER_BASE_URL", {"task-tracker-backend", "localhost", "127.0.0.1"})
         token_url = endpoint("TRACKER_TOKEN_URL", {"keycloak", "localhost", "127.0.0.1"})
-        ui_base = endpoint("TRACKER_UI_BASE_URL", {"localhost", "127.0.0.1"})
+        ui_base = endpoint(
+            "TRACKER_UI_BASE_URL", {"localhost", "127.0.0.1", os.getenv("TRACKER_UI_HOST", "")}
+        )
     while True:
         if sync_tracker:
             try:
@@ -196,4 +198,4 @@ def run() -> None:
                 events.publish(kafka)
             except Exception as error:
                 log.warning("Kafka delivery postponed reason=%s", type(error).__name__)
-        time.sleep(10)
+        time.sleep(2)
