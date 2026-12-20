@@ -129,7 +129,7 @@ def backup(sha):
             subprocess.run(["./dc", "exec", "-T", name + "-db", "sh", "-ec",
                             'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"'], stdout=out, check=True)
         with dump.open("rb") as data:
-            subprocess.run(["./dc", "exec", "-T", name + "-db", "pg_restore", "--list"],
+            subprocess.run(["./dc", "exec", "-T", name + "-db", "pg_restore", "--file=/dev/null"],
                            stdin=data, stdout=subprocess.DEVNULL, check=True)
     print(f"Backups: {directory}", flush=True)
 
