@@ -1,0 +1,31 @@
+# Optional HTTPS gateway. The original loopback bindings stay private.
+services:
+  monitoring-gateway:
+    image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+    entrypoint: ["nginx"]
+    command: ["-g", "daemon off;"]
+    user: "101:101"
+    restart: unless-stopped
+    mem_limit: 96m
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: local
+      options: {max-size: "5m", max-file: "2"}
+    ports:
+      - "8443:8443"
+      - "9443:9443"
+    volumes:
+      - ./gateway.conf:/etc/nginx/nginx.conf:ro
+      - ${MONITORING_TLS_DIR:?}/cert.pem:/run/tls/cert.pem:ro
+      - ${MONITORING_TLS_DIR:?}/key.pem:/run/tls/key.pem:ro
+      - ./secrets/monitoring.htpasswd:/run/auth/monitoring.htpasswd:ro
+    healthcheck:
+      test: ["CMD", "nginx", "-t", "-q"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
