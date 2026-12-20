@@ -70,7 +70,27 @@ def projection(c,v,portfolio):
                 tasks.append(dict(externalId=work['logicalItemId'],title=work['name'],startDate=work['start'],dueDate=work['finish'],plannedHours=work['plannedHours']));continue
             removed=sum((Decimal(str(facts.get(b['externalId'],{}).get('actualHours',0))) for b in bindings.values() if b['logicalItemId']==work['logicalItemId'] and b['employeeId'] not in grouped),Decimal(0))
             assigned=sum((Decimal(str(x['hours'])) for rows in grouped.values() for x in rows),Decimal(0))
-            remaining=max(Decimal(0),assigned-removed);used=Decimal(0)
+            amounts={e:sum((Decimal(str(x['hours'])) for x in rows),Decimal(0)) for e,rows in grouped.items()}
+            offsets={e:min(amounts[e],Decimal(str(bindings.get(str(uuid5(NAMESPACE_URL,pid+'/'+work['logicalItemId']+'/'+e)),{}).get('absorbedActualHours',0)))) for e in grouped}
+            previous_amounts=defaultdict(Decimal)
+            if pubs:
+                before=pubs[-1]['plan'];work_demands={d['id'] for d in before['demands'] if any(i['id']==d['planItemId'] and i['logicalItemId']==work['logicalItemId'] for i in before['items'])}
+                for x in before['allocations']:
+                    if x['status']!='CANCELLED' and x['demandId'] in work_demands:previous_amounts[x['employeeId']]+=Decimal(str(x['hours']))
+            target=min(assigned,removed);carried=sum(offsets.values(),Decimal(0))
+            if carried>target:
+                offsets={e:(offsets[e]*target/carried).quantize(Decimal('.01')) for e in offsets}
+            left=max(Decimal(0),target-sum(offsets.values(),Decimal(0)))
+            # Charge consumed work to replacement/increased slots first. Unchanged colleagues keep their estimates.
+            for weights in [{e:max(Decimal(0),amounts[e]-previous_amounts[e]) for e in grouped},{e:offsets[e] for e in grouped},amounts]:
+                available={e:min(w,amounts[e]-offsets[e]) for e,w in weights.items() if w>0 and amounts[e]>offsets[e]}
+                total=sum(available.values(),Decimal(0));take=min(left,total);used=Decimal(0)
+                for index,(e,capacity) in enumerate(available.items()):
+                    share=(take*capacity/total).quantize(Decimal('.01')) if total else Decimal(0)
+                    if index==len(available)-1:share=take-used
+                    offsets[e]+=share;used+=share
+                left-=used
+                if left<=0:break
             for index,(employee,rows) in enumerate(sorted(grouped.items())):
                 key=str(uuid5(NAMESPACE_URL,pid+'/'+work['logicalItemId']+'/'+employee))
                 binding=dict(bindings.get(key) or dict(id=key,logicalItemId=work['logicalItemId'],employeeId=employee,externalId=key),projectId=pid,workName=work['name']);relations.append(binding)
@@ -78,10 +98,8 @@ def projection(c,v,portfolio):
                 if not subject and os.getenv('AUTH_MODE')=='demo' and employee.startswith('employees/demo-'):
                     subject=str(uuid5(NAMESPACE_URL,employee))
                 if not subject:fail(422,'У исполнителя '+employee+' нет учётной записи Task Tracker')
-                amount=sum((Decimal(str(x['hours'])) for x in rows),Decimal(0))
-                share=(remaining*amount/assigned).quantize(Decimal('.01')) if assigned else Decimal(0)
-                if index==len(grouped)-1:share=remaining-used
-                used+=share
+                binding['absorbedActualHours']=float(offsets[employee])
+                share=amounts[employee]-offsets[employee]
                 task=dict(externalId=binding['externalId'],title=work['name'],startDate=min(x['date'] for x in rows),dueDate=max(x['date'] for x in rows),plannedHours=float(share),assigneeId=subject)
                 if 'description' in work:task['description']=work['description']
                 if len(grouped)>1:task['title']+=' — '+people.get(employee,{}).get('displayName',employee)

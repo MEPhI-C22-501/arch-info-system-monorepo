@@ -124,3 +124,23 @@ def test_outage_and_worker_restart_retries_frozen_document(client,monkeypatch):
     with db.engine.connect() as c:stored=db.all_rows(c,'publication',project=PID)[0]['data']
     assert stored['status']=='SUCCEEDED' and stored['attempts']==2 and stored['deliveredAt']
     assert len(observed)==2 and observed[0]==observed[1]
+
+
+def test_multi_person_replacement_keeps_unchanged_colleague_estimates(client):
+    v=call(client,'GET',f'versions/{VID}');d=v['demands'][0]
+    v['allocations']=[dict(id=str(uuid4()),demandId=d['id'],employeeId=e,date='2026-10-05',hours=h,status='CONFIRMED') for e,h in [('employees/demo-1',16),('employees/demo-2',16),('employees/demo-3',8)]]
+    with db.engine.begin() as c:
+        doc,bindings,_=projection(c,v,PORT)
+        for b in bindings:db.put(c,'task_binding',b,PORT,PID)
+        old=next(b['externalId'] for b in bindings if b['employeeId']=='employees/demo-1')
+        db.put(c,'task',dict(id='actual',logicalItemId=old,actualHours=8,isDeleted=False),PORT,PID)
+        db.put(c,'publication',dict(id=str(uuid4()),plan=copy.deepcopy(v),trackerDocument=doc),PORT,PID)
+        v['versionNumber']=2;v['allocations'][0]['employeeId']='employees/demo-4'
+        changed,relations,_=projection(c,v,PORT)
+        byid={b['externalId']:b['employeeId'] for b in relations}
+        values={byid[t['externalId']]:t['plannedHours'] for t in changed['epics'][0]['tasks']}
+        assert values=={'employees/demo-2':16,'employees/demo-3':8,'employees/demo-4':8}
+        for b in relations:db.put(c,'task_binding',b,PORT,PID)
+        db.put(c,'publication',dict(id=str(uuid4()),plan=copy.deepcopy(v),trackerDocument=changed),PORT,PID)
+        again,_,_=projection(c,v,PORT)
+        assert again==changed
