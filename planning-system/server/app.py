@@ -365,7 +365,6 @@ def dispatch(c,op,req,a,b):
             validate_new_allocations(c,b['allocations'],v['allocations'])
             from .reference_manager import validate_new_demands
             validate_new_demands(c,b['demands'],v['demands'])
-            if 'R-02' not in a.roles and 'R-03' in a.roles and b['allocations']!=v['allocations']:fail(403,'Изменение назначений недоступно R-03')
             old={x['id']:x for x in v['allocations']}
             old_demands={x['id']:x for x in v['demands']}
             new_demands={x['id']:x for x in b['demands']}

@@ -144,3 +144,14 @@ def test_multi_person_replacement_keeps_unchanged_colleague_estimates(client):
         db.put(c,'publication',dict(id=str(uuid4()),plan=copy.deepcopy(v),trackerDocument=changed),PORT,PID)
         again,_,_=projection(c,v,PORT)
         assert again==changed
+
+
+def test_scoped_project_manager_can_cancel_work_in_change_draft(client):
+    activate(client)
+    v=call(client,'POST',f'projects/{PID}/changes',{},role='R-03')
+    body=draft(v);removed=body['demands'][0]['planItemId']
+    body['items']=[i for i in body['items'] if i['id']!=removed]
+    body['demands']=[];body['allocations']=[]
+    saved=call(client,'PUT',f'versions/{v["id"]}/draft',body,role='R-03',revision=v['revision'])
+    assert saved['status']=='DRAFT' and saved['allocations']==[]
+    assert len(call(client,'GET',f'versions/{VID}')['allocations'])==1

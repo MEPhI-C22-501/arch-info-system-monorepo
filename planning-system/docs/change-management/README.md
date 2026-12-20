@@ -152,3 +152,5 @@ flowchart LR
 Запуск: pytest planning-system/tests; pytest reports/pilots/tests; Maven PlanningControllerTest с PostgreSQL/Testcontainers; check-app.mjs и браузерный сценарий годового экрана на 1366×768, 1440×900, 1920×1080.
 
 [Сценарий защиты без паролей](demo.md). Приватная версия с доступами хранится только локально у команды.
+
+[Журнал проверок и ограничения](acceptance.md).

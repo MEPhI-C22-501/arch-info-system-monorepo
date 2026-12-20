@@ -1094,7 +1094,7 @@
     "/api/v1/versions/{versionId}/assignments": {
       "post": {
         "operationId": "addWorkAssignment",
-        "summary": "Назначить одного доступного сотрудника на выбранную потребность и дату; R-02/R-04, DRAFT",
+        "summary": "Назначить одного доступного сотрудника на выбранную потребность и дату; R-02/R-03/R-04, DRAFT",
         "security": [
           {
             "bearerAuth": []
