@@ -23,6 +23,12 @@ jobs:
           docker compose -f compose.yaml -f compose.dev.yaml config --quiet
           docker compose -f compose.yaml -f compose.dev.yaml -f compose.examples.yaml config --quiet
           docker compose -f compose.demo.yaml --profile modules config --quiet
+      - name: Resolve stand images without registry credentials
+        env:
+          STAND_HOST: ${{ vars.STAND_HOST || '212.193.187.29' }}
+        run: |
+          python3 infra/cd/publish.py > "$RUNNER_TEMP/stand.json"
+          docker buildx bake -f "$RUNNER_TEMP/stand.json" --print
       - name: Keep the local demo on loopback
         run: |
           docker compose -f compose.demo.yaml --profile modules config --format json |
