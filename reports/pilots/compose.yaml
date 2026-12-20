@@ -4,6 +4,8 @@ x-app: &app
   environment: &app-env
     REPORTS_DATABASE_URL: ${REPORTS_DATABASE_URL:?Use launch.py}
     REPORTS_OIDC_ISSUER: http://localhost:8180/realms/reports-pilot
+    REPORTS_OIDC_CLIENT_ID: reports-ui
+    REPORTS_SUPERSET_URL: http://localhost:8088
     REPORTS_OIDC_JWKS_URL: http://keycloak:8080/realms/reports-pilot/protocol/openid-connect/certs
     REPORTS_BIND: 0.0.0.0
     REPORTS_LOCAL_OIDC: "1"

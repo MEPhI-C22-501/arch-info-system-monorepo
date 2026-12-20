@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../api';
+import { browserSettings } from '../browserSettings';
 import { Empty, Failure, Loading } from '../components/State';
 import { abilities, useSession } from '../session';
 import type { Page, ReportDefinition } from '../types';
 import { useLoad } from '../useLoad';
 
-export const SUPERSET = 'http://localhost:8088';
+const SUPERSET = browserSettings().superset;
 
 // A dashboard is shown when the user may read its main report; the API checks every block again.
 const DASHBOARDS = [
@@ -37,7 +38,7 @@ export function Dashboards() {
           ))}
         </ul>
       )}
-      {abilities(session).explore && (
+      {SUPERSET && abilities(session).explore && (
         <section aria-labelledby="explore-title">
           {/* SCR-07: Superset is the analyst's channel (ADR-019); other roles do not sign in there. */}
           <h2 id="explore-title">Исследование куба в Superset</h2>

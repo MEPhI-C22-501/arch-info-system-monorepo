@@ -22,6 +22,18 @@ from test_product import seed,claims,QUERY,ADMIN,AN,AD,MB
 from unittest.mock import patch
 
 class ProductHTTP(unittest.TestCase):
+    def test_ui_exposes_only_escaped_public_settings(self):
+        from product_ui import browser_config
+        with patch.dict(os.environ, {'REPORTS_OIDC_ISSUER':'https://sso.example.org/realms/demo/',
+                                     'REPORTS_OIDC_CLIENT_ID':'reports"test',
+                                     'REPORTS_OIDC_INTERNAL_ISSUER':'http://keycloak:8080',
+                                     'REPORTS_SUPERSET_URL':'https://bi.example.org/'}):
+            html = browser_config(b'<html><head></head></html>').decode()
+        self.assertIn('name="reports-oidc-issuer" content="https://sso.example.org/realms/demo"',html)
+        self.assertIn('name="reports-oidc-client-id" content="reports&quot;test"',html)
+        self.assertIn('name="reports-superset-url" content="https://bi.example.org"',html)
+        self.assertNotIn('keycloak:8080',html)
+
     def test_catalog_reports_views_exports_subscriptions_notifications_and_audit(self):
         key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
         public=json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()));public.update(kid='product',alg='RS256',use='sig')

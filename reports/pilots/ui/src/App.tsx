@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { api, downloadBlob, errorMessage, setUnauthorizedHandler } from './api';
-import { login, renewSession, type Session } from './auth';
+import { ISSUER, login, renewSession, type Session } from './auth';
 import { Header } from './components/Header';
 import { Failure } from './components/State';
 import { Audit } from './pages/Audit';
@@ -44,7 +44,8 @@ export function App({ initialSession, initialError }: { initialSession: Session 
         <h1>Reports</h1>
         <p>Отчёты по трудозатратам, срокам, ресурсам и качеству. Доступ определяется вашей ролью.</p>
         {initialError && <Failure message={initialError} />}
-        <button type="button" onClick={() => login(returnTo || '/')}>Войти через Keycloak</button>
+        {ISSUER ? <button type="button" onClick={() => login(returnTo || '/')}>Войти через Keycloak</button>
+          : <Failure message="На сервере Reports не настроен адрес Keycloak." />}
       </main>
     );
   }

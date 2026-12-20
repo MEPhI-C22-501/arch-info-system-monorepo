@@ -5,6 +5,7 @@ returns a hashed build file. The CSP forbids inline scripts and styles.
 """
 import os
 import re
+from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -24,6 +25,18 @@ def browser_headers():
     return {**HEADERS, 'Content-Security-Policy': f"{HEADERS['Content-Security-Policy']}; connect-src {connect}"}
 
 
+def browser_config(data):
+    """Make the public endpoints follow the running API, including after image promotion."""
+    settings = {
+        'oidc-issuer': os.getenv('REPORTS_OIDC_ISSUER', '').rstrip('/'),
+        'oidc-client-id': os.getenv('REPORTS_OIDC_CLIENT_ID', ''),
+        'superset-url': os.getenv('REPORTS_SUPERSET_URL', '').rstrip('/'),
+    }
+    tags = ''.join(f'<meta name="reports-{name}" content="{escape(value)}">'
+                   for name, value in settings.items() if value)
+    return data.replace(b'</head>', tags.encode() + b'</head>', 1)
+
+
 def serve(handler):
     path = urlsplit(handler.path).path
     asset = re.fullmatch(r'/ui/assets/([A-Za-z0-9_.-]+)', path)
@@ -37,6 +50,8 @@ def serve(handler):
         return False
     if not name.is_file(): return False
     data = name.read_bytes()
+    if name.name == 'index.html':
+        data = browser_config(data)
     handler.send_response(200)
     for key, value in {'Content-Type': mime, 'Content-Length': str(len(data)), 'Cache-Control': cache, **browser_headers()}.items():
         handler.send_header(key, value)

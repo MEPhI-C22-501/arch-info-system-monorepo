@@ -1,9 +1,10 @@
-// Authorization Code + PKCE (S256) against Keycloak with the public client reports-ui.
+// Authorization Code + PKCE (S256) against Keycloak with the configured public client.
 // The access token stays in memory only; sessionStorage holds just the one-time
 // state/verifier and the page to return to, removed right after the callback.
 
-export const ISSUER = import.meta.env.VITE_OIDC_ISSUER || 'http://localhost:8180/realms/reports-pilot';
-export const CLIENT_ID = import.meta.env.VITE_OIDC_CLIENT_ID || 'reports-ui';
+import { browserSettings } from './browserSettings';
+
+export const { issuer: ISSUER, clientId: CLIENT_ID } = browserSettings();
 const PENDING = 'reports.pkce';
 
 export const ROLES = {

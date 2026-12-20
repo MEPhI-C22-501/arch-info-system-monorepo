@@ -399,6 +399,7 @@ services:
         REPORTS_DATABASE_URL: postgresql://reports:${REPORTS_DB_PASSWORD:-localdemoreportsdb}@reports-db:5432/reports
         REPORTS_BIND: 0.0.0.0
         REPORTS_OIDC_ISSUER: http://localhost:8081/realms/arch-info-system
+        REPORTS_OIDC_CLIENT_ID: reports
         REPORTS_OIDC_JWKS_URL: http://keycloak:8080/realms/arch-info-system/protocol/openid-connect/certs
         REPORTS_OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/arch-info-system
         REPORTS_LOCAL_OIDC: "1"
