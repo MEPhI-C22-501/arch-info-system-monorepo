@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { App, SNAPSHOT } from './App';
 import { errorMessage } from './api';
-import { completeLogin, type Session } from './auth';
+import { completeLogin, currentPage, login, shouldResume, type Session } from './auth';
 import './styles.css';
 
 async function start(): Promise<void> {
@@ -16,11 +16,11 @@ async function start(): Promise<void> {
   let session: Session | null = null;
   let error = '';
   try {
-    const done = await completeLogin();
-    if (done) {
-      session = done.session;
-      window.history.replaceState({}, '', '/ui' + done.returnTo);
+    if (shouldResume()) {
+      await login(currentPage(), true);
+      return;
     }
+    session = (await completeLogin())?.session ?? null;
   } catch (e) {
     error = errorMessage(e);
   }

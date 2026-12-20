@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { api, downloadBlob, errorMessage, setUnauthorizedHandler } from './api';
-import { ISSUER, login, renewSession, type Session } from './auth';
+import { currentPage, ISSUER, login, renewSession, stopResume, type Session } from './auth';
 import { Header } from './components/Header';
 import { Failure } from './components/State';
 import { Audit } from './pages/Audit';
@@ -24,7 +24,7 @@ export const SNAPSHOT = 'reports.snapshot';
 /** The login callback is completed in main.tsx before the router starts, so the router sees the final address. */
 export function App({ initialSession, initialError }: { initialSession: Session | null; initialError: string }) {
   const [session, setSession] = useState<Session | null>(initialSession);
-  useEffect(() => setUnauthorizedHandler(() => setSession(null)), []);
+  useEffect(() => setUnauthorizedHandler(() => { stopResume(); setSession(null); }), []);
 
   useEffect(() => {
     if (!session?.refreshToken) return;
@@ -32,19 +32,18 @@ export function App({ initialSession, initialError }: { initialSession: Session 
     const timeout = setTimeout(() => {
       void renewSession(session).then(next => {
         if (active) setSession(next);
-      }).catch(() => { if (active) setSession(null); });
+      }).catch(() => { if (active) { stopResume(); setSession(null); } });
     }, Math.max(0, session.expiresAt - Date.now() - 20000));
     return () => { active = false; clearTimeout(timeout); };
   }, [session]);
 
   if (!session) {
-    const returnTo = window.location.pathname.replace(/^\/ui/, '') + window.location.search;
     return (
       <main id="main" className="login">
         <h1>Reports</h1>
         <p>Отчёты по трудозатратам, срокам, ресурсам и качеству. Доступ определяется вашей ролью.</p>
         {initialError && <Failure message={initialError} />}
-        {ISSUER ? <button type="button" onClick={() => login(returnTo || '/')}>Войти через Keycloak</button>
+        {ISSUER ? <button type="button" onClick={() => login(currentPage())}>Войти через Keycloak</button>
           : <Failure message="На сервере Reports не настроен адрес Keycloak." />}
       </main>
     );
