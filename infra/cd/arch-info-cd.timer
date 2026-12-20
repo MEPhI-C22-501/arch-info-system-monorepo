@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a new arch-info release after CI
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=4min
+RandomizedDelaySec=15s
+Unit=arch-info-cd.service
+
+[Install]
+WantedBy=timers.target

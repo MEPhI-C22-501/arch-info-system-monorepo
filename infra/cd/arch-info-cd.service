@@ -1,0 +1,16 @@
+[Unit]
+Description=Deploy a CI-approved main revision to the arch-info demo
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/arch-info
+EnvironmentFile=/opt/arch-info/cd/activation.env
+Environment=GIT_TERMINAL_PROMPT=0 COMPOSE_PARALLEL_LIMIT=1 COMPOSE_BAKE=false
+ExecStart=/usr/bin/python3 -I /opt/arch-info/cd/deploy.py
+UMask=0077
+TimeoutStartSec=60min
+Nice=10
+PrivateTmp=true
+NoNewPrivileges=true
