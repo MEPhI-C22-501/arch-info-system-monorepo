@@ -174,6 +174,33 @@ def assign_client_roles(token: str, realm: str, user_id: str, client_id: str, ro
     )
 
 
+def ensure_composite_role(token, realm, name, grants):
+    """Manage only the role definition. User and group assignments stay manual."""
+    collection = f"/admin/realms/{realm}/roles"
+    path = f"{collection}/{urllib.parse.quote(name, safe='')}"
+    description = f"Managed by arch-info-system: {name}"
+    wanted = {}
+    for client_id, names in grants.items():
+        for role_name in names:
+            role = role_representation(token, realm, client_id, role_name)
+            if role.get("composite") or not role.get("clientRole"):
+                raise RuntimeError(f"Expected a direct client role: {client_id}/{role_name}")
+            wanted[role["id"]] = role
+    status, current = request("GET", path, token, ok=(200, 404))
+    if status == 404:
+        request("POST", collection, token, {"name": name, "description": description}, ok=(201,))
+    elif current.get("description") != description:
+        raise RuntimeError(f"Refusing to modify unmanaged realm role {name}")
+    path += "/composites"
+    _, existing = request("GET", path, token)
+    stale = [role for role in existing if role["id"] not in wanted]
+    missing = wanted.keys() - {role["id"] for role in existing}
+    if stale:
+        request("DELETE", path, token, stale, ok=(204,))
+    if missing:
+        request("POST", path, token, [wanted[key] for key in sorted(missing)], ok=(204,))
+
+
 def scope_roles(token, realm, base_path, target, roles):
     client = find_client(token, realm, target)
     reps = [role_representation(token, realm, target, role) for role in roles]
@@ -271,6 +298,9 @@ def main() -> None:
     by_id = {}
     for client in spec["clients"]:
         by_id[client["clientId"]] = ensure_client(token, realm, client)
+
+    for name, grants in spec.get("compositeRoles", {}).items():
+        ensure_composite_role(token, realm, name, grants)
 
     for client in spec["clients"]:
         current, created = by_id[client["clientId"]]

@@ -1,5 +1,14 @@
 {
   "realm": "arch-info-system",
+  "compositeRoles": {
+    "superadmin": {
+      "task-tracker": ["MEMBER", "LEAD", "ADMIN"],
+      "planning-system": ["SUPERADMIN", "global-scope"],
+      "qa-system": ["qa-viewer", "qa-tester", "qa-automation", "qa-lead", "qa-admin"],
+      "reference-manager": ["reference-reader", "reference-hr-reader", "reference-admin", "reference-hr-admin"],
+      "reports": ["reports-project-manager", "reports-team-lead", "reports-qa-lead", "reports-member", "reports-analyst", "reports-admin", "cost.read"]
+    }
+  },
   "clients": [
     {
       "clientId": "task-tracker",
@@ -55,6 +64,7 @@
       "roles": [
         "PORTFOLIO_OWNER",
         "SUPERADMIN",
+        "global-scope",
         "PLANNER",
         "PROJECT_MANAGER",
         "RESOURCE_MANAGER",

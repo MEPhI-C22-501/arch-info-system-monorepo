@@ -77,7 +77,8 @@ def test_client_role_catalog_matches_infra_and_excludes_legacy_aliases():
     root=Path(__file__).resolve().parents[2]
     config=json.loads((root/'infra/keycloak/realm/desired.json').read_text())
     roles=next(c['roles'] for c in config['clients'] if c['clientId']=='planning-system')
-    assert set(roles)==set(ROLES)|SERVICE_ROLES|{'cost.read','cost.write'}
+    assert set(roles)==set(ROLES)|SERVICE_ROLES|{'cost.read','cost.write','global-scope'}
+    assert set(config['compositeRoles']['superadmin']['planning-system']) == {'SUPERADMIN', 'global-scope'}
     assert not {'R-01','R-02','R-03'} & set(roles)
 
 

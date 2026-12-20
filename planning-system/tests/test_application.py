@@ -210,6 +210,13 @@ def test_oidc_signature_issuer_audience_expiry(client,monkeypatch):
     for legacy in ['R-01','R-02','R-03']:
         assert request({**claims,'resource_access':{'planning-system':{'roles':[legacy]}}}).status_code==403
     assert request({**claims,'resource_access':{'reports':{'roles':['PLANNER']}}}).status_code==403
+    def scoped(*roles):
+        return {**claims, 'portfolio_ids': [], 'project_ids': [],
+                'realm_access': {'roles': ['superadmin']},
+                'resource_access': {'planning-system': {'roles': list(roles)}}}
+    for roles in [('SUPERADMIN',), ('PLANNER', 'global-scope'), ('global-scope',)]:
+        assert request(scoped(*roles)).status_code in (403, 404)
+    assert request(scoped('SUPERADMIN', 'global-scope')).status_code == 200
     monkeypatch.setenv('OIDC_ISSUER','https://issuer.test/realm/')
     assert request(claims).status_code==200
     for field,value in [('iss','https://other.test'),('aud','other-api'),('exp',int(time.time())-60)]:assert request({**claims,field:value}).status_code==401
