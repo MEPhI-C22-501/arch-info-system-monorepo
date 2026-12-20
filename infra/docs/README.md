@@ -17,6 +17,6 @@ Vision остаётся в [../vision.md](../vision.md). Здесь — дета
 | [160.integration-plan.md](160.integration-plan.md) | Зависимости и приёмка |
 | [162.integration-spec.md](162.integration-spec.md) | Выбор способа обмена |
 | [165.deployment-diagram.md](165.deployment-diagram.md) | Compose и minikube |
-| [rework-status.md](rework-status.md) | Замечание ревью, артефакт и проверка |
+| [Демо](runbooks/demo.md) · [Вход](runbooks/demo-accounts.md) · [Выпуск](runbooks/release.md) | Инструкции для стенда |
 
 Статусы: `draft`, `agreed`, `implemented`, `verified`. Документ и успешный `docker compose config` сами по себе не переводят интеграцию в `verified`.
