@@ -17,7 +17,15 @@ def freshness(db):
     if state is None:
         return None, 'STALE'
     latest_failure = db.execute("SELECT MAX(completed_at) FROM etl.batch WHERE source='tracker' AND status='REJECTED'").fetchone()[0]
-    age = (datetime.now(timezone.utc)-datetime.fromisoformat(state[0])).total_seconds()
+    # A successful live scan of an unchanged snapshot only advances checked:tracker.
+    # It confirms freshness without changing dataAsOf or clearing a rejected load.
+    observed = datetime.fromisoformat(state[0])
+    checked = db.execute(
+        "SELECT loaded_at FROM etl.checkpoint WHERE source='checked:tracker' AND value='ok'"
+    ).fetchone()
+    if checked:
+        observed = max(observed, datetime.fromisoformat(checked[0]))
+    age = (datetime.now(timezone.utc) - observed).total_seconds()
     fresh = 0 <= age <= 3600 and (latest_failure is None or latest_failure <= state[1])
     return state[0], 'FRESH' if fresh else 'STALE'
 
