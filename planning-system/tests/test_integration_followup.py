@@ -144,7 +144,10 @@ def test_exchange_displays_local_and_planned_work_without_counting_subtasks_twic
     def refresh():
         with httpx.Client(transport=httpx.MockTransport(handle)) as tt:
             worker.refresh_project_facts(tt, 'https://tracker.example.test/api/v1', {}, PID, PORT)
-        return {r['taskId']: r for r in call(client, 'GET', 'projects/'+PID+'/synchronization')['tasks']}
+        result = call(client, 'GET', 'projects/'+PID+'/synchronization')
+        assert [r['type'] for r in result['containers']] == ['PROJECT', 'EPIC']
+        assert all(r['type'] in ('TASK','BUG','SUBTASK') for r in result['tasks'])
+        return {r['taskId']: r for r in result['containers'] + result['tasks']}
 
     assert len(refresh()) == 6
     with db.engine.connect() as c:

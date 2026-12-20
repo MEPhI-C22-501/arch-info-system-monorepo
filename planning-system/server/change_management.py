@@ -174,12 +174,16 @@ def install(app,command_tx):
                 row = fact.get('tracker', {})
                 if not binding and not row:
                     continue
-                tasks.append(dict({**binding, **row}, taskId=fact.get('externalTaskId'),
+                tasks.append(dict({**row, **binding}, taskId=fact.get('externalTaskId'),
                                   actualHours=fact.get('actualHours'), retired=fact.get('projectionRetired',False),
                                   at=fact.get('sourceChangedAt')))
             tasks.extend(dict(b, taskId=None) for b in bindings.values())
+            # Keep project/epic totals separate from the task list consumed by existing clients.
+            containers = []
             for row in poll['data'].get('details', []) if poll else []:
-                tasks.append(dict(row, taskId=row['id'], retired=row.get('planningRetired'), at=row['updatedAt']))
+                group = containers if row['type'] in ('PROJECT', 'EPIC') else tasks
+                group.append(dict(row, taskId=row['id'], retired=row.get('planningRetired'), at=row['updatedAt']))
             order = {'PROJECT': 0, 'EPIC': 1, 'TASK': 2, 'BUG': 3, 'SUBTASK': 4}
-            tasks.sort(key=lambda t: (order.get(t.get('type'), 5), t.get('title', ''), t.get('taskId') or ''))
-            return dict(projectId=p['id'],publication={k:pub.get(k) for k in ['id','status','attempts','lastError','deliveredAt','planVersionId']} if pub else None,tasks=tasks)
+            for group in (containers, tasks):
+                group.sort(key=lambda t: (order.get(t.get('type'), 5), t.get('title', ''), t.get('taskId') or ''))
+            return dict(projectId=p['id'],publication={k:pub.get(k) for k in ['id','status','attempts','lastError','deliveredAt','planVersionId']} if pub else None,tasks=tasks,containers=containers)

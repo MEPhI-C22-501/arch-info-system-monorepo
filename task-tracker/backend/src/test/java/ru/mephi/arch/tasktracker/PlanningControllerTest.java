@@ -176,6 +176,8 @@ class PlanningControllerTest {
         db.update("INSERT INTO time_log_entry(id,work_item_id,external_user_id,logged_date,hours,created_at) VALUES(?,?,'member',current_date,2,now())",
             UUID.randomUUID(), child.get("id"));
         var second = plan(2);
+        second.put("startDate","2026-12-01");
+        second.put("dueDate","2026-12-31");
         second.put("epics",List.of(Map.of("externalId","epic-1","title","Epic","tasks",
             List.of(Map.of("externalId","task-1","title","Task","plannedHours",8.0)))));
         publish(second);
@@ -186,6 +188,10 @@ class PlanningControllerTest {
             var row = (Map<?,?>)entry;
             assertEquals(2, ((Number)row.get("actualHours")).intValue());
             assertEquals(1, ((List<?>)row.get("dailyActuals")).size());
+            if ("PROJECT".equals(row.get("type"))) {
+                assertEquals("2026-12-01", row.get("startDate"));
+                assertEquals("2026-12-31", row.get("dueDate"));
+            }
             if ("SUBTASK".equals(row.get("type"))) continue;
             assertEquals("member", row.get("assigneeId"));
             assertEquals("В работе", row.get("status"));

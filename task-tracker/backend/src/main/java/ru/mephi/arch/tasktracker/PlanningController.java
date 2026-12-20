@@ -187,7 +187,7 @@ public class PlanningController {
                    w.assignee_external_id AS "assigneeId", u.display_name AS "assigneeName",
                    st.name AS status, p.name AS priority, e.planned AS "plannedHours",
                    COALESCE(t.actual,0) AS "actualHours", e.planned-COALESCE(t.actual,0) AS "remainingHours",
-                   t.days, w.start_date AS "startDate", w.due_date AS "dueDate"
+                   t.days, w.start_date::text AS "startDate", w.due_date::text AS "dueDate"
             FROM estimates e JOIN work_item w ON w.id=e.root
             JOIN status st ON st.id=w.status_id JOIN priority p ON p.id=w.priority_id
             LEFT JOIN user_cache u ON u.external_user_id=w.assignee_external_id

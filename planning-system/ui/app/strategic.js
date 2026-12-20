@@ -18,7 +18,7 @@ let exchangeTimer, lastExchange, changeRequest=0;
 function showTrackerExchange(data){
  const pub=data.publication;
  const types={PROJECT:'Проект',EPIC:'Эпик',TASK:'Задача',BUG:'Ошибка',SUBTASK:'Подзадача'};
- const rows=data.tasks.map(t=>{
+ const rows=[...(data.containers||[]), ...data.tasks].map(t=>{
   const name=escape(t.title||t.workName||'Без названия');
   const label=t.taskId?`<a target="_blank" rel="noopener" href="${escape(location.protocol+'//'+location.hostname+':3000/work-items/'+encodeURIComponent(t.taskId))}">${name}</a>`:name;
   const person=t.taskId?(t.assigneeName||t.assigneeId||'Не назначен'):t.employeeId;
