@@ -290,7 +290,14 @@ async function verifyPlanning(browser, tracker) {
   const scenarioBody = { baseVersionId: active.id, kind: 'SCENARIO', name: 'Что если' };
   const scenario = await post(lead, 'POST', `projects/${project.id}/versions`, scenarioBody, 201, null, scenarioKey);
   assert.deepEqual(await post(lead, 'POST', `projects/${project.id}/versions`, scenarioBody, 201, null, scenarioKey), scenario);
-  assert.deepEqual(await lead('GET', '/api/v1/' + versionPath), active);
+  // getVersion adds the latest tracker snapshot to the immutable plan.
+  const { execution: _, ...originalPlan } = active;
+  const { execution, ...currentPlan } = await lead('GET', '/api/v1/' + versionPath);
+  assert.deepEqual(currentPlan, originalPlan);
+  const executedTask = execution?.find(item => item.workItemId === task.id);
+  assert.ok(executedTask, 'В снимке исполнения нет задачи из Task Tracker');
+  assert.equal(executedTask.logicalItemId, binding.logicalItemId);
+  assert.equal(executedTask.actualHours, binding.actualHours);
   const state = await lead('GET', '/api/v1/projects/' + project.id);
   await post(admin, 'POST', `projects/${project.id}/archive`, { reason: 'Приёмочная проверка' }, 200, state.revision);
   await leadPage.close();
