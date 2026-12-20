@@ -1799,6 +1799,242 @@
           }
         }
       }
+    },
+    "/api/v1/overview": {
+      "get": {
+        "operationId": "workspaceOverview",
+        "summary": "Ролевая сводка",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Успешно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qualification": {
+      "put": {
+        "operationId": "saveQualification",
+        "summary": "Квалификация сотрудника",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "employeeId": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "grade": {
+                    "type": "string"
+                  },
+                  "portfolio": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "employeeId",
+                  "role",
+                  "grade",
+                  "portfolio"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{versionId}/preview": {
+      "post": {
+        "operationId": "previewTimeline",
+        "summary": "Проверка переноса",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path"
+          },
+          {
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "string"
+                  },
+                  "finish": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "itemId",
+                  "start",
+                  "finish"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{versionId}/staffing": {
+      "post": {
+        "operationId": "proposeStaffing",
+        "summary": "Подбор или сохранение назначений",
+        "parameters": [
+          {
+            "name": "versionId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path"
+          },
+          {
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "demandId": {
+                    "type": "string"
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "employeeId",
+                        "date",
+                        "hours"
+                      ],
+                      "properties": {
+                        "employeeId": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "hours": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 24
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "demandId"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

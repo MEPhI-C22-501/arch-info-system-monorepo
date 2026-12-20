@@ -101,9 +101,9 @@ function operation(method,p,operationId,summary,input,output,code='200',roles='�
 operation('get','/api/v1/projects','listProjects','Список проектов',null,obj({items:arr(Project),nextCursor:nul(str('Следующая страница'))}));
 operation('post','/api/v1/projects','createProject','Создать проект без версии плана',ProjectInput,Project,'201','R-01/R-02/R-03; бюджет только R-01');
 operation('get','/api/v1/projects/{projectId}','getProject','Карточка проекта',null,Project);
-operation('patch','/api/v1/projects/{projectId}','updateProject','Изменить карточку',obj({name:str('Название'),goal:str('Цель'),hourBudget:HourBudget,hourBudgetReason:str('Причина изменения бюджета')},['name','goal','hourBudget','hourBudgetReason']),Project,'200','R-01/R-02/R-03; бюджет только R-01',true);
+operation('patch','/api/v1/projects/{projectId}','updateProject','Изменить карточку',obj({name:str('Название'),goal:str('Цель'),hourBudget:HourBudget,priority:{...integer('Приоритет проекта, 1 — наивысший',1),maximum:9999},hourBudgetReason:str('Причина изменения бюджета')},['name','goal','hourBudget','priority','hourBudgetReason']),Project,'200','R-01/R-02/R-03; бюджет только R-01',true);
 operation('post','/api/v1/projects/{projectId}/archive','archiveProject','Архивировать допустимый проект',obj({reason:str('Причина')}),Project,'200','R-01/R-03',true);
-operation('post','/api/v1/projects/{projectId}/versions','createVersion','Создать копию или сценарий',obj({baseVersionId:nul(id()),kind:en('Вид','PLAN','SCENARIO'),name:str('Название','Сценарий 2')}),Plan,'201','R-02/R-03');
+operation('post','/api/v1/projects/{projectId}/versions','createVersion','Создать копию или сценарий',obj({planningMode:en('Режим нового плана','ANNUAL','ROLLING'),horizonStart:day(),horizonEnd:day(),baseVersionId:nul(id()),kind:en('Вид','PLAN','SCENARIO'),name:str('Название','Сценарий 2')},['planningMode','horizonStart','horizonEnd']),Plan,'201','R-02/R-03');
 operation('get','/api/v1/versions/{versionId}','getVersion','Прочитать версию',null,Plan);
 operation('get','/api/v1/versions/{versionId}/hour-budget','getVersionHourBudget','Сравнить версию с текущим бюджетом проекта',null,HourBudgetComparison,'200','R-01/R-02/R-03');
 operation('put','/api/v1/versions/{versionId}/draft','saveDraft','Заменить содержимое DRAFT',Draft,Plan,'200','R-02/R-03; назначения дополнительно 070',true);

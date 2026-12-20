@@ -6,6 +6,8 @@ def fail(code, message): raise HTTPException(code, message)
 def hours(v): return Decimal(str(v))
 
 def validate_draft(d):
+    if d.get('planningMode')=='ANNUAL' and d['horizonStart'][:4]!=d['horizonEnd'][:4]:
+        fail(422,'Для годового плана выберите даты одного года или скользящий период.')
     if d['horizonStart'] > d['horizonEnd']: fail(422, 'Неверный горизонт')
     items = {i['id']:i for i in d['items']}
     if len(items)!=len(d['items']) or len({i['logicalItemId'] for i in d['items']})!=len(items): fail(422,'Дубли элементов')

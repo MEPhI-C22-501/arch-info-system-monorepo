@@ -151,6 +151,20 @@ def changed(c,kind,data,req,a):
     if match is None:fail(400,'Нужен If-Match')
     if match!=f'"{row["revision"]}"':fail(412,'Объект изменился; перечитайте его')
     data['revision']=row['revision']+1
+    if kind=='plan':
+        old=row['data']
+        dates=lambda v: [(x['id'],x['start'],x['finish']) for x in v['items']]
+        reason=None
+        if data['status']!=old['status']:
+            reason={'ON_REVIEW':'Отправлено на согласование','APPROVED':'План утверждён',
+                    'DRAFT':'Возврат на доработку','ACTIVE':'План активирован'}.get(data['status'])
+        elif dates(old)!=dates(data):reason='Изменились работы или сроки'
+        elif old['demands']!=data['demands']:reason='Изменились оценки потребности'
+        elif old['allocations']!=data['allocations']:reason='Изменились назначения'
+        if reason:
+            db.put(c,'plan_notice',dict(id=db.uid(),at=db.now(),version=data['versionNumber'],
+                   revision=data['revision'],reason=reason,view='approval' if data['status']!=old['status']
+                   else 'gantt' if dates(old)!=dates(data) else 'resources'),row['portfolio_id'],row['project_id'])
     db.put(c,kind,data,row['portfolio_id'],row['project_id'],expected=row['revision'])
     return data
 
@@ -315,6 +329,8 @@ def dispatch(c,op,req,a,b):
     if op=='createVersion':
         p=project(c,pp['projectId'],a,['R-02','R-03'])
         if p['status']=='ARCHIVED':fail(409,'Проект архивирован')
+        custom={'planningMode','horizonStart','horizonEnd'} & b.keys()
+        if custom and (len(custom)!=3 or b['baseVersionId']):fail(422,'Выберите режим и обе даты для нового пустого плана.')
         if b['baseVersionId']:
             base=version(c,b['baseVersionId'],a,['R-02','R-03'])
             if base['projectId']!=p['id']:fail(422,'Чужая базовая версия')
@@ -325,7 +341,11 @@ def dispatch(c,op,req,a,b):
             for d in v['demands']:d.update(id=dm[d['id']],planItemId=mapping[d['planItemId']])
             for al in v['allocations']:al.update(id=db.uid(),demandId=dm[al['demandId']],status='CANCELLED' if al['status']=='CANCELLED' else 'PROPOSED')
         else:
-            v={'planningMode':'ANNUAL','horizonStart':'2026-10-05','horizonEnd':'2026-12-31','items':[],'dependencies':[],'demands':[],'allocations':[]}
+            today=datetime.now(ZoneInfo('Europe/Moscow')).date()
+            v={'planningMode':'ROLLING','horizonStart':today.isoformat(),'horizonEnd':(today+timedelta(days=29)).isoformat(),'items':[],'dependencies':[],'demands':[],'allocations':[]}
+            if custom:
+                v.update({key:b[key] for key in custom})
+                validate_draft(v)
         v.update(id=db.uid(),projectId=p['id'],name=b['name'],kind=b['kind'],baseVersionId=b['baseVersionId'],
           versionNumber=max([r['data']['versionNumber'] for r in db.all_rows(c,'plan',project=p['id'])]+[0])+1,
           revision=1,contentRevision=1,reviewRound=0,status='DRAFT',dataAsOf=None,reviewers=[],decisions=[])
@@ -549,6 +569,9 @@ async def contract_handler(req:Request,definition):
                 body = await req.json()
         except (ValueError, UnicodeError):
             fail(400,'Неверный JSON')
+        if op=='updateProject' and isinstance(body,dict) and 'priority' in body:
+            allowed(a,['R-01'])
+            if type(body['priority']) is not int:fail(422,'Укажите целый приоритет от 1 до 9999.')
         if op in {'createProject','updateProject'} and isinstance(body, dict) and 'hourBudget' in body:
             if op == 'updateProject' or body['hourBudget'] is not None:
                 allowed(a, ['R-01'])

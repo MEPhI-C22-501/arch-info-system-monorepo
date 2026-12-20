@@ -89,8 +89,8 @@ def register(app):
             forecast_input=db.find(c,'forecast_input',v['id']) if v and a.roles & {'R-01','R-02','R-03'} else None
             at=[r['data'] for r in db.all_rows(c,'attachment',project=pid) if r['data']['status']=='AVAILABLE']
             events=[r['action'] for r in c.execute(select(db.audit).where(db.audit.c.project_id==pid).order_by(db.audit.c.occurred_at)).mappings()]
-            allocation=next((x for x in v['allocations'] if x['employeeId']=='employees/demo-1'),{}) if v else {}
-            availability=next((x for x in av if x['employeeId']=='employees/demo-1' and x['date']=='2026-10-05'),{})
+            allocation=next((x for x in v['allocations'] if x['status']!='CANCELLED' and (main_roles!={'R-04'} or x['employeeId'] in a.employees)),{}) if v else {}
+            availability=next((x for x in av if x['employeeId']==allocation.get('employeeId') and x['date']==allocation.get('date')),{})
             allocations=[x for x in v['allocations'] if x['status']!='CANCELLED'] if v else []
             pairs={(x['employeeId'],x['date']) for x in allocations}
             available={(x['employeeId'],x['date']):x['availableHours'] for x in av if x['status']=='CONFIRMED'}
@@ -108,8 +108,8 @@ def register(app):
                 'overloadHours':sum(max(value-available.get(key,0),0) for key,value in assigned.items()),
                 'deficitHours':sum(max(d['hours']-per_demand.get(d['id'],0),0) for d in v['demands']) if v else 0,
                 'confirmed':all(x['status']=='CONFIRMED' for x in allocations) if allocations else False,
-                'date':next((x['finish'] for x in v['items'] if x['type']=='MILESTONE'),'2026-10-09') if v else '2026-10-09',
-                'baseline':{'version':base['versionNumber'],'demand':sum(x['hours'] for x in base['demands']),'allocation':sum(x['hours'] for x in base['allocations'] if x['employeeId']=='employees/demo-1'),'date':next((x['finish'] for x in base['items'] if x['type']=='MILESTONE'),'2026-10-09')} if base else None,
+                'date':next((x['finish'] for x in v['items'] if x['type']=='MILESTONE'),v['horizonEnd']) if v else '',
+                'baseline':{'version':base['versionNumber'],'demand':sum(x['hours'] for x in base['demands']),'allocation':sum(x['hours'] for x in base['allocations'] if x['status']!='CANCELLED'),'date':next((x['finish'] for x in base['items'] if x['type']=='MILESTONE'),base['horizonEnd'])} if base else None,
                 'publication':pubs[-1]['status'] if pubs else 'PENDING','publicationId':pubs[-1]['id'] if pubs else None,
                 'attachment':bool(at),'attachments':at,'events':events[-20:],
                 'actualHours':sum(x['actualHours'] for x in tasks if not x['isDeleted']),
@@ -184,7 +184,14 @@ def register(app):
             v=version(c,req.path_params['versionId'],a,['R-04']);p=project(c,v['projectId'],a,['R-04'])
             if v['status']!='DRAFT':fail(409,'Подтверждается только черновик')
             previous=copy.deepcopy(v['allocations'])
+            skills={r['data']['employeeId']:r['data'] for r in db.all_rows(c,'skill',p['portfolioId'])}
+            demands={d['id']:d for d in v['demands']}
             for x in v['allocations']:
+                skill=skills.get(x['employeeId'])
+                need=demands.get(x['demandId'])
+                if x['employeeId'] in a.employees and x['status']!='CANCELLED' and skill and need:
+                    if (skill['role'],skill['grade'])!=(need['roleCode'],need['gradeCode']):
+                        fail(422,'Квалификация не совпадает. Выберите исполнителя с нужной специализацией и грейдом.')
                 if x['employeeId'] in a.employees and x['status']!='CANCELLED':x['status']='CONFIRMED'
             from .reference_manager import validate_new_allocations
             validate_new_allocations(c,v['allocations'],previous)

@@ -16,7 +16,7 @@ page.on('console',e=>{
  errors.push(e.text());
 });
 const wait=()=>page.waitForFunction(()=>document.querySelector('#saved')?.textContent.includes('Сохранено на сервере')&&!document.querySelector('#toast')?.textContent.includes('Ошибка'));
-const go=async id=>{await page.evaluate(id=>{location.hash=id},id);await page.waitForFunction(id=>document.querySelector('#tool-picker')?.value===id,id);assert.ok(await page.locator('#nav a').count()<=3)};
+const go=async id=>{await page.evaluate(id=>{location.hash=id},id);await page.waitForFunction(id=>document.body.dataset.view===id,id);assert.ok(await page.locator('#nav a').count()<=4)};
 const role=async r=>{
  const content=await page.locator('#content').elementHandle();
  try {
@@ -26,7 +26,7 @@ const role=async r=>{
   await content.dispose();
  }
 };
-await page.goto(base);await wait();
+await page.goto(base);await wait();await page.locator('#dashboard h2').first().waitFor();await go('portfolio');
 await page.locator('.project-card').first().waitFor();
 await page.locator('#cards-search').fill('ERP');await page.locator('#cards-apply').click();
 await page.locator('.project-card').first().waitFor();assert.equal(await page.locator('.project-card').count(),1);
@@ -41,7 +41,7 @@ await page.waitForFunction(()=>document.querySelector('#assignment-count')?.text
 const extraRow=page.locator('tbody tr').filter({has:page.locator('option[value="employees/demo-2"]:checked')});
 await extraRow.locator('[data-cancel-assignment]').click();
 await page.waitForFunction(()=>!pending&&document.querySelector('[data-assignment-status=CANCELLED]'));
-await role('R-04');await page.waitForFunction(()=>document.querySelector('#resource-hours'));
+await role('R-04');await page.locator('#availability-date').fill('2026-10-05');await page.locator('#availability-date').dispatchEvent('change');await page.waitForFunction(()=>document.querySelector('#resource-hours'));
 await page.locator('#resource-hours').fill('6');await Promise.all([page.waitForResponse(r=>r.url().includes('/availability/')&&r.request().method()==='PUT'&&r.status()===200),page.locator('#save-resource-hours').click()]);await page.waitForFunction(()=>!pending&&document.querySelector('#resource-hours'));
 await page.waitForFunction(()=>document.querySelector('#confirm-all-resources')?.disabled===false);
 await page.locator('#confirm-all-resources').click();await page.waitForFunction(()=>document.querySelector('[data-assignment-status=CONFIRMED]'));
@@ -65,9 +65,9 @@ await role('R-01');await page.waitForFunction(()=>document.querySelector('[data-
 await role('R-02');await go('attachments');await page.locator('#upload-file').setInputFiles({name:'evidence.txt',mimeType:'text/plain',buffer:Buffer.from('test evidence')});await page.locator('[data-action="attachment"]').click();await page.waitForFunction(()=>document.querySelector('#file-list').textContent.includes('evidence.txt'));
 await go('structure');await page.locator('#project-name').fill('Проверка <script>window.xss=1</script>');await page.locator('#project-name').dispatchEvent('change');await page.waitForFunction(()=>document.querySelector('.eyebrow').textContent.includes('<script>'));
 assert.equal(await page.evaluate(()=>window.xss),undefined);
-await role('R-05');assert.equal(await page.locator('#nav a').count(),2);
+await role('R-05');assert.equal(await page.locator('#nav a').count(),1);
 await go('calendar');assert.match(await page.locator('#content').innerText(),/6 ч/);
-await role('R-06');await page.locator('#nav a[href="#exchange"]').waitFor();assert.equal(await page.locator('nav a').count(),1);
+await role('R-06');await page.locator('#nav a[href="#exchange"]').waitFor();assert.equal(await page.locator('nav a').count(),2);await go('exchange');
 await page.screenshot({path:path.join(out,'app-exchange.png'),fullPage:true});
 await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(out,'app-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 await browser.close();assert.deepEqual(errors,[]);

@@ -216,6 +216,8 @@ def project_export_details(c,a,projects,employee_id=None):
 
 def register(app, command_tx):
     from .app import allowed, get, changed, read_json
+    from .workspace import install
+    install(app,command_tx)
     from .reference_manager import catalog_options
 
     @app.get('/api/v1/planning-options')

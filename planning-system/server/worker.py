@@ -275,6 +275,8 @@ def tick():
                 pub.update(status='FAILED' if pub['attempts']>=5 else 'PENDING',lastError=type(exc).__name__,nextAttempt=time.time()+min(2**pub['attempts'],60))
                 log.warning('publication failed id=%s attempt=%s type=%s',pub['id'],pub['attempts'],type(exc).__name__)
             db.put(c,'publication',pub,row['portfolio_id'],row['project_id'])
+            db.put(c,'delivery_metric',dict(id=db.uid(),at=db.now(),failed=bool(pub.get('lastError'))),
+                   row['portfolio_id'],row['project_id'])
         for row in db.all_rows(c, 'tracker_retirement'):
             retired = row['data']
             if retired['status'] != 'PENDING' or retired.get('nextAttempt', 0) > time.time():
