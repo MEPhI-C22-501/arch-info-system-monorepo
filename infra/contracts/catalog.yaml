@@ -92,7 +92,7 @@ apis:
   - id: reports
     owner: reports
     path: reports/api/openapi/v1/openapi.yaml
-    version: 0.2.0-draft
+    version: "1.3.0"
     base_path: /api/v1
     implementation: server-present
     status: draft
