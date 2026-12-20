@@ -20,7 +20,7 @@
   "planning-system/runtime": {
     "file": "api/openapi/planning-system/runtime/v1/openapi.json",
     "operations": {
-      "GET /api/v1/reporting/revisions": "1ec40d4439d840ada81507152de58e27362ff5db0f30c25f3645b912d7f0e24f"
+      "GET /api/v1/reporting/revisions": "43d73c5af7bdba41db93710feaa1b3b1b60882664acdc543002d2afe8b6f0256"
     }
   },
   "qa": {

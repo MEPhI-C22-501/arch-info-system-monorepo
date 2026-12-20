@@ -117,7 +117,7 @@ paths:
     post:
       tags: [reports]
       operationId: listFilterOptions
-      summary: Значения разреза для фильтра — то, что есть в области пользователя за период, с названиями
+      summary: Доступные значения за период и все доступные активные проекты для фильтра проектов без дополнительных условий
       parameters:
         - $ref: '#/components/parameters/ReportId'
       requestBody:

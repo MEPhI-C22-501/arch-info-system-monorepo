@@ -323,6 +323,69 @@ if __name__ == '__main__':
 
 
 class LiveReports(unittest.TestCase):
+    def test_manager_scope_roles_transfer_and_manual_override(self):
+        from etl import live_load
+        from product_service import Service
+        from report_engine import Scope, Problem, TL, QA
+        from test_product import claims, PM, ADMIN, QUERY, MEMBER_1
+
+        db = Database('sqlite::memory:')
+        self.addCleanup(db.close)
+        db.initialize()
+        owner = Owner()
+        portfolios = [dict(portfolioId=p, revision='1', projects={p.lower()+'-project': {
+            'name':'Project '+p, 'trackerId':'tt-'+p, 'managerSubject':ADMIN}}) for p in ['A','B']]
+
+        class LiveOwner:
+            def request(self, path, *args, **kwargs):
+                if path == '/api/v1/reporting/revisions':
+                    return {'items': portfolios}
+                return owner.request(path, *args, **kwargs)
+
+        def sync():
+            return live_load(db, LiveOwner(), 'planning')['changed']
+
+        at = datetime.now(timezone.utc).isoformat()
+        for source, entity in [('tracker','work-items'), ('qa','defects')]:
+            load(db, source, lambda: ({entity: []}, at, at, None))
+        db.execute('INSERT INTO app.user_scope VALUES (?,?,?,?)', (ADMIN,PM,'tt-A',''))
+        self.assertEqual(sync(), 2)
+        pm = Service(db, claims(ADMIN,[PM]))
+        for rid in ['R-01','R-06','R-08','R-10']:
+            options = pm.route('POST',f'reports/{rid}/options',QUERY)[1]['items']
+            self.assertEqual([o['id'] for o in options], ['tt-A','tt-B'])
+        self.assertEqual(pm.route('GET','reports')[1]['activeProjectCount'], 2)
+        for role in [TL,QA]:
+            with self.assertRaises(Problem):
+                Scope(db,claims(ADMIN,[role]),'R-08')
+        # A transfer revokes only the automatic grant, including for direct queries.
+        for p in portfolios:
+            p['revision'] = '2'
+            next(iter(p['projects'].values()))['managerSubject'] = MEMBER_1
+        self.assertEqual(sync(), 2)
+        self.assertEqual(Scope(db,claims(ADMIN,[PM]),'R-01').projects, {'tt-A'})
+        self.assertEqual(Scope(db,claims(MEMBER_1,[PM]),'R-01').projects, {'tt-A','tt-B'})
+        with self.assertRaises(Problem) as denied:
+            pm.route('POST','reports/R-01/query',dict(QUERY,params=dict(QUERY['params'],projectIds=['tt-B'])))
+        self.assertEqual(denied.exception.status,403)
+        # Losing a portfolio and returning with the same digest must restore its grant.
+        other = portfolios.pop()
+        self.assertEqual(sync(), 0)
+        self.assertEqual(Scope(db,claims(MEMBER_1,[PM]),'R-01').projects, {'tt-A'})
+        portfolios.append(other)
+        self.assertEqual(sync(), 1)
+        self.assertEqual(Scope(db,claims(MEMBER_1,[PM]),'R-01').projects, {'tt-A','tt-B'})
+        portfolios[1]['projects']['b-project'].pop('trackerId')
+        portfolios[1]['revision'] = '3'
+        self.assertEqual(sync(), 1)
+        self.assertEqual(Scope(db,claims(MEMBER_1,[PM]),'R-01').projects, {'tt-A'})
+        owner.data['A'] = []
+        portfolios[0].update(revision='4', projects={})
+        self.assertEqual(sync(), 1)
+        with self.assertRaises(Problem):
+            Scope(db,claims(MEMBER_1,[PM]),'R-01')
+        self.assertEqual(db.execute('SELECT project_id FROM app.user_scope').fetchall(), [('tt-A',)])
+
     def test_multiple_portfolios_current_version_links_scope_and_archive(self):
         from etl import live_load
         from product_service import Service

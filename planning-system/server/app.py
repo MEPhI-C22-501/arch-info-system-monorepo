@@ -279,6 +279,10 @@ def reporting_revisions(req: Request):
                      if r['project_id'] in projects and r['data']['status'] in {'ACTIVE','APPROVED','SUPERSEDED'}}
             visible = {r['project_id'] for r in plans.values()}
             metadata = {pid: {'name': projects[pid]['name']} for pid in sorted(visible)}
+            for pid, item in metadata.items():
+                project = projects[pid]
+                if project['status'] == 'ACTIVE' and project.get('managerSubject'):
+                    item['managerSubject'] = project['managerSubject']
             for row in db.all_rows(c, 'publication', portfolio):
                 pub = row['data']
                 pid = row['project_id']

@@ -148,7 +148,7 @@ class Scope:
         binding=db.execute('SELECT tracker_user_id FROM app.subject_binding WHERE subject=?',(self.subject,)).fetchone()
         self.tracker_id=binding[0] if binding else None
         if MB in self.allowed and self.tracker_id: self.employees.add(self.subject)
-        for role,project,employee in db.execute('SELECT role,project_id,employee_id FROM app.user_scope WHERE subject=?',(self.subject,)):
+        for role,project,employee in db.execute('SELECT role,project_id,employee_id FROM dwh.cube_scope WHERE subject=?',(self.subject,)):
             if role in self.allowed:
                 if project: self.projects.add(project)
                 if employee and role==TL: self.employees.add(employee)

@@ -136,9 +136,16 @@ def migrate(db):
     else:
         db.execute('''CREATE VIEW IF NOT EXISTS dwh.cube_daily_wip AS SELECT id,project_id,user_id,
           snapshot_date AS day,NULL AS is_working,0 AS history_known FROM dwh.current_work_item_daily''')
+    if db.sqlite:
+        db.execute('DROP VIEW IF EXISTS dwh.cube_scope')
     db.execute("""CREATE VIEW IF NOT EXISTS dwh.cube_scope AS
       SELECT s.subject,s.role,s.project_id,s.employee_id FROM app.user_scope s
       LEFT JOIN app.principal p ON p.subject=s.subject WHERE p.enabled IS NULL OR p.enabled=1
+      UNION SELECT m.subject,'reports-project-manager',m.tracker_project_id,'' FROM app.planning_manager m
+      JOIN dwh.dim_project d ON d.project_id=m.planning_project_id AND d.portfolio_id=m.portfolio_id
+        AND d.tracker_project_id=m.tracker_project_id AND d.source='planning'
+        AND d.status='ACTIVE' AND d.is_current=1 AND d.is_deleted=0
+      LEFT JOIN app.principal p ON p.subject=m.subject WHERE p.enabled IS NULL OR p.enabled=1
       UNION ALL SELECT b.subject,'reports-member','',b.subject FROM app.subject_binding b
       LEFT JOIN app.principal p ON p.subject=b.subject WHERE p.enabled IS NULL OR p.enabled=1""")
     db.execute('CREATE VIEW IF NOT EXISTS dwh.cube_principal AS SELECT subject,enabled FROM app.principal')

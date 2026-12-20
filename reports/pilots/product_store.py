@@ -8,6 +8,9 @@ TABLES = '''
 CREATE TABLE IF NOT EXISTS app.user_scope (
  subject TEXT NOT NULL, role TEXT NOT NULL, project_id TEXT NOT NULL DEFAULT '',
  employee_id TEXT NOT NULL DEFAULT '', PRIMARY KEY(subject,role,project_id,employee_id));
+CREATE TABLE IF NOT EXISTS app.planning_manager (
+ portfolio_id TEXT NOT NULL, planning_project_id TEXT PRIMARY KEY,
+ tracker_project_id TEXT NOT NULL, subject TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS app.entity_link (
  kind TEXT NOT NULL, source_id TEXT NOT NULL, target_id TEXT NOT NULL,
  PRIMARY KEY(kind,source_id));

@@ -4,7 +4,7 @@ import { useSession } from '../session';
 import type { DimensionOption } from '../types';
 import { useLoad } from '../useLoad';
 
-/** Filter by names: the values the user's scope holds for the period (POST options); ids from a link stay selectable. */
+/** The API includes accessible active projects even when a period has no matching rows. */
 export function OptionPicker({ reportId, slice, title, periodFrom, periodTo, selected, onChange }: {
   reportId: string; slice: string; title: string; periodFrom: string; periodTo: string;
   selected: string[]; onChange: (ids: string[]) => void;
@@ -34,6 +34,9 @@ export function OptionPicker({ reportId, slice, title, periodFrom, periodTo, sel
         : !all.length ? <p className="muted">За период значений нет.</p>
         : (
           <>
+            {slice === 'project' && known.length > 0 && (
+              <small className="muted">Доступно проектов по вашим правам — {known.length}. За выбранный период у некоторых может не быть данных.</small>
+            )}
             {all.length > 8 && (
               <label htmlFor={searchId} className="options-search">Найти
                 <input id={searchId} type="search" value={search} onChange={(e) => setSearch(e.target.value)} />

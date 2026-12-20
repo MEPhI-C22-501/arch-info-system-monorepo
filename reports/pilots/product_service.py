@@ -181,7 +181,7 @@ class Service:
             if self.roles & ACCESS[6]:
                 # A personal employee scope does not imply project-wide visibility.
                 projects = {pid for role, pid in self.db.execute(
-                    'SELECT role,project_id FROM app.user_scope WHERE subject=?', (self.subject,))
+                    'SELECT role,project_id FROM dwh.cube_scope WHERE subject=?', (self.subject,))
                     if role in self.roles & ACCESS[6] and pid}
                 active = self.db.execute('''SELECT project_id,tracker_project_id FROM dwh.dim_project
                     WHERE is_current=1 AND is_deleted=0 AND status='ACTIVE' AND source='planning' ''')
@@ -209,7 +209,9 @@ class Service:
                 if not isinstance(body,dict) or set(body)-{'params','slice'} or not isinstance(body.get('slice'),list) or len(body['slice'])!=1: raise Problem(422,'INVALID_PARAMETER')
                 result=self.query(rid,{'params':body.get('params'),'slice':body['slice']});s=body['slice'][0]
                 values={(r[s]['id'],r[s]['label']) for r in result['rows'] if r[s]['id'] is not None}
-                if rid == 'R-06' and s == 'project' and set(body['params']) <= {'periodFrom','periodTo'}:
+                # Active projects remain selectable even with no facts in the period.
+                # Keep historical project options for periods with archived activity.
+                if s == 'project' and set(body['params']) <= {'periodFrom','periodTo'}:
                     scope = Scope(self.db, self.claims, rid)
                     names = dict(values)
                     for tracker, name in self.db.execute('''SELECT tracker_project_id,name FROM dwh.dim_project

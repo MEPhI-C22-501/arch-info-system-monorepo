@@ -309,5 +309,14 @@ def test_reports_live_revision_and_publication_receipt(client, export_fixture, r
         assert warehouse.execute("SELECT project_id,tracker_project_id,status FROM dwh.dim_project "
                                  "WHERE source='planning' AND is_current=1").fetchall() == [(PID,'tracker-pid','ACTIVE')]
         assert sum(method == 'POST' for method, _, _ in source.opener.journal) == 2
+        managers = "SELECT subject,project_id FROM dwh.cube_scope WHERE role='reports-project-manager'"
+        with db.engine.begin() as c:
+            project = dict(db.find(c, 'project', PID)['data'])
+            assert warehouse.execute(managers).fetchall() == [(project['managerSubject'], 'tracker-pid')]
+            project['managerSubject'] = 'next-manager'
+            db.put(c, 'project', project, PORT, PID)
+        assert sync() == 1
+        assert warehouse.execute(managers).fetchall() == [('next-manager', 'tracker-pid')]
+        assert sync() == 0
     finally:
         warehouse.close()

@@ -106,7 +106,22 @@ def bind_tracker_users(db, user_ids):
         db.execute('INSERT INTO app.subject_binding VALUES (?,?) ON CONFLICT DO NOTHING', (user, user))
 
 
-def load(db, source, extract, scope=None, *, probe=None):
+def replace_planning_managers(db, portfolio, projects, plans):
+    """Only live Planning receipts can confer automatic manager scope."""
+    db.execute('DELETE FROM app.planning_manager WHERE portfolio_id=?', (portfolio,))
+    active = {r['data']['projectId'] for r in plans if r['data'].get('status') == 'ACTIVE'}
+    for pid in active:
+        project = projects[pid]
+        subject, tracker = project.get('managerSubject'), project.get('trackerId')
+        if not all(isinstance(v, str) and v.strip() and len(v) <= 128 for v in (subject, tracker)):
+            continue
+        db.execute('''INSERT INTO app.planning_manager VALUES (?,?,?,?)
+                      ON CONFLICT(planning_project_id) DO UPDATE SET portfolio_id=excluded.portfolio_id,
+                      tracker_project_id=excluded.tracker_project_id,subject=excluded.subject''',
+                   (portfolio, pid, tracker, subject))
+
+
+def load(db, source, extract, scope=None, *, probe=None, live_projects=None):
     batch_id, started = str(uuid.uuid4()), now()
     with db.transaction():
         db.execute("INSERT INTO etl.batch(id,source,status,started_at) VALUES (?,?,?,?)",
@@ -185,6 +200,8 @@ def load(db, source, extract, scope=None, *, probe=None):
                         logged_date=excluded.logged_date,hours_cents=excluded.hours_cents""", row)
             if source == 'planning' and scope:
                 prune_planning(db, scope, entities)
+                if live_projects is not None:
+                    replace_planning_managers(db, scope, live_projects, entities['plan'])
             if source == 'tracker':
                 bind_tracker_users(db, [r.get('userId') for r in entities.get('time-logs', [])] +
                                    [r.get('assigneeId') for r in entities.get('work-items', [])])
@@ -319,6 +336,15 @@ def live_load(db, client, source):
     day = started[:10]
     if source == 'planning':
         portfolios = client.request('/api/v1/reporting/revisions')['items']
+        # A successful directory response can revoke an entire portfolio.
+        # Invalidate its probe too, so access can return with the same revision.
+        visible = {p['portfolioId'] for p in portfolios}
+        with db.transaction():
+            previous = {r[0] for r in db.execute('SELECT DISTINCT portfolio_id FROM app.planning_manager')}
+            for missing in previous - visible:
+                db.execute('DELETE FROM app.planning_manager WHERE portfolio_id=?', (missing,))
+                db.execute('DELETE FROM etl.checkpoint WHERE source=?', ('live:planning:' + missing,))
+                db.execute("UPDATE etl.source_state SET loaded_at=? WHERE source='planning'", (now(),))
         if not portfolios:
             raise Rejected('NO_VISIBLE_PORTFOLIOS')
         results = []
@@ -327,7 +353,8 @@ def live_load(db, client, source):
             projects = portfolio['projects']
             key = source + ':' + pid
             requested = max((t for item, t in pending if item == '*' or item in projects), default='')
-            revision = day + ':' + portfolio['revision']
+            # Rebuild grants once even if an older loader saw this owner revision.
+            revision = 'manager-v1:' + day + ':' + portfolio['revision']
             with db.transaction():
                 if not requested and probe_matches(db, key, revision):
                     continue
@@ -348,7 +375,7 @@ def live_load(db, client, source):
                     if project.get('trackerId'):
                         data['trackerId'] = project['trackerId']
                 return entities, batch, at, facts
-            results.append(load(db, source, extract, scope=pid, probe=(key, revision)))
+            results.append(load(db, source, extract, scope=pid, probe=(key, revision), live_projects=projects))
         # A manual reload of '*' covers every authorized portfolio.
         if results:
             complete_planning_requests(db, min(r['dataAsOf'] for r in results), pending)

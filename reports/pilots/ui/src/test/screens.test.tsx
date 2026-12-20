@@ -77,6 +77,18 @@ describe('ReportPage', () => {
     renderAt(<ReportPage />, ['reports-analyst'], '/reports/R-01?from=2026-10-01&to=2026-10-31&slice=project', '/reports/:reportId');
     return fetch;
   };
+  it('updates the project filter after a manager assignment without clearing checked projects', async () => {
+    const options = { items: [{ id: 'p-1', label: 'Доставка' }] };
+    open({ 'reports/R-01/query': [200, result()], 'reports/R-01/options': [200, options] });
+    await userEvent.click(await screen.findByText('Фильтры'));
+    const projects = within(await screen.findByRole('group', { name: 'Проекты' }));
+    await userEvent.click(await projects.findByLabelText('Доставка'));
+    options.items.push({ id: 'p-2', label: 'Бронирование лаборатории' });
+    window.dispatchEvent(new Event('reports-changed'));
+    expect(await projects.findByLabelText('Бронирование лаборатории')).not.toBeChecked();
+    expect(projects.getByLabelText('Доставка')).toBeChecked();
+    expect(projects.getByText(/по вашим правам — 2/)).toBeInTheDocument();
+  });
   it('shows totals, a table with formulas and the missing value in italics', async () => {
     open({ 'reports/R-01/query': [200, result()] });
     const table = await screen.findByRole('table', { name: /R-01/ });

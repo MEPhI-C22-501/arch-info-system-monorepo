@@ -2452,7 +2452,7 @@
       "get": {
         "operationId": "reportingRevisions",
         "summary": "Проверить изменения доступных портфелей для Reports",
-        "description": "S-06 с reports.export. Возвращает ревизию выгрузки, имена проектов и подтверждённые идентификаторы Task Tracker.",
+        "description": "S-06 с reports.export. Возвращает ревизию выгрузки, имена проектов, назначения руководителей активных проектов и подтверждённые идентификаторы Task Tracker.",
         "parameters": [],
         "responses": {
           "200": {
@@ -2486,6 +2486,10 @@
                                 },
                                 "trackerId": {
                                   "type": "string"
+                                },
+                                "managerSubject": {
+                                  "type": "string",
+                                  "description": "Keycloak sub руководителя активного проекта"
                                 }
                               }
                             }
