@@ -43,6 +43,7 @@ def filters(req, assignment=False):
 def latest_plans(c, all_plans=None):
     result = {}
     for plan in (all_plans if all_plans is not None else (r['data'] for r in db.all_rows(c, 'plan'))):
+        if plan.get('discarded'):continue
         if plan['projectId'] not in result or plan['versionNumber'] > result[plan['projectId']]['versionNumber']:
             result[plan['projectId']] = plan
     return result
@@ -338,7 +339,7 @@ def register(app, command_tx):
     @app.post('/api/v1/versions/{versionId}/assignments',status_code=201)
     @app.patch('/api/v1/versions/{versionId}/assignments/{assignmentId}')
     async def add_assignment(req:Request):
-        a=actor(req);allowed(a,['R-02','R-04']);b=await read_json(req)
+        a=actor(req);allowed(a,['R-02','R-03','R-04']);b=await read_json(req)
         editing='assignmentId' in req.path_params
         if not {'demandId','employeeId','date','hours'}<=set(b) or set(b)-{'demandId','employeeId','date','hours','status'}:
             fail(422,'Нужны работа, сотрудник, дата и часы')

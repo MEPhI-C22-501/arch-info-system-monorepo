@@ -189,6 +189,10 @@
                           "examples": [
                             8
                           ]
+                        },
+                        "description": {
+                          "type": "string",
+                          "maxLength": 5000
                         }
                       },
                       "required": [
@@ -847,6 +851,10 @@
             "examples": [
               8
             ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
           }
         },
         "required": [
@@ -1671,6 +1679,10 @@
                   "examples": [
                     8
                   ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
                 }
               },
               "required": [
@@ -2039,6 +2051,10 @@
                   "examples": [
                     8
                   ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
                 }
               },
               "required": [
@@ -2782,6 +2798,10 @@
                   "examples": [
                     8
                   ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
                 }
               },
               "required": [
@@ -3438,6 +3458,10 @@
                           "examples": [
                             8
                           ]
+                        },
+                        "description": {
+                          "type": "string",
+                          "maxLength": 5000
                         }
                       },
                       "required": [

@@ -70,7 +70,7 @@ def register(app):
                 return {'projectId':pid,'name':'Журнал обмена','role':'R-06','status':'ACTIVE','version':0,'publication':pubs[-1]['status'] if pubs else 'PENDING',
                         'publicationId':pubs[-1]['id'] if pubs else None,'baseline':{'version':0} if pubs else None,'events':events,'attachment':False}
             allowed(a,['R-01','R-02','R-03','R-04'])
-            plans=[r['data'] for r in db.all_rows(c,'plan',project=pid)]
+            plans=[r['data'] for r in db.all_rows(c,'plan',project=pid) if not r['data'].get('discarded')]
             v=max(plans,key=lambda x:x['versionNumber']) if plans else None
             av=[r['data'] for r in db.all_rows(c,'availability',p['portfolioId']) if a.roles & {'R-01','R-02','R-03'} or r['data']['employeeId'] in a.employees]
             base=db.find(c,'plan',p['activePlanVersionId']) if p['activePlanVersionId'] else None
@@ -276,3 +276,7 @@ def register(app):
     register_inspector(app)
     from .ui_features import register as register_features
     register_features(app,command_tx)
+    from .change_management import install as install_changes
+    from .annual import install as install_annual
+    install_changes(app,command_tx)
+    install_annual(app,command_tx)

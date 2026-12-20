@@ -19,7 +19,7 @@ const obj=(properties,optional=[])=>({type:'object',properties,required:Object.k
 const ref=n=>({$ref:`#/components/schemas/${n}`});
 function example(s){if(s.examples)return s.examples[0];if(s.const!==undefined)return s.const;if(s.enum)return s.enum[0];if(s.type==='object')return Object.fromEntries(Object.entries(s.properties).filter(([k])=>s.required.includes(k)).map(([k,v])=>[k,example(v)]));if(s.type==='array')return [];return null;}
 const quality=en('Полнота расчётных входов','COMPLETE','PARTIAL');
-const Item=obj({id:id(),logicalItemId:id('Идентичность работы между версиями'),parentItemId:nul(id()),type:en('Тип работы','FEATURE','STAGE','MILESTONE','EPIC','RELEASE'),name:str('Название работы','Интерфейс планирования'),start:day(),finish:day(),plannedHours:hours()});
+const Item=obj({id:id(),logicalItemId:id('Идентичность работы между версиями'),parentItemId:nul(id()),type:en('Тип работы','FEATURE','STAGE','MILESTONE','EPIC','RELEASE'),name:str('Название работы','Интерфейс планирования'),start:day(),finish:day(),plannedHours:hours(),description:{type:'string',maxLength:5000}},['description']);
 const Demand=obj({id:id(),planItemId:id(),roleCode:str('Код проектной роли','developer'),gradeCode:str('Код грейда','middle'),periodStart:day(),periodEnd:day(),hours:hours()});
 const Allocation=obj({id:id(),demandId:id(),employeeId:str('Resource name HR','employees/demo-1'),date:day(),hours:hours(),status:en('Состояние назначения','PROPOSED','CONFIRMED','CANCELLED')});
 const Dependency=obj({id:id(),predecessorId:id(),successorId:id(),type:en('Зависимость','FS'),lagWorkingDays:integer('Лаг рабочих дней')});

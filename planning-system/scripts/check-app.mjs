@@ -42,7 +42,7 @@ const extraRow=page.locator('tbody tr').filter({has:page.locator('option[value="
 await extraRow.locator('[data-cancel-assignment]').click();
 await page.waitForFunction(()=>!pending&&document.querySelector('[data-assignment-status=CANCELLED]'));
 await role('R-04');await page.locator('#availability-date').fill('2026-10-05');await page.locator('#availability-date').dispatchEvent('change');await page.waitForFunction(()=>document.querySelector('#resource-hours'));
-await page.locator('#resource-hours').fill('6');await Promise.all([page.waitForResponse(r=>r.url().includes('/availability/')&&r.request().method()==='PUT'&&r.status()===200),page.locator('#save-resource-hours').click()]);await page.waitForFunction(()=>!pending&&document.querySelector('#resource-hours'));
+await page.locator('#resource-hours').fill('6');await Promise.all([page.waitForResponse(r=>r.url().includes('/availability/')&&r.request().method()==='PUT'&&r.status()===200),page.locator('#save-resource-hours').click()]);await page.waitForFunction(()=>!pending);await page.locator('#availability-date').fill('2026-10-05');await page.locator('#availability-date').dispatchEvent('change');await page.locator('#resource-hours').waitFor();
 await page.waitForFunction(()=>document.querySelector('#confirm-all-resources')?.disabled===false);
 await page.locator('#confirm-all-resources').click();await page.waitForFunction(()=>document.querySelector('[data-assignment-status=CONFIRMED]'));
 await role('R-02');await page.locator('#assignment-demand').waitFor();

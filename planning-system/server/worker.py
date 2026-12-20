@@ -81,6 +81,9 @@ def tracker_iterations(project_id, items):
                     ancestor = parents[ancestor['parentItemId']]
                 if ancestor['type'] == 'RELEASE':
                     releases[item['logicalItemId']] = ancestor['logicalItemId']
+            with db.engine.connect() as c:
+                for binding in db.all_rows(c,'task_binding',project=project_id):
+                    b=binding['data'];releases[b['externalId']]=releases.get(b['logicalItemId'])
 
             def release_id(row):
                 candidates = {releases.get(logical_id) for logical_id in row.get('plannedWorkExternalIds', [])}
@@ -102,9 +105,10 @@ def deliver(pub,transport=None):
         return 'mock:'+pub['id']
     if os.environ.get('TT_MAPPING_APPROVED')!='true':raise RuntimeError('D-01 mapping not approved')
     base = tracker_url(os.environ['TT_BASE_URL'])
-    payload = tt_payload(pub['plan'])
+    payload = copy.deepcopy(pub.get('trackerDocument')) or tt_payload(pub['plan'])
     bindings = pub.get('trackerBindings', {})
     payload.update(bindings.get(pub['projectId'], {}))
+    if pub.get('trackerDocument'):bindings={}
     for epic in payload['epics']:
         epic.update(bindings.get(epic['externalId'], {}))
         for task in epic['tasks']:
@@ -175,6 +179,8 @@ def refresh_project_facts(client, base, headers, project_id, portfolio_id):
     observed = {row['id'] for row in rows}
     with db.engine.begin() as c:
         c.execute(select(db.schema_versions).with_for_update()).all()
+        binding_by_external={b['data']['externalId']:b['data'] for b in db.all_rows(c,'task_binding',project=project_id)}
+        employee_by_subject={e['data'].get('accountSubject'):e['id'] for e in db.all_rows(c,'employee')}
         current = db.find(c, 'tracker_poll', project_id)
         if (current and current['revision']) != (prior and prior['revision']):
             return  # Another worker stored a snapshot while this request was in flight.
@@ -191,15 +197,20 @@ def refresh_project_facts(client, base, headers, project_id, portfolio_id):
                 if previous['sourceRevision'] == row['version']:
                     retired = row.get('planningRetired', False)
                     missing = previous.get('missingFromTrackerSnapshot', False)
-                    if missing or previous.get('projectionRetired', False) != retired:
+                    if missing or previous.get('projectionRetired', False) != retired or previous.get('dailyActuals') != row.get('dailyActuals') or 'projectionId' not in previous:
                         db.put(c, 'task', {**previous, 'isDeleted': previous['isDeleted'] and not missing, 'missingFromTrackerSnapshot': False,
-                                           'projectionRetired': retired},
+                                           'projectionRetired': retired,'dailyActuals':row.get('dailyActuals'),'projectionId':row['externalId'],
+                                           'employeeId':binding_by_external.get(row['externalId'],{}).get('employeeId') or employee_by_subject.get(row.get('assigneeId')),
+                                           'logicalWorkId':binding_by_external.get(row['externalId'],{}).get('logicalItemId',row['externalId'])},
                                portfolio_id, project_id)
                     continue
             db.put(c, 'task', {
                 'id': identifier, 'externalTaskId': row['id'], 'sourceRevision': row['version'],
                 'sourceChangedAt': row['updatedAt'], 'logicalItemId': row['externalId'],
                 'taskStatus': row['status'], 'actualHours': row['actualHours'],
+                'projectionId':row['externalId'],'dailyActuals':row.get('dailyActuals'),
+                'employeeId':binding_by_external.get(row['externalId'],{}).get('employeeId') or employee_by_subject.get(row.get('assigneeId')),
+                'logicalWorkId':binding_by_external.get(row['externalId'],{}).get('logicalItemId',row['externalId']),
                 'sourceRemainingHours': row.get('remainingHours'), 'remainingHours': None,
                 'isDeleted': False, 'projectionRetired': row.get('planningRetired', False),
             }, portfolio_id, project_id)
@@ -270,7 +281,7 @@ def tick():
             pub['attempts']+=1
             pub['integrationMode']=os.environ.get('INTEGRATION_MODE','real')
             try:
-                pub.update(externalReceipt=deliver(pub),status='SUCCEEDED',integrationMode=os.environ.get('INTEGRATION_MODE','real'),lastError=None)
+                pub.update(externalReceipt=deliver(pub),deliveredAt=db.now(),status='SUCCEEDED',integrationMode=os.environ.get('INTEGRATION_MODE','real'),lastError=None)
             except Exception as exc:
                 pub.update(status='FAILED' if pub['attempts']>=5 else 'PENDING',lastError=type(exc).__name__,nextAttempt=time.time()+min(2**pub['attempts'],60))
                 log.warning('publication failed id=%s attempt=%s type=%s',pub['id'],pub['attempts'],type(exc).__name__)

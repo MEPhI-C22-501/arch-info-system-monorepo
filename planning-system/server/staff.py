@@ -16,7 +16,7 @@ def today():
 
 def source(c):
     snap = db.find(c, 'hr_snapshot', SNAPSHOT_ID)
-    return snap['data']['collections'] if snap else {}
+    return snap['data'].get('collections',{}) if snap else {}
 
 
 def active(person, dt):

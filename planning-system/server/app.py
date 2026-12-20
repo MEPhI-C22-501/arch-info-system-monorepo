@@ -107,7 +107,7 @@ def readyz():
         with db.engine.connect() as c:
             expected=3
             c.execute(select(db.schema_versions).where(db.schema_versions.c.version==expected)).one()
-        return {'status':'ready','schemaVersion':expected}
+        return {'status':'ready','schemaVersion':expected,'release':os.environ.get('PLANNING_RELEASE_SHA')}
     except Exception:raise HTTPException(503,'БД или миграции недоступны') from None
 
 @app.get('/auth/config')
@@ -367,10 +367,13 @@ def dispatch(c,op,req,a,b):
             validate_new_demands(c,b['demands'],v['demands'])
             if 'R-02' not in a.roles and 'R-03' in a.roles and b['allocations']!=v['allocations']:fail(403,'Изменение назначений недоступно R-03')
             old={x['id']:x for x in v['allocations']}
+            old_demands={x['id']:x for x in v['demands']}
+            new_demands={x['id']:x for x in b['demands']}
             for x in b['allocations']:
                 prev=old.get(x['id'])
                 if not prev or any(prev.get(k)!=x.get(k) for k in ['demandId','employeeId','date','hours']):x['status']='PROPOSED'
                 elif x['status']!=prev['status']:fail(403,'Подтверждает только R-04')
+                if x['status']!='CANCELLED' and old_demands.get(x['demandId'])!=new_demands.get(x['demandId']):x['status']='PROPOSED'
             v.update(b);v['contentRevision']+=1
         if op=='submitReview':
             allowed(a,['R-02','R-03'])
@@ -398,6 +401,7 @@ def dispatch(c,op,req,a,b):
             elif len(v['decisions'])==len(v['reviewers']):v.update(status='APPROVED',dataAsOf=db.now())
         if op=='activatePlan':
             from .worker import tracker_assignees
+            from .change_management import projection
 
             allowed(a,['R-01'])
             if v['status']!='APPROVED':fail(409,'Нужна утверждённая версия')
@@ -415,6 +419,9 @@ def dispatch(c,op,req,a,b):
             pub={'id':db.uid(),'publicationId':None,'projectId':p['id'],'planVersionId':v['id'],'idempotencyKey':p['id']+':'+v['id'],
                  'plan':plan_public(v),'status':'PENDING','attempts':0,'externalReceipt':None,
                  'trackerBindings':tracker_assignees(c,v)}
+            document,bindings,counts=projection(c,v,p['portfolioId'])
+            pub.update(trackerDocument=document,synchronization=counts)
+            for binding in bindings:db.put(c,'task_binding',binding,p['portfolioId'],p['id'])
             pub['publicationId']=pub['id'];save(c,'publication',pub,a,p['portfolioId'],p['id'])
             save(c,'outbox',{'id':db.uid(),'eventType':'PlanActivated','projectId':p['id'],'planVersionId':v['id'],
                  'previousPlanVersionId':previous_version_id,'versionNumber':v['versionNumber'],
