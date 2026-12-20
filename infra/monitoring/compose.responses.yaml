@@ -1,0 +1,18 @@
+# Optional extension for a VM with the IP-based Nginx gateway.
+services:
+  http-responses:
+    build: ./responses
+    restart: unless-stopped
+    mem_limit: 64m
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging:
+      driver: local
+      options: {max-size: "2m", max-file: "2"}
+    volumes:
+      - ${HTTP_METRICS_DIR:?}:/sockets
+
+  prometheus:
+    volumes:
+      - ./responses/targets.yml:/etc/prometheus/http-targets/targets.yml:ro

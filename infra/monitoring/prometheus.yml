@@ -48,3 +48,7 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: blackbox:9115
+  - job_name: http-responses
+    file_sd_configs:
+      - files: ["/etc/prometheus/http-targets/*.yml"]
+        refresh_interval: 30s

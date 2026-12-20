@@ -23,3 +23,20 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 'Среднее время ответа {{ $labels.system }} · {{ $labels.endpoint }} превышает секунду'
+  - name: gateway
+    rules:
+      - alert: HttpResponseCollectorDown
+        expr: up{job="http-responses"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Prometheus не получает метрики HTTP-ответов'
+      - alert: HttpServerErrors
+        expr: |
+          sum by (system) (rate(arch_http_requests_total{code=~"5.."}[5m]))
+            / sum by (system) (rate(arch_http_requests_total[5m])) > 0.05
+          and sum by (system) (increase(arch_http_requests_total[5m])) >= 20
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.system }} · доля ответов 5xx превысила 5% за пять минут'
