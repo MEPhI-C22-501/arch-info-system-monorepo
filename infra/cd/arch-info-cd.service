@@ -7,6 +7,8 @@ After=network-online.target docker.service
 Type=oneshot
 WorkingDirectory=/opt/arch-info
 EnvironmentFile=/opt/arch-info/cd/activation.env
+LoadCredentialEncrypted=config.json:/etc/credstore.encrypted/arch-info-cd.ghcr
+Environment=DOCKER_CONFIG=%d BUILDX_CONFIG=/tmp/arch-info-buildx
 Environment=GIT_TERMINAL_PROMPT=0 COMPOSE_PARALLEL_LIMIT=1 COMPOSE_BAKE=false
 ExecStart=/usr/bin/python3 -I /opt/arch-info/cd/deploy.py
 UMask=0077
