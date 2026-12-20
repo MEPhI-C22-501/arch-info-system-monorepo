@@ -5848,6 +5848,41 @@ paths:
       operationId: delete_planning_projects_externalId
       tags:
       - Planning
+  /planning/projects/{externalId}/title:
+    put:
+      operationId: syncPlanningProjectTitle
+      summary: Обновить название проекта без повторной публикации плана
+      description: Доступно только planning-service. Версия относится к карточке проекта в снимке Task Tracker.
+      tags: [Planning]
+      parameters:
+      - name: externalId
+        in: path
+        required: true
+        schema: {type: string, minLength: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, version]
+              properties:
+                title: {type: string, minLength: 1, maxLength: 255}
+                version: {type: integer, minimum: 0}
+      responses:
+        '204':
+          description: Название актуально
+        '401':
+          description: Требуется токен
+        '403':
+          description: Требуется роль planning-service
+        '404':
+          description: Активная публикация проекта отсутствует
+        '409':
+          description: Карточка изменилась после получения снимка
+        '422':
+          description: Некорректное название или версия карточки
   /planning/projects/{externalId}/snapshot:
     get:
       operationId: getPlanningSnapshot
