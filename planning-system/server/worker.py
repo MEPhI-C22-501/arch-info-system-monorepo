@@ -156,7 +156,7 @@ def refresh_tracker_facts():
 
 
 def execution_row(row, logical_id, employee):
-    fields = ('type', 'title', 'parentId', 'assigneeId', 'assigneeName', 'status', 'priority',
+    fields = ('type', 'title', 'parentId', 'startDate', 'dueDate', 'assigneeId', 'assigneeName', 'status', 'priority',
               'plannedHours', 'actualHours')
     return dict({key: row.get(key) for key in fields}, workItemId=row['id'],
                 logicalItemId=logical_id, employeeId=employee)

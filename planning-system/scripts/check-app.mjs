@@ -34,7 +34,18 @@ const projectDownload=page.waitForEvent('download');await page.locator('#export-
 assert.equal((await projectDownload).suggestedFilename(),'Проекты.xlsx');
 await page.locator('#cards-reset').click();await page.locator('.project-card').first().waitFor();
 await page.screenshot({path:path.join(out,'app-portfolio.png'),fullPage:true});
-await go('resources');
+await go('structure');
+const epicId=await page.evaluate(()=>plan.items.find(x=>x.type==='EPIC').id);
+await page.locator(`[data-need="${epicId}"]`).click();
+await page.locator('#new-demand-item').waitFor();
+assert.equal(await page.locator('#new-demand-item').inputValue(),epicId);
+for (const type of ['Эпик','Релиз','Веха','Работа']) {
+ assert.ok(await page.locator('#new-demand-item option').filter({hasText:type+' ·'}).count());
+}
+const assign=page.locator('[data-assign-demand]').first();
+const demandId=await assign.getAttribute('data-assign-demand');
+await assign.click();
+assert.equal(await page.locator('#assignment-demand').inputValue(),demandId);
 await page.locator('#assignment-employee').selectOption('employees/demo-2');
 await page.locator('#assignment-hours').fill('2');await page.locator('#add-assignment').click();
 await page.waitForFunction(()=>document.querySelector('#assignment-count')?.textContent.includes(': 2'));
@@ -59,13 +70,26 @@ await go('structure');
 const workKeys=await page.evaluate(()=>Object.fromEntries(plan.items.map(x=>[x.type,x.logicalItemId])));
 const syncUrl='**/synchronization?view=execution';
 const execution=[
- {logicalItemId:workKeys.EPIC,assigneeName:'Ирина',status:'В работе',priority:'Высокий',plannedHours:8},
+ {workItemId:'epic',logicalItemId:workKeys.EPIC,assigneeName:'Ирина',status:'В работе',priority:'Высокий',plannedHours:8},
  {logicalItemId:workKeys.FEATURE,assigneeName:'Мария'}
 ];
 await page.route(syncUrl,route=>route.fulfill({json:{execution}}));
 const owner=id=>page.locator(`[data-execution="${id}"]`).first();
 await owner(workKeys.EPIC).filter({hasText:'Ирина'}).waitFor();
 assert.match(await owner(workKeys.FEATURE).innerText(),/Мария/);
+execution.push({workItemId:'extra',type:'TASK',title:'Новая задача',parentId:'epic',logicalItemId:null,
+ assigneeName:'Иван',plannedHours:3,status:'В работе',startDate:'2026-10-05',dueDate:'2026-10-06'});
+const extra=page.locator('[data-tracker-child="extra"]');
+await extra.waitFor();
+assert.match(await extra.innerText(),/Иван/);
+assert.equal(await extra.evaluate(row=>row.previousElementSibling.dataset.logical),workKeys.EPIC);
+assert.equal(await page.evaluate(()=>draft().items.some(x=>x.name==='Новая задача')),false);
+await go('gantt');
+await extra.waitFor();
+assert.match(await extra.innerText(),/Новая задача/);
+execution.pop();
+await extra.waitFor({state:'detached'});
+await go('structure');
 execution[0].assigneeName=null;
 await owner(workKeys.EPIC).filter({hasText:'Не назначен'}).waitFor();
 assert.match(await owner(workKeys.FEATURE).innerText(),/Мария/);

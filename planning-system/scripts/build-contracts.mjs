@@ -108,8 +108,9 @@ const Execution=obj({
  workItemId:str('ID карточки Task Tracker'),logicalItemId:nul(str('Устойчивый ID работы или проекта Planning')),
  parentId:nul(str('Родитель в Task Tracker')),type:str('Тип карточки'),title:nul({type:'string'}),
  assigneeId:nul({type:'string'}),assigneeName:nul({type:'string'}),employeeId:nul(str('Связанный сотрудник HR')),
- status:nul({type:'string'}),priority:nul({type:'string'}),plannedHours:nul(hours()),actualHours:nul(hours())
-});
+ status:nul({type:'string'}),priority:nul({type:'string'}),plannedHours:nul(hours()),actualHours:nul(hours()),
+ startDate:nul(day()),dueDate:nul(day())
+},['startDate','dueDate']);
 const PlanView={...Plan,properties:{...Plan.properties,execution:arr(Execution,'Текущие карточки Task Tracker без отозванных. Только для чтения.')}};
 operation('get','/api/v1/versions/{versionId}','getVersion','Прочитать версию',null,PlanView);
 operation('get','/api/v1/versions/{versionId}/hour-budget','getVersionHourBudget','Сравнить версию с текущим бюджетом проекта',null,HourBudgetComparison,'200','R-01/R-02/R-03');

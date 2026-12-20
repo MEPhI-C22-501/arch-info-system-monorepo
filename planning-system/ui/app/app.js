@@ -234,10 +234,64 @@ async function portfolioScreen(){
  }catch(e){showProblem(e)}
 }
 // Live tracker fields stay outside draft(), so editing a plan cannot publish them back.
+// Tracker-only cards are live rows. They never enter the editable or approved plan.
+function trackerChildren(version){
+ const groups=new Map(), rows=version?.execution||[];
+ const planned=new Set(version.items.map(i=>i.logicalItemId));
+ const byId=new Map(rows.map(row=>[row.workItemId,row]));
+ for(const row of rows){
+  if(!row.workItemId||row.type==='PROJECT'||row.logicalItemId)continue;
+  let parent=byId.get(row.parentId), depth=1;
+  while(parent&&parent.type!=='PROJECT'&&!planned.has(parent.logicalItemId)&&depth<=rows.length){
+   parent=byId.get(parent.parentId);depth++;
+  }
+  const key=parent&&planned.has(parent.logicalItemId)?parent.logicalItemId:null;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push({...row,depth});
+ }
+ for(const group of groups.values())group.sort((a,b)=>a.depth-b.depth||(a.title||'').localeCompare(b.title||'','ru'));
+ return groups;
+}
+const trackerType={EPIC:'Эпик',TASK:'Задача',BUG:'Ошибка',SUBTASK:'Подзадача'};
+function trackerLink(row){
+ const url=location.protocol+'//'+location.hostname+':3000/work-items/'+encodeURIComponent(row.workItemId);
+ return `<a href="${escape(url)}" target="_blank" rel="noopener">${escape(row.title||'Без названия')} ↗</a>`;
+}
+function showTrackerChildren(){
+ const body=$('structure-items');
+ if(!body)return;
+ body.querySelectorAll('[data-tracker-child]').forEach(row=>row.remove());
+ if(!hasExecution())return;
+ const groups=trackerChildren(plan);
+ for(const [key,children] of groups){
+  const anchor=key&&Array.from(body.rows).find(tr=>tr.dataset.logical===key);
+  const html=children.map(r=>`<tr data-tracker-child="${escape(r.workItemId)}">
+   <td style="padding-left:${12+16*r.depth}px">${trackerLink(r)}<small class="muted"> · Task Tracker</small></td>
+   <td>${trackerType[r.type]||escape(r.type)}</td><td>${executionMarkup([r],false)}</td>
+   <td>${escape(r.startDate||'—')}</td><td>${escape(r.dueDate||'—')}</td>
+   <td>${r.plannedHours==null?'—':hourLabel(r.plannedHours)}</td><td></td></tr>`).join('');
+  if(anchor)anchor.insertAdjacentHTML('afterend',html);else body.insertAdjacentHTML('beforeend',html);
+ }
+}
+function trackerGanttRow(r,first,last,unit){
+ const start=r.startDate&&dayNumber(r.startDate),end=r.dueDate&&dayNumber(r.dueDate);
+ const from=Math.max(start??end,first),to=Math.min(end??start,last);
+ const range=[r.startDate,r.dueDate].filter(Boolean).join(' — ')||'Нет дат';
+ const bar=(start!=null||end!=null)&&from<=to?
+  `<span class="gantt-bar" style="background:#087769;left:${(from-first)*unit}px;width:${Math.max(4,(to-from+1)*unit)}px"></span>`:
+  '<span class="muted">'+escape(range)+'</span>';
+ return `<div class="gantt-name" data-tracker-child="${escape(r.workItemId)}" style="padding-left:${12+r.depth*16}px">
+  ${trackerLink(r)}<small>Task Tracker · ${escape(executionLabel(r))} · ${r.plannedHours==null?'—':hourLabel(r.plannedHours)+' ч'}</small></div>
+  <div class="gantt-track" title="${escape(range+' · '+r.status)}">${bar}</div>`;
+}
 function executionLabel(row){
  return row.assigneeName||row.assigneeId||'Не назначен';
 }
 function executionMarkup(rows,compact){
+ // A direct epic assignment has both a container and a personal task in the tracker.
+ if(rows.some(r=>r.type==='EPIC')&&rows.some(r=>r.type==='TASK')){
+  rows=rows.filter(r=>r.type!=='TASK'||!rows.some(e=>e.type==='EPIC'&&e.assigneeId===r.assigneeId));
+ }
  if(!rows.length)return compact?'':'—';
  return rows.map(row=>{
   const name=escape(executionLabel(row));
@@ -276,7 +330,15 @@ function watchExecution(){
    if(document.hidden)return;
    const {execution}=await api('/api/v1/projects/'+encodeURIComponent(pid)+'/synchronization?view=execution');
    if(!stillOpen()||!Array.isArray(execution)||JSON.stringify(current.execution)===JSON.stringify(execution))return;
+   const changedChildren=view==='gantt'&&JSON.stringify([...trackerChildren(current)])!==JSON.stringify([...trackerChildren({...current,execution})]);
    current.execution=execution;
+   if(view==='structure')showTrackerChildren();
+   if(changedChildren){
+    const scroll=document.querySelector('.gantt-scroll')?.scrollLeft||0;
+    await ganttScreen();
+    const chart=document.querySelector('.gantt-scroll');
+    if(chart)chart.scrollLeft=scroll;
+   }
    const byWork=new Map();
    for(const row of execution){
     if(!byWork.has(row.logicalItemId))byWork.set(row.logicalItemId,[]);
@@ -289,6 +351,8 @@ function watchExecution(){
   }catch(error){
    if(stillOpen()&&[401,403,404].includes(error.status)){
     current.execution=null;
+    document.querySelectorAll('[data-tracker-child]').forEach(row=>row.remove());
+    if(view==='gantt')void ganttScreen();
     for(const slot of document.querySelectorAll('[data-execution]'))slot.textContent='';
     $('execution-table')?.replaceChildren();
    }
@@ -298,12 +362,18 @@ function watchExecution(){
  }
  executionTimer=setTimeout(update,2000);
 }
+let selectedDemandItem=null, selectedDemand=null;
 function structureScreen(){
  if(!plan&&state.projectStatus==='ARCHIVED'){$('content').innerHTML='<div class="card">'+escape(editReason())+'</div>';return;}
  if(!plan){$('content').innerHTML='<div class="card"><h2>План ещё не создан</h2>'+(hasRole('R-02','R-03')?'<button data-extra="first-plan">Создать первый план</button>':'<p>План создаёт планировщик или руководитель проекта.</p>')+'</div>';return;}
- const itemRows=plan.items.map(x=>`<tr><td><input data-item="${x.id}" data-field="name" value="${escape(x.name)}" ${editable()?'':'disabled'} aria-label="Название работы"></td><td>${escape(workTypes[x.type]||x.type)}</td>${hasExecution()?`<td>${executionSlot(x.logicalItemId)}</td>`:''}<td><input type="date" data-item="${x.id}" data-field="start" value="${x.start}" ${editable()?'':'disabled'} aria-label="Начало работы"></td><td><input type="date" data-item="${x.id}" data-field="finish" value="${x.finish}" ${editable()?'':'disabled'} aria-label="Окончание работы"></td><td><input type="number" data-item="${x.id}" data-field="plannedHours" value="${x.plannedHours}" ${editable()?'':'disabled'} min="0" step="0.01" aria-label="Плановые часы"></td><td>${editable()?`<button data-remove-item="${x.id}">Удалить</button>`:''}</td></tr>`).join('');
- $('content').innerHTML=`<div class="card"><h2>Работы проекта</h2>${draftHelp()}<label class="field">Название проекта<input id="project-name" value="${escape(state.name)}" ${editable()?'':'disabled'}></label>${projectExecution()}<div class="scroll"><table><thead><tr><th>Работа</th><th>Тип</th>${hasExecution()?'<th>Исполнитель в Task Tracker</th>':''}<th>Начало</th><th>Окончание</th><th>Часы</th><th></th></tr></thead><tbody>${itemRows}</tbody></table></div>${editable()?`<details open class="add-work"><summary>Добавить работу</summary><label class="field">Название<input id="new-item-name"></label><label class="field">Тип<select id="new-item-type">${['FEATURE','STAGE','EPIC','RELEASE','MILESTONE'].map(x=>'<option value="'+x+'">'+workTypes[x]+'</option>').join('')}</select></label><label class="field">Родитель<select id="new-item-parent"><option value="">Без родителя</option>${plan.items.filter(x=>x.type!=='MILESTONE'&&!plan.demands.some(d=>d.planItemId===x.id)).map(x=>`<option value="${x.id}">${escape(x.name)}</option>`).join('')}</select></label><div class="filter-grid"><label class="field">Начало<input id="new-item-start" type="date" value="${defaultDay(plan.horizonStart,plan.horizonEnd)}"></label><label class="field">Окончание<input id="new-item-finish" type="date" value="${plan.horizonEnd}"></label></div><button data-extra="new-item" class="primary">Добавить работу</button></details>`:''}<div class="actions">${link('demand','Далее: потребность →')}</div></div>`;
- for(const input of document.querySelectorAll('[data-item]:not([type=date])'))input.onchange=()=>command(async()=>{const d=draft();const item=d.items.find(x=>x.id===input.dataset.item);item[input.dataset.field]=input.dataset.field==='plannedHours'?Number(input.value):input.value;if(item.type==='MILESTONE'){if(['start','finish'].includes(input.dataset.field)){item.start=input.value;item.finish=input.value;}item.plannedHours=0}await saveDraft(d)});
+ const itemRows=plan.items.map(x=>`<tr data-logical="${escape(x.logicalItemId)}"><td><input data-item="${x.id}" data-field="name" value="${escape(x.name)}" ${editable()?'':'disabled'} aria-label="Название работы"></td><td>${escape(workTypes[x.type]||x.type)}</td>${hasExecution()?`<td>${executionSlot(x.logicalItemId)}</td>`:''}<td><input type="date" data-item="${x.id}" data-field="start" value="${x.start}" ${editable()?'':'disabled'} aria-label="Начало работы"></td><td><input type="date" data-item="${x.id}" data-field="finish" value="${x.finish}" ${editable()?'':'disabled'} aria-label="Окончание работы"></td><td><input type="number" data-item="${x.id}" data-field="plannedHours" value="${x.plannedHours}" ${editable()?'':'disabled'} min="0" step="0.01" aria-label="Плановые часы"></td><td>${editable()?`<button data-need="${x.id}">Потребность</button> <button data-remove-item="${x.id}">Удалить</button>`:''}</td></tr>`).join('');
+ $('content').innerHTML=`<div class="card"><h2>Работы проекта</h2>${draftHelp()}<label class="field">Название проекта<input id="project-name" value="${escape(state.name)}" ${editable()?'':'disabled'}></label>${projectExecution()}<div class="scroll"><table><thead><tr><th>Работа</th><th>Тип</th>${hasExecution()?'<th>Исполнитель в Task Tracker</th>':''}<th>Начало</th><th>Окончание</th><th>Часы</th><th></th></tr></thead><tbody id="structure-items">${itemRows}</tbody></table></div>${editable()?`<details open class="add-work"><summary>Добавить работу</summary><label class="field">Название<input id="new-item-name"></label><label class="field">Тип<select id="new-item-type">${['FEATURE','STAGE','EPIC','RELEASE','MILESTONE'].map(x=>'<option value="'+x+'">'+workTypes[x]+'</option>').join('')}</select></label><label class="field">Родитель<select id="new-item-parent"><option value="">Без родителя</option>${plan.items.filter(x=>x.type!=='MILESTONE').map(x=>`<option value="${x.id}">${escape(x.name)}</option>`).join('')}</select></label><div class="filter-grid"><label class="field">Начало<input id="new-item-start" type="date" value="${defaultDay(plan.horizonStart,plan.horizonEnd)}"></label><label class="field">Окончание<input id="new-item-finish" type="date" value="${plan.horizonEnd}"></label></div><button data-extra="new-item" class="primary">Добавить работу</button></details>`:''}<div class="actions">${link('demand','Далее: потребность →')}</div></div>`;
+ showTrackerChildren();
+ for(const button of document.querySelectorAll('[data-need]'))button.onclick=()=>{
+  selectedDemandItem=button.dataset.need;
+  location.hash='demand';
+ };
+ for(const input of document.querySelectorAll('[data-item]:not([type=date])'))input.onchange=()=>command(async()=>{const d=draft();const item=d.items.find(x=>x.id===input.dataset.item);item[input.dataset.field]=input.dataset.field==='plannedHours'?Number(input.value):input.value;await saveDraft(d)});
  $('project-name').onchange=e=>command(()=>api('/api/v1/projects/'+projectId,'PATCH',{name:e.target.value.trim(),goal:state.goal||'Планирование проекта'},state.projectRevision));
  $('content').insertAdjacentHTML('beforeend',dependencyForm());
  for(const field of document.querySelectorAll('[data-item][type=date]'))field.onchange=()=>{
@@ -321,9 +391,6 @@ function structureScreen(){
 const originalBind=bindFields;
 bindFields=function(){
  originalBind();if(screen==='portfolio')void portfolioScreen();if(screen==='structure')structureScreen();
- if(screen==='demand' && plan && !plan.demands.length){
-  $('content').innerHTML=`<div class="card"><h2>Потребность</h2><p>Выберите листовую работу и задайте роль, грейд и часы.</p><label class="field">Работа<select id="new-demand-item">${plan.items.filter(x=>x.type!=='MILESTONE'&&!plan.items.some(i=>i.parentItemId===x.id)).map(x=>`<option value="${x.id}">${escape(x.name)}</option>`).join('')}</select></label><label class="field">Специализация<select id="new-demand-role" disabled><option>Загрузка…</option></select></label><label class="field">Грейд<select id="new-demand-grade" disabled><option>Загрузка…</option></select></label><label class="field">Часы<input id="new-demand-hours" type="number" min="0" step="0.01" value="6"></label><button data-extra="new-demand">Добавить потребность</button></div>`;
- }
  if(screen==='resources' && plan && !plan.allocations.length)$('content').insertAdjacentHTML('beforeend','<div class="card"><p>Назначить сотрудника на первую потребность</p><label class="field">HR resource name<input id="new-allocation-employee" value="employees/demo-1"></label><button data-extra="new-allocation">Создать назначение</button></div>');
  if(screen==='forecast'&&state.versionId&&state.projectStatus!=='ARCHIVED'&&hasRole('R-02','R-03')){
   const inputs=state.forecastInputs||{},canWriteCost=state.identity?.scopes.includes('cost.write');
@@ -363,12 +430,11 @@ document.addEventListener('click',e=>{
    if(!start||!finish||start>finish)throw Error('Укажите обе даты. Начало работы не может быть позже окончания.');
    const left=parent?.start||d.horizonStart,right=parent?.finish||d.horizonEnd;
    if(start<left||finish>right)throw Error('Выберите даты от '+left+' до '+right+' или расширьте '+(parent?'период родительской работы.':'горизонт планирования.'));
-   if(parent&&d.demands.some(x=>x.planItemId===parent.id))throw Error('Перед декомпозицией перенесите потребность родителя на листовые работы.');
    d.items.push({id:crypto.randomUUID(),logicalItemId:crypto.randomUUID(),parentItemId:parentId,type,name:$('new-item-name').value.trim(),start:type==='MILESTONE'?finish:start,finish,plannedHours:0});await saveDraft(d);
   }
   if(extra.dataset.extra==='new-demand'){
    if(!$('new-demand-hours').value||!$('new-demand-hours').checkValidity())throw Error('Укажите неотрицательное число часов с точностью до сотых, например 3,25.');
-   const d=draft(),item=d.items.find(x=>x.id===$('new-demand-item').value);if(!item)throw Error('Добавьте листовую работу');
+   const d=draft(),item=d.items.find(x=>x.id===$('new-demand-item').value);if(!item)throw Error('Добавьте работу в декомпозиции');
    const h=Number($('new-demand-hours').value);d.demands.push({id:crypto.randomUUID(),planItemId:item.id,roleCode:$('new-demand-role').value.trim(),gradeCode:$('new-demand-grade').value.trim(),periodStart:item.start,periodEnd:item.finish,hours:h});syncWorkHours(d);await saveDraft(d);
   }
   if(extra.dataset.extra==='new-allocation'){
@@ -494,6 +560,12 @@ async function assignmentScreen(){
   document.querySelectorAll('[data-assignment-employee]').forEach(select=>select.onchange=()=>editAssignment(select.dataset.assignmentEmployee,{employeeId:select.value}));
   document.querySelectorAll('[data-cancel-assignment]').forEach(button=>button.onclick=()=>editAssignment(button.dataset.cancelAssignment,{status:'CANCELLED'}));
   if($('assignment-demand'))$('assignment-demand').onchange=()=>{const demand=resource.demands.find(d=>d.id===$('assignment-demand').value);$('assignment-date').value=defaultDay(demand.periodStart,demand.periodEnd);$('assignment-date').min=demand.periodStart;$('assignment-date').max=demand.periodEnd;$('assignment-hours').value=demand.hours;};
+  if(selectedDemand&&$('assignment-demand')&&resource.demands.some(d=>d.id===selectedDemand)){
+   $('assignment-demand').value=selectedDemand;
+   $('assignment-demand').dispatchEvent(new Event('change'));
+   $('assignment-employee').focus();
+  }
+  selectedDemand=null;
   if($('add-assignment'))$('add-assignment').onclick=()=>void command(async()=>{
    const date=$('assignment-date'),hours=$('assignment-hours');
    if(!date.value||!date.checkValidity())throw Error('Выберите дату назначения от '+date.min+' до '+date.max+'.');
@@ -517,9 +589,18 @@ async function assignmentScreen(){
 }
 function demandScreen(){
  if(!plan){$('content').innerHTML='<div class="card">Сначала создайте план в разделе «Декомпозиция».</div>';return;}
- const works=Object.fromEntries(plan.items.map(x=>[x.id,x.name]));
- const leaves=plan.items.filter(x=>x.type!=='MILESTONE'&&!plan.items.some(i=>i.parentItemId===x.id));
- $('content').innerHTML=`<div class="card"><h2>Потребность по работам</h2>${draftHelp()}<p class="muted">Выберите, какие специалисты нужны на каждую конечную работу и сколько часов потребуется. Одной работе можно добавить несколько специализаций.</p><div class="scroll"><table><thead><tr><th>Работа</th><th>Специализация</th><th>Грейд</th><th>Период</th><th>Часы</th></tr></thead><tbody>${plan.demands.map(d=>`<tr><td>${escape(works[d.planItemId])}</td><td>${escape(choiceName('specialties',d.roleCode))}</td><td>${escape(choiceName('grades',d.gradeCode))}</td><td>${d.periodStart} — ${d.periodEnd}</td><td><input data-demand-hours="${d.id}" aria-label="Часы потребности ${escape(works[d.planItemId])}" type="number" min="0" step="0.01" value="${d.hours}" ${editable()?'':'disabled'}></td></tr>`).join('')||'<tr><td colspan="5">Потребность ещё не задана</td></tr>'}</tbody></table></div></div>${editable()?`<div class="card"><h2>Добавить потребность на работу</h2><div class="filter-grid"><label class="field">Работа<select id="new-demand-item">${leaves.map(x=>`<option value="${x.id}">${escape(x.name)}</option>`).join('')}</select></label><label class="field">Специализация<select id="new-demand-role" disabled><option>Загрузка…</option></select></label><label class="field">Грейд<select id="new-demand-grade" disabled><option>Загрузка…</option></select></label><label class="field">Часы<input id="new-demand-hours" type="number" min="0" step="0.01" value="6"></label></div><button data-extra="new-demand" class="primary" ${leaves.length?'':'disabled'}>Добавить потребность</button></div>`:''}`;
+ const works=Object.fromEntries(plan.items.map(x=>[x.id,workTypes[x.type]+' · '+x.name]));
+
+ $('content').innerHTML=`<div class="card"><h2>Потребность по работам</h2>${draftHelp()}<p class="muted">Назначения доступны для всех типов работ. У родительской работы укажите только её собственные часы. Часы дочерних работ добавятся автоматически.</p><div class="scroll"><table><thead><tr><th>Работа</th><th>Специализация</th><th>Грейд</th><th>Период</th><th>Часы</th></tr></thead><tbody>${plan.demands.map(d=>`<tr><td>${escape(works[d.planItemId])}</td><td>${escape(choiceName('specialties',d.roleCode))}</td><td>${escape(choiceName('grades',d.gradeCode))}</td><td>${d.periodStart} — ${d.periodEnd}</td><td><input data-demand-hours="${d.id}" aria-label="Часы потребности ${escape(works[d.planItemId])}" type="number" min="0" step="0.01" value="${d.hours}" ${editable()?'':'disabled'}>${editable()?` <button data-assign-demand="${d.id}">Назначить</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5">Потребность ещё не задана</td></tr>'}</tbody></table></div></div>${editable()?`<div class="card"><h2>Добавить потребность на работу</h2><div class="filter-grid"><label class="field">Работа<select id="new-demand-item">${plan.items.map(x=>`<option value="${x.id}">${workTypes[x.type]} · ${escape(x.name)}</option>`).join('')}</select></label><label class="field">Специализация<select id="new-demand-role" disabled><option>Загрузка…</option></select></label><label class="field">Грейд<select id="new-demand-grade" disabled><option>Загрузка…</option></select></label><label class="field">Часы<input id="new-demand-hours" type="number" min="0" step="0.01" value="6"></label></div><button data-extra="new-demand" class="primary" ${plan.items.length?'':'disabled'}>Добавить потребность</button></div>`:''}`;
+ if(selectedDemandItem&&$('new-demand-item')&&plan.items.some(x=>x.id===selectedDemandItem)){
+  $('new-demand-item').value=selectedDemandItem;
+  $('new-demand-item').focus();
+ }
+ selectedDemandItem=null;
+ for(const button of document.querySelectorAll('[data-assign-demand]'))button.onclick=()=>{
+  selectedDemand=button.dataset.assignDemand;
+  location.hash='resources';
+ };
  document.querySelectorAll('[data-demand-hours]').forEach(input=>input.onchange=()=>void command(async()=>{const d=draft();const demand=d.demands.find(x=>x.id===input.dataset.demandHours);demand.hours=Number(input.value);syncWorkHours(d);await saveDraft(d);}));
 }
 const bindBeforeCards=bindFields;
@@ -534,7 +615,7 @@ let planningChoices=null,contextRequest=0,ganttZoom='week',ganttPixels=null,sele
 const choiceName=(kind,id)=>planningChoices?.[kind]?.find(x=>x.id===id)?.name||id;
 const draftHelp=()=>editable()?'<p class="muted">Изменения в таблице сохраняются после выхода из поля.</p>':'<div class="action-hint">'+escape(editReason())+'</div>';
 function syncWorkHours(d){
- const total=id=>{const children=d.items.filter(x=>x.parentItemId===id);const item=d.items.find(x=>x.id===id);item.plannedHours=item.type==='MILESTONE'?0:children.length?children.reduce((n,x)=>n+total(x.id),0):d.demands.filter(x=>x.planItemId===id).reduce((n,x)=>n+x.hours,0);return item.plannedHours;};
+ const total=id=>{const children=d.items.filter(x=>x.parentItemId===id);const item=d.items.find(x=>x.id===id);item.plannedHours=children.reduce((n,x)=>n+total(x.id),0)+d.demands.filter(x=>x.planItemId===id).reduce((n,x)=>n+x.hours,0);return item.plannedHours;};
  d.items.filter(x=>!x.parentItemId).forEach(x=>total(x.id));
 }
 async function fillPlanningChoices(){
@@ -589,8 +670,12 @@ async function ganttScreen(){
  $('content').innerHTML='<div class="card">Загрузка сроков проекта…</div>';
  try{
   const v=plan??await api('/api/v1/project-timeline?projectId='+encodeURIComponent(pid));if(screen!=='gantt'||pid!==projectId)return;
-  if(!v.items.length){$('content').innerHTML='<div class="card empty"><h2>Работ пока нет</h2><p>Добавьте работы и их даты в декомпозиции — они появятся здесь автоматически.</p>'+link('structure','Добавить работы →')+'</div>';return;}
-  const ordered=[];const visit=(parent,depth)=>v.items.filter(x=>x.parentItemId===parent).forEach(x=>{ordered.push({...x,depth});visit(x.id,depth+1)});visit(null,0);
+  const extras=trackerChildren(v);
+  if(!v.items.length&&!extras.size){$('content').innerHTML='<div class="card empty"><h2>Работ пока нет</h2><p>Добавьте работы и их даты в декомпозиции — они появятся здесь автоматически.</p>'+link('structure','Добавить работы →')+'</div>';return;}
+  const ordered=[];const visit=(parent,depth)=>v.items.filter(x=>x.parentItemId===parent).forEach(x=>{ordered.push({...x,depth});
+   for(const row of extras.get(x.logicalItemId)||[])ordered.push({tracker:{...row,depth:row.depth+depth}});
+   visit(x.id,depth+1)});visit(null,0);
+  for(const row of extras.get(null)||[])ordered.push({tracker:row});
   const first=dayNumber(v.horizonStart),last=dayNumber(v.horizonEnd),days=last-first+1;
   const px=ganttPixels??(ganttZoom==='day'?42:ganttZoom==='week'?16:4),width=Math.max(600,days*px),unit=width/days;
   const x=day=>(day-first)*unit;const labels=[];
@@ -601,7 +686,7 @@ async function ganttScreen(){
   const rowY=id=>ordered.findIndex(i=>i.id===id)*48+24;
   const arrows=v.dependencies.map(dep=>{const a=ordered.find(i=>i.id===dep.predecessorId),b=ordered.find(i=>i.id===dep.successorId);if(!a||!b)return '';const ax=x(dayNumber(a.finish)+1),bx=x(dayNumber(b.start)),ay=rowY(a.id),by=rowY(b.id);return `<path d="M ${ax} ${ay} H ${ax+8} V ${by} H ${bx}" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"><title>${escape(a.name+' → '+b.name+'; задержка '+dep.lagWorkingDays+' раб. дн.')}</title></path>`;}).join('');
   const chosen=ordered.find(i=>i.id===selectedWork);
-  $('content').innerHTML=`<div class="card"><div class="section-heading"><div><h2>Сроки работ · ${escape(state.name)}</h2>${projectExecution()}<p class="muted">${shortDate(isoDay(first))} — ${shortDate(isoDay(last))} · ${ordered.length} элементов. ${editable()?'Для переноса перетащите полосу, для изменения длительности потяните за край.':'Нажмите на полосу, чтобы посмотреть даты работы.'}</p></div><label class="field">Масштаб<select id="gantt-zoom"><option value="day">Дни</option><option value="week">Недели</option><option value="month">Месяцы</option></select></label></div><label class="field gantt-range">Масштаб: ${px} пикс./день<input id="gantt-scale-slider" type="range" min="4" max="64" step="1" value="${px}"></label><p class="gantt-legend">Синяя полоса — работа · тёмная — группа работ · ◆ — веха · стрелка — зависимость «окончание → начало»</p><div class="scroll gantt-scroll" tabindex="0" aria-label="Диаграмма сроков с горизонтальной прокруткой"><div class="live-gantt" style="width:${260+width}px"><div class="gantt-heading">Работа</div><div class="gantt-scale" style="width:${width}px">${labels.join('')}</div>${ordered.map(i=>`<div class="gantt-name" style="padding-left:${12+i.depth*16}px" title="${escape(i.name)}">${escape(i.name)}<small>${executionSlot(i.logicalItemId,true)}<span>${workTypes[i.type]} · ${i.plannedHours} ч</span></small></div><div class="gantt-track" style="width:${width}px"><button class="gantt-bar ${i.type==='MILESTONE'?'milestone':ordered.some(c=>c.parentItemId===i.id)?'summary-bar':''}" data-gantt-work="${escape(i.id)}" style="left:${x(dayNumber(i.start))}px;width:${i.type==='MILESTONE'?Math.min(24,unit):Math.max(4,(dayNumber(i.finish)-dayNumber(i.start)+1)*unit)}px" aria-label="${escape(i.name)}: ${i.start} — ${i.finish}" title="${escape(i.name)} · ${i.start} — ${i.finish}">${editable()&&i.type!=='MILESTONE'?'<span class="gantt-handle left" data-resize="start" aria-hidden="true"></span>':''}<span class="gantt-bar-text">${i.type==='MILESTONE'?'◆':escape(i.name)}</span>${editable()&&i.type!=='MILESTONE'?'<span class="gantt-handle right" data-resize="finish" aria-hidden="true"></span>':''}</button></div>`).join('')}<svg class="gantt-links" width="${width}" height="${ordered.length*48}" style="left:260px"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#64748b"/></marker></defs>${arrows}</svg></div></div><label class="field gantt-range">Прокрутка по времени<input id="gantt-scroll-slider" type="range" min="0" max="1000" value="0"></label><p class="muted">${editable()?'До сохранения вы увидите все изменения. Зависимые работы, периоды потребностей и даты назначений сдвигаются вместе; назначения требуют нового подтверждения ресурсов.':'Просмотр сроков без редактирования.'}</p><div id="gantt-drag-status" role="status" aria-live="polite"></div></div>${chosen?`<div class="card"><h2>${escape(chosen.name)}</h2>${hasExecution()?`<p>Исполнитель в Task Tracker · ${executionSlot(chosen.logicalItemId)}</p>`:''}<p>${workTypes[chosen.type]} · ${chosen.plannedHours} ч · ${chosen.start} — ${chosen.finish}</p>${editable()?`<div class="filter-grid"><label class="field">Начало<input id="gantt-start" type="date" value="${chosen.start}"></label><label class="field">Окончание<input id="gantt-finish" type="date" value="${chosen.finish}"></label></div><button class="primary" id="gantt-save">Проверить перенос</button><p class="muted">Сохранение синхронизирует декомпозицию, потребности, назначения и зависимые работы. Доступность сотрудников не переносится: её нужно подтвердить на новые даты.</p>`:draftHelp()}</div>`:''}`;
+  $('content').innerHTML=`<div class="card"><div class="section-heading"><div><h2>Сроки работ · ${escape(state.name)}</h2>${projectExecution()}<p class="muted">${shortDate(isoDay(first))} — ${shortDate(isoDay(last))} · ${ordered.length} элементов. ${editable()?'Для переноса перетащите полосу, для изменения длительности потяните за край.':'Нажмите на полосу, чтобы посмотреть даты работы.'}</p></div><label class="field">Масштаб<select id="gantt-zoom"><option value="day">Дни</option><option value="week">Недели</option><option value="month">Месяцы</option></select></label></div><label class="field gantt-range">Масштаб: ${px} пикс./день<input id="gantt-scale-slider" type="range" min="4" max="64" step="1" value="${px}"></label><p class="gantt-legend">Синяя полоса — работа · зелёная — задача Task Tracker · тёмная — группа работ · ◆ — веха · стрелка — зависимость «окончание → начало»</p><div class="scroll gantt-scroll" tabindex="0" aria-label="Диаграмма сроков с горизонтальной прокруткой"><div class="live-gantt" style="width:${260+width}px"><div class="gantt-heading">Работа</div><div class="gantt-scale" style="width:${width}px">${labels.join('')}</div>${ordered.map(i=>i.tracker?trackerGanttRow(i.tracker,first,last,unit):`<div class="gantt-name" style="padding-left:${12+i.depth*16}px" title="${escape(i.name)}">${escape(i.name)}<small>${executionSlot(i.logicalItemId,true)}<span>${workTypes[i.type]} · ${i.plannedHours} ч</span></small></div><div class="gantt-track" style="width:${width}px"><button class="gantt-bar ${i.type==='MILESTONE'?'milestone':ordered.some(c=>c.parentItemId===i.id)?'summary-bar':''}" data-gantt-work="${escape(i.id)}" style="left:${x(dayNumber(i.start))}px;width:${i.type==='MILESTONE'?Math.min(24,unit):Math.max(4,(dayNumber(i.finish)-dayNumber(i.start)+1)*unit)}px" aria-label="${escape(i.name)}: ${i.start} — ${i.finish}" title="${escape(i.name)} · ${i.start} — ${i.finish}">${editable()&&i.type!=='MILESTONE'?'<span class="gantt-handle left" data-resize="start" aria-hidden="true"></span>':''}<span class="gantt-bar-text">${i.type==='MILESTONE'?'◆':escape(i.name)}</span>${editable()&&i.type!=='MILESTONE'?'<span class="gantt-handle right" data-resize="finish" aria-hidden="true"></span>':''}</button></div>`).join('')}<svg class="gantt-links" width="${width}" height="${ordered.length*48}" style="left:260px"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#64748b"/></marker></defs>${arrows}</svg></div></div><label class="field gantt-range">Прокрутка по времени<input id="gantt-scroll-slider" type="range" min="0" max="1000" value="0"></label><p class="muted">${editable()?'До сохранения вы увидите все изменения. Зависимые работы, периоды потребностей и даты назначений сдвигаются вместе; назначения требуют нового подтверждения ресурсов.':'Просмотр сроков без редактирования.'}</p><div id="gantt-drag-status" role="status" aria-live="polite"></div></div>${chosen?`<div class="card"><h2>${escape(chosen.name)}</h2>${hasExecution()?`<p>Исполнитель в Task Tracker · ${executionSlot(chosen.logicalItemId)}</p>`:''}<p>${workTypes[chosen.type]} · ${chosen.plannedHours} ч · ${chosen.start} — ${chosen.finish}</p>${editable()?`<div class="filter-grid"><label class="field">Начало<input id="gantt-start" type="date" value="${chosen.start}"></label><label class="field">Окончание<input id="gantt-finish" type="date" value="${chosen.finish}"></label></div><button class="primary" id="gantt-save">Проверить перенос</button><p class="muted">Сохранение синхронизирует декомпозицию, потребности, назначения и зависимые работы. Доступность сотрудников не переносится: её нужно подтвердить на новые даты.</p>`:draftHelp()}</div>`:''}`;
   $('gantt-zoom').value=ganttZoom;$('gantt-zoom').onchange=e=>{ganttZoom=e.target.value;ganttPixels=null;void ganttScreen()};
   $('gantt-scale-slider').onchange=e=>{ganttPixels=Number(e.target.value);void ganttScreen()};
   const scroll=document.querySelector('.gantt-scroll'),slider=$('gantt-scroll-slider');

@@ -49,13 +49,15 @@ def version_diff(base,v):
 
 
 def tracker_groups(plan):
-    """Keep the plan intact while giving every feature a parent in Task Tracker."""
+    """Keep parent allocations separate from their children's work."""
     items = {item['id']: item for item in plan['items']}
+    assigned = {x['demandId'] for x in plan['allocations'] if x['status'] != 'CANCELLED'}
+    allocated = {d['planItemId'] for d in plan['demands'] if d['id'] in assigned}
     groups = defaultdict(list)
     for work in items.values():
-        if work['type'] != 'FEATURE':
+        if work['type'] != 'FEATURE' and work['id'] not in allocated:
             continue
-        parent = items.get(work['parentItemId'])
+        parent = work if work['type'] == 'EPIC' else items.get(work['parentItemId'])
         while parent and parent['type'] != 'EPIC':
             parent = items.get(parent['parentItemId'])
         groups[parent['id'] if parent else None].append(work)
@@ -90,15 +92,20 @@ def projection(c,v,portfolio):
         poll=db.find(c,'tracker_poll',pid)
         fresh=poll and (datetime.now(timezone.utc)-datetime.fromisoformat(poll['data']['readAt'].replace('Z','+00:00'))).total_seconds()<=120
         if not fresh:fail(409,'Перед заменой исполнителя дождитесь свежего факта Task Tracker (не старше 2 минут)')
+    from .hour_budget import direct_hours
+    own_hours = direct_hours(v)
+    parents = {item['parentItemId'] for item in v['items']}
     epics=[];relations=[]
     for epic, works in tracker_groups(v):
         tasks=[]
+        epic_owners = set()
         for work in works:
             grouped=defaultdict(list)
             for x in v['allocations']:
                 if x['status']!='CANCELLED' and demands[x['demandId']]['planItemId']==work['id']:grouped[x['employeeId']].append(x)
             if not grouped:
-                tasks.append(dict(externalId=work['logicalItemId'],title=work['name'],startDate=work['start'],dueDate=work['finish'],plannedHours=work['plannedHours']));continue
+                estimate = float(own_hours[work['id']]) if work['id'] in parents else work['plannedHours']
+                tasks.append(dict(externalId=work['logicalItemId'],title=work['name'],startDate=work['start'],dueDate=work['finish'],plannedHours=estimate));continue
             removed=sum((Decimal(str(facts.get(b['externalId'],{}).get('actualHours',0))) for b in bindings.values() if b['logicalItemId']==work['logicalItemId'] and b['employeeId'] not in grouped),Decimal(0))
             assigned=sum((Decimal(str(x['hours'])) for rows in grouped.values() for x in rows),Decimal(0))
             amounts={e:sum((Decimal(str(x['hours'])) for x in rows),Decimal(0)) for e,rows in grouped.items()}
@@ -129,13 +136,18 @@ def projection(c,v,portfolio):
                 if not subject and os.getenv('AUTH_MODE')=='demo' and employee.startswith('employees/demo-'):
                     subject=str(uuid5(NAMESPACE_URL,employee))
                 if not subject:fail(422,'У исполнителя '+employee+' нет учётной записи Task Tracker')
+                if work['type'] == 'EPIC':
+                    epic_owners.add(subject)
                 binding['absorbedActualHours']=float(offsets[employee])
                 share=amounts[employee]-offsets[employee]
                 task=dict(externalId=binding['externalId'],title=work['name'],startDate=min(x['date'] for x in rows),dueDate=max(x['date'] for x in rows),plannedHours=float(share),assigneeId=subject)
                 if 'description' in work:task['description']=work['description']
                 if len(grouped)>1:task['title']+=' — '+people.get(employee,{}).get('displayName',employee)
                 tasks.append(task)
-        epics.append(dict(externalId=epic['logicalItemId'],title=epic['name'],startDate=epic['start'],dueDate=epic['finish'],tasks=tasks))
+        container = dict(externalId=epic['logicalItemId'],title=epic['name'],startDate=epic['start'],dueDate=epic['finish'],tasks=tasks)
+        if len(epic_owners) == 1:
+            container['assigneeId'] = next(iter(epic_owners))
+        epics.append(container)
     project_name = db.find(c, 'project', pid)['data']['name']
     document=dict(version=v['versionNumber'],title=project_name,startDate=v['horizonStart'],dueDate=v['horizonEnd'],epics=epics)
     prior={}

@@ -121,6 +121,35 @@ def test_standalone_feature_keeps_its_assignment_and_stable_tracker_parent(clien
         assert feature['parentItemId'] is None
 
 
+def test_parent_and_milestone_assignments_keep_own_hours_and_employees(client):
+    v = call(client, 'GET', f'versions/{VID}')
+    data = draft(v)
+    stage = dict(data['items'][0], id=str(uuid4()), logicalItemId=str(uuid4()), type='STAGE',
+                 name='Stage', parentItemId=stable('release'))
+    data['items'].append(stage)
+    for item in data['items']:
+        if item['type'] == 'FEATURE':
+            continue
+        demand = dict(data['demands'][0], id=str(uuid4()), planItemId=item['id'],
+                      periodStart=item['start'], periodEnd=item['finish'], hours=1)
+        data['demands'].append(demand)
+        data['allocations'].append(dict(data['allocations'][0], id=str(uuid4()), demandId=demand['id'],
+                                        date=item['start'], employeeId='employees/demo-2', hours=1))
+    saved = call(client, 'PUT', f'versions/{VID}/draft', data, revision=v['revision'])
+    assert {i['type']: i['plannedHours'] for i in saved['items']} == {
+        'RELEASE': 10, 'STAGE': 1, 'EPIC': 7, 'FEATURE': 6, 'MILESTONE': 1}
+    assert call(client, 'GET', f'versions/{VID}/hour-budget')['plannedHours'] == 10
+    activate(client)
+    with db.engine.connect() as c:
+        doc = db.all_rows(c, 'publication', project=PID)[0]['data']['trackerDocument']
+    tasks = [task for epic in doc['epics'] for task in epic['tasks']]
+    assert len(tasks) == 5 and sum(task['plannedHours'] for task in tasks) == 10
+    epic = next(e for e in doc['epics'] if e['externalId'] == stable('logical-epic'))
+    assert epic['assigneeId'] != next(t['assigneeId'] for t in tasks if t['title'] == 'Интерфейс')
+    milestone = next(t for t in tasks if t['title'] == 'Приёмка')
+    assert milestone['startDate'] == milestone['dueDate'] == '2026-10-09'
+
+
 def test_tracker_project_keeps_project_name_across_plan_versions(client):
     project = call(client, 'GET', f'projects/{PID}')
     first = activate(client)

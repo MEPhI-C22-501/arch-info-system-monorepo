@@ -44,20 +44,19 @@ def summary_version(project, versions):
     return active.get(project['activePlanVersionId']) or latest.get(project['id'])
 
 
-def leaf_hours(plan):
-    parents = {item['parentItemId'] for item in plan['items'] if item['parentItemId']}
-    leaves = {item['id']: item for item in plan['items']
-              if item['id'] not in parents and item['type'] != 'MILESTONE'}
+def direct_hours(plan):
+    items = {item['id']: item for item in plan['items']}
     totals = defaultdict(Decimal)
     for demand in plan['demands']:
-        item = leaves.get(demand['planItemId'])
+        item = items.get(demand['planItemId'])
         if item and item['start'] <= demand['periodStart'] <= demand['periodEnd'] <= item['finish']:
             totals[item['id']] += hours(demand['hours'])
     return totals
 
 
 def recalculate_items(plan):
-    totals = leaf_hours(plan)
+    direct = direct_hours(plan)
+    totals = {}
     children = defaultdict(list)
     for item in plan['items']:
         if item['parentItemId']:
@@ -65,7 +64,7 @@ def recalculate_items(plan):
 
     def total(identifier):
         if identifier not in totals:
-            totals[identifier] = sum((total(child) for child in children[identifier]), Decimal(0))
+            totals[identifier] = sum((total(child) for child in children[identifier]), direct[identifier])
         return totals[identifier]
 
     for item in plan['items']:
@@ -75,7 +74,7 @@ def recalculate_items(plan):
 def comparison(project, plan):
     cents = project.get('hourBudgetCents')
     budget = None if cents is None else Decimal(cents) / 100
-    planned = None if plan is None else sum(leaf_hours(plan).values(), Decimal(0))
+    planned = None if plan is None else sum(direct_hours(plan).values(), Decimal(0))
     result = {
         'projectId': project['id'], 'projectRevision': project['revision'],
         'planVersionId': plan['id'] if plan else None,

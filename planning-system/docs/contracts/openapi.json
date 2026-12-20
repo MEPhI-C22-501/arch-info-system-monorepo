@@ -3731,6 +3731,30 @@
                             "examples": [
                               null
                             ]
+                          },
+                          "startDate": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "description": "Включительная календарная дата",
+                            "examples": [
+                              null
+                            ],
+                            "format": "date"
+                          },
+                          "dueDate": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "description": "Включительная календарная дата",
+                            "examples": [
+                              null
+                            ],
+                            "format": "date"
                           }
                         },
                         "required": [

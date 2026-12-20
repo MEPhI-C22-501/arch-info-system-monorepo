@@ -23,7 +23,7 @@ def validate_draft(d):
     tree={}; fs={}
     for i in items.values():
         if not d['horizonStart'] <= i['start'] <= i['finish'] <= d['horizonEnd']:fail(422,'Элемент вне горизонта')
-        if i['type']=='MILESTONE' and (i['start']!=i['finish'] or i['plannedHours']!=0):fail(422,'Веха имеет одну дату и ноль часов')
+        if i['type']=='MILESTONE' and i['start']!=i['finish']:fail(422,'Веха имеет одну дату')
         if i['parentItemId']:
             if i['parentItemId'] not in items:fail(422,'Родитель из другой версии')
             parent=items[i['parentItemId']]
@@ -43,7 +43,7 @@ def validate_draft(d):
     if len(demands)!=len(d['demands']):fail(422,'Дубли потребностей')
     for v in demands.values():
         i=items.get(v['planItemId'])
-        if not i or i['id'] in tree or i['type']=='MILESTONE':fail(422,'Потребность задаётся листу этой версии')
+        if not i:fail(422,'Работа не найдена в этой версии')
         if not i['start']<=v['periodStart']<=v['periodEnd']<=i['finish']:fail(422,'Потребность вне дат работы')
     if len({a['id'] for a in d['allocations']})!=len(d['allocations']):fail(422,'Дубли назначений')
     for a in d['allocations']:

@@ -211,6 +211,7 @@ def test_live_owners_follow_logical_work_without_rewriting_plans(client):
     epic = card('EPIC', stable('logical-epic'), 'irina', 'Ирина', project['id'])
     child = card('TASK', binding['externalId'], 'maria', 'Мария', epic['id'])
     local = card('BUG', None, None, None, epic['id'])
+    local.update(startDate='2026-12-23', dueDate='2026-12-24')
     rows = [project, epic, child, local]
 
     def refresh():
@@ -231,6 +232,8 @@ def test_live_owners_follow_logical_work_without_rewriting_plans(client):
     assert snapshot[child['id']]['logicalItemId'] == feature
     assert snapshot[child['id']]['employeeId'] == 'employees/2'
     assert snapshot[local['id']]['logicalItemId'] is None
+    assert snapshot[local['id']]['startDate'] == local['startDate']
+    assert snapshot[local['id']]['dueDate'] == local['dueDate']
     assert snapshot[local['id']]['assigneeId'] is None
     epic.update(version=3, assigneeName=None, assigneeId=None, plannedHours=8, priority='Низкий', status='Готово')
     latest = refresh()
