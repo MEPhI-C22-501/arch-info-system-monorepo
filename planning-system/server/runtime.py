@@ -8,8 +8,8 @@ from fastapi.responses import JSONResponse
 from contextlib import contextmanager
 from sqlalchemy import select
 from . import storage as db
-from .auth import actor, DEMO_PROJECT, DEMO_PORTFOLIO
-from .domain import fail, hours, check_resources
+from .auth import actor, DEMO_PROJECT
+from .domain import fail, hours, check_resources, forecast_amounts
 
 
 def register(app):
@@ -32,7 +32,7 @@ def register(app):
                 return
             def complete(body,portfolio,project_id=None,status=200):
                 c.execute(db.requests.insert().values(id=request_id,fingerprint=fingerprint,status=status,body=body,portfolio_id=portfolio,project_id=project_id))
-                c.execute(db.audit.insert().values(id=db.uid(),subject=a.subject,project_id=project_id,action=req.scope['route'].path,occurred_at=db.now(),details={'correlationId':req.state.correlation,'path':req.url.path}))
+                c.execute(db.audit.insert().values(id=db.uid(),subject=a.subject,project_id=project_id,action=req.scope['route'].path,occurred_at=db.now(),details={'effectiveRole':getattr(req.state,'effective_role',None),'correlationId':req.state.correlation,'path':req.url.path}))
                 return body
             yield c,None,complete
 
@@ -44,7 +44,7 @@ def register(app):
         allowed(a, ['R-01','R-02','R-03','R-04','R-05','R-06'])
         with db.engine.begin() as c:
             name = person_name(c,a.subject,not hr_required())
-        return {'displayName':name,'subject':a.subject,'roles':sorted(a.roles),'portfolios':sorted(a.portfolios),'projects':sorted(a.projects),'scopes':sorted(a.scopes)}
+        return {'superadmin':a.superadmin,'displayName':name,'subject':a.subject,'roles':sorted(a.roles),'portfolios':sorted(a.portfolios),'projects':sorted(a.projects),'scopes':sorted(a.scopes)}
 
     @app.get('/api/v1/workspace')
     def workspace(req:Request):
@@ -70,18 +70,27 @@ def register(app):
                 return {'projectId':pid,'name':'Журнал обмена','role':'R-06','status':'ACTIVE','version':0,'publication':pubs[-1]['status'] if pubs else 'PENDING',
                         'publicationId':pubs[-1]['id'] if pubs else None,'baseline':{'version':0} if pubs else None,'events':events,'attachment':False}
             allowed(a,['R-01','R-02','R-03','R-04'])
-            plans=[r['data'] for r in db.all_rows(c,'plan',project=pid)]
+            plans=[r['data'] for r in db.all_rows(c,'plan',project=pid) if not r['data'].get('discarded')]
             v=max(plans,key=lambda x:x['versionNumber']) if plans else None
             av=[r['data'] for r in db.all_rows(c,'availability',p['portfolioId']) if a.roles & {'R-01','R-02','R-03'} or r['data']['employeeId'] in a.employees]
             base=db.find(c,'plan',p['activePlanVersionId']) if p['activePlanVersionId'] else None
             base=base['data'] if base else None
+            latest=v
+            selection=req.query_params.get('selection','latest')
+            if selection not in ('active','latest'):
+                fail(422,'Выберите active или latest')
+            can_select=bool(main_roles & {'R-01','R-02','R-03'}) and view in ('forecast','gantt')
+            if can_select and selection=='active' and base:
+                if base['projectId']!=pid or base['status']!='ACTIVE':
+                    fail(409,'Действующая версия проекта изменилась')
+                v=base
             tasks=[r['data'] for r in db.all_rows(c,'task',project=pid)]
             fcs=[r['data'] for r in db.all_rows(c,'forecast',project=pid)]
             forecast_input=db.find(c,'forecast_input',v['id']) if v and a.roles & {'R-01','R-02','R-03'} else None
             at=[r['data'] for r in db.all_rows(c,'attachment',project=pid) if r['data']['status']=='AVAILABLE']
             events=[r['action'] for r in c.execute(select(db.audit).where(db.audit.c.project_id==pid).order_by(db.audit.c.occurred_at)).mappings()]
-            allocation=next((x for x in v['allocations'] if x['employeeId']=='employees/demo-1'),{}) if v else {}
-            availability=next((x for x in av if x['employeeId']=='employees/demo-1' and x['date']=='2026-10-05'),{})
+            allocation=next((x for x in v['allocations'] if x['status']!='CANCELLED' and (main_roles!={'R-04'} or x['employeeId'] in a.employees)),{}) if v else {}
+            availability=next((x for x in av if x['employeeId']==allocation.get('employeeId') and x['date']==allocation.get('date')),{})
             allocations=[x for x in v['allocations'] if x['status']!='CANCELLED'] if v else []
             pairs={(x['employeeId'],x['date']) for x in allocations}
             available={(x['employeeId'],x['date']):x['availableHours'] for x in av if x['status']=='CONFIRMED'}
@@ -99,14 +108,16 @@ def register(app):
                 'overloadHours':sum(max(value-available.get(key,0),0) for key,value in assigned.items()),
                 'deficitHours':sum(max(d['hours']-per_demand.get(d['id'],0),0) for d in v['demands']) if v else 0,
                 'confirmed':all(x['status']=='CONFIRMED' for x in allocations) if allocations else False,
-                'date':next((x['finish'] for x in v['items'] if x['type']=='MILESTONE'),'2026-10-09') if v else '2026-10-09',
-                'baseline':{'version':base['versionNumber'],'demand':sum(x['hours'] for x in base['demands']),'allocation':sum(x['hours'] for x in base['allocations'] if x['employeeId']=='employees/demo-1'),'date':next((x['finish'] for x in base['items'] if x['type']=='MILESTONE'),'2026-10-09')} if base else None,
+                'date':next((x['finish'] for x in v['items'] if x['type']=='MILESTONE'),v['horizonEnd']) if v else '',
+                'baseline':{'version':base['versionNumber'],'demand':sum(x['hours'] for x in base['demands']),'allocation':sum(x['hours'] for x in base['allocations'] if x['status']!='CANCELLED'),'date':next((x['finish'] for x in base['items'] if x['type']=='MILESTONE'),base['horizonEnd'])} if base else None,
                 'publication':pubs[-1]['status'] if pubs else 'PENDING','publicationId':pubs[-1]['id'] if pubs else None,
                 'attachment':bool(at),'attachments':at,'events':events[-20:],
                 'actualHours':sum(x['actualHours'] for x in tasks if not x['isDeleted']),
-                'forecast':max([f for f in fcs if v and f['planVersionId']==v['id']],key=lambda x:x['calculatedAt'],default=None),
+                'forecast':forecast_amounts(max([f for f in fcs if v and f['planVersionId']==v['id']],key=lambda x:x['calculatedAt'],default=None)),
                 'forecastInputs':{k:forecast_input['data'][k] for k in ('etc','rate','currencyCode') if k in forecast_input['data']} if forecast_input else {},
                 'availabilityId':availability.get('id'),'allocationId':allocation.get('id')}
+            if can_select and base and latest and latest['id']!=base['id']:
+                response['versionChoices']={'active':base['versionNumber'],'latest':latest['versionNumber']}
             if main_roles == {'R-04'}:
                 response['attachments']=[];response['attachment']=False;response['forecast']=None;response['actualHours']=None;response['events']=[]
             return money_filter(response,a)
@@ -124,6 +135,8 @@ def register(app):
             if old['employeeId']!=b['employeeId'] or old['date']!=b['date']:fail(422,'ID относится к другому ресурсу/дате')
             match=req.headers.get('If-Match');row=db.find(c,'availability',b['id'])
             if match!=f'"{row["revision"]}"':fail(412,'Доступность изменилась')
+            if old.get('calendarCode') in ('rm-5x2','training-5x2'):
+                b['calendarCode']='manual'
             db.put(c,'availability',b,row['portfolio_id'],expected=row['revision'])
             for r in db.all_rows(c,'plan',row['portfolio_id']):
                 v=copy.deepcopy(r['data'])
@@ -173,7 +186,14 @@ def register(app):
             v=version(c,req.path_params['versionId'],a,['R-04']);p=project(c,v['projectId'],a,['R-04'])
             if v['status']!='DRAFT':fail(409,'Подтверждается только черновик')
             previous=copy.deepcopy(v['allocations'])
+            skills={r['data']['employeeId']:r['data'] for r in db.all_rows(c,'skill',p['portfolioId'])}
+            demands={d['id']:d for d in v['demands']}
             for x in v['allocations']:
+                skill=skills.get(x['employeeId'])
+                need=demands.get(x['demandId'])
+                if x['employeeId'] in a.employees and x['status']!='CANCELLED' and skill and need:
+                    if (skill['role'],skill['grade'])!=(need['roleCode'],need['gradeCode']):
+                        fail(422,'Квалификация не совпадает. Выберите исполнителя с нужной специализацией и грейдом.')
                 if x['employeeId'] in a.employees and x['status']!='CANCELLED':x['status']='CONFIRMED'
             from .reference_manager import validate_new_allocations
             validate_new_allocations(c,v['allocations'],previous)
@@ -252,5 +272,11 @@ def register(app):
             if any(r['data']['code']==b['code'] for r in db.all_rows(c,'program',pid)):fail(409,'Код программы занят')
             return complete(save(c,'program',{'id':db.uid(),'portfolioId':pid,'revision':1,'status':'ACTIVE',**b},a,pid),pid,status=201)
 
+    from .inspector import register_inspector
+    register_inspector(app)
     from .ui_features import register as register_features
     register_features(app,command_tx)
+    from .change_management import install as install_changes
+    from .annual import install as install_annual
+    install_changes(app,command_tx)
+    install_annual(app,command_tx)

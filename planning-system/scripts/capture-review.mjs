@@ -10,7 +10,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXE
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const open = async screen => {
   await page.evaluate(id=>{location.hash=id},screen);
-  await page.waitForFunction(id=>document.querySelector('#tool-picker')?.value===id,screen);
+  await page.waitForFunction(id=>document.body.dataset.view===id,screen);
 };
 const role = async value => {
   const identity = page.waitForResponse(response => response.url().endsWith('/api/v1/me') && response.ok());
@@ -31,6 +31,7 @@ const request = async action => {
 try {
   await mkdir(out, { recursive: true });
   await page.goto(process.env.APP_URL || 'http://127.0.0.1:8080');
+  await open('portfolio');
   await capture('project', page.locator('.project-card').first());
   await open('structure');
   await capture('structure', page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Работы проекта' }) }));
@@ -38,6 +39,7 @@ try {
   await capture('conflict', page.locator('#content'));
   await open('resources');
   await role('R-04');
+  await page.locator('#availability-date').fill('2026-10-05');await page.locator('#availability-date').dispatchEvent('change');
   await page.locator('#resource-hours').fill('6');
   await request(() => page.locator('#save-resource-hours').click());
   await request(() => page.locator('#confirm-all-resources').click());
@@ -63,7 +65,7 @@ try {
   await page.locator('[data-gantt-work][aria-label*="Приёмка"]').click();
   await page.locator('#gantt-start').fill('2026-10-12');
   await page.locator('#gantt-finish').fill('2026-10-12');
-  await request(() => page.locator('#gantt-save').click());
+  await page.locator('#gantt-save').click();await request(() => page.locator('.move-preview .primary').click());
   await capture('gantt', page.locator('.card').filter({ has: page.getByRole('heading', { name: /Сроки работ/ }) }));
   await open('scenarios');
   await capture('scenario', page.locator('#content'));

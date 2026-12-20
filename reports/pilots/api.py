@@ -28,11 +28,14 @@ def readiness(db):
     from reasons import explain
     sources = {}
     for source in ['tracker', 'planning', 'reference', 'qa']:
-        loaded = db.execute('SELECT data_as_of FROM etl.source_state WHERE source=?', (source,)).fetchone()
-        failure = db.execute("SELECT error_code FROM etl.batch WHERE source=? AND status='REJECTED' ORDER BY completed_at DESC LIMIT 1",
+        loaded = db.execute('SELECT data_as_of,loaded_at FROM etl.source_state WHERE source=?', (source,)).fetchone()
+        failure = db.execute("SELECT error_code,completed_at FROM etl.batch WHERE source=? AND status='REJECTED' ORDER BY completed_at DESC LIMIT 1",
                              (source,)).fetchone()
         sources[source] = {'loaded': loaded is not None, 'dataAsOf': loaded[0] if loaded else None,
-                           'lastRejection': explain(failure[0], source) if failure else None}
+                           'lastRejection': explain(failure[0], source) if failure else None,
+                           'rejectionIsCurrent':bool(failure and (not loaded or failure[1]>loaded[1])),
+                           'currentStatus':'REJECTED' if failure and (not loaded or failure[1]>loaded[1]) else 'LOADED' if loaded else 'NOT_LOADED',
+                           'lastLoadedAt':loaded[1] if loaded else None,'lastRejectionAt':failure[1] if failure else None}
     facts = db.execute('SELECT COUNT(*) FROM dwh.fact_time_log').fetchone()[0]
     _, state = freshness(db)
     ready = all(s['loaded'] for s in sources.values()) and facts > 0 and state == 'FRESH'

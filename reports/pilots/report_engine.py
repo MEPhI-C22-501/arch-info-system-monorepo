@@ -330,7 +330,9 @@ class Engine:
             if not pid and item.get('planVersionId'):
                 plan=next((p['data'] for p in self.records('planning','plan') if p['id']==item['planVersionId']),{})
                 pid=plan.get('projectId')
-            result.append(dict(item,record=record['id'],planVersion=version,planStatus=version_status.get(version),
+            subject=self.link('planning-employee',item.get('employeeId')) if item.get('employeeId') else None
+            unit=next((str(e['org_unit_id']) for e in self.records('reference','employees') if employee_subject(e,self.links)==subject and e.get('org_unit_id') is not None),None) if subject else None
+            result.append(dict(item,unit=unit,record=record['id'],planVersion=version,planStatus=version_status.get(version),
                                project=self.link('planning-project',pid) if pid else None,
                                employee=self.link('planning-employee',item.get('employeeId')) if item.get('employeeId') else None,
                                role=item.get('roleCode') or demand.get('roleCode'),grade=item.get('gradeCode') or demand.get('gradeCode')))
@@ -392,14 +394,18 @@ class Engine:
                 if not start or not end: self.notes.add('MISSING_PLANNING_PERIOD'); return False
                 if end<first or start>last: return False
                 if start<first or end>last:
-                    self.notes.add('PARTIAL_PLANNING_PERIOD_NOT_PRORATED'); return False
+                    self.notes.add('PLANNING_PERIOD_PRORATED_BY_CALENDAR_DAYS')
                 return True
             # Only the ACTIVE plan version is current: SUPERSEDED/APPROVED
             # versions repeat the same work and would double planned hours.
             def current(row):
                 if row.get('planStatus') in (None,'ACTIVE'): return True
                 self.notes.add('NON_ACTIVE_PLAN_VERSIONS_EXCLUDED'); return False
-            demands=[r for r in visible(self.planning_rows('demand')) if within(r) and current(r)]
+            demands=[dict(r) for r in visible(self.planning_rows('demand')) if within(r) and current(r)]
+            for r in demands:
+                start,end=day(r['periodStart']),day(r['periodEnd'])
+                overlap=(min(end,last)-max(start,first)).days+1
+                r['hours']=round(r['hours']*overlap/((end-start).days+1),4)
             allocations=[r for r in visible(self.planning_rows('allocation')) if within(r) and current(r) and r.get('status')!='CANCELLED']
             for a in self.planning_rows('availability'):
                 if not within(a) or a.get('status')!='CONFIRMED': continue
@@ -435,6 +441,15 @@ class Engine:
             actual=round(sum(r['_hours'] for r in ls),4)
             planned=total(number(t.get('plannedHours')) for t in ts)
             remaining=total(number(t.get('remainingHours')) for t in ts)
+            if n==6 and any(r.get('planStatus')=='ACTIVE' for r in demand):
+                linked={r.get('project') for r in demand}
+                planning_total=total(number(r.get('hours')) for r in demand)
+                local=[t for t in ts if t.get('project') not in linked]
+                local_plan=total(number(t.get('plannedHours')) for t in local) if local else 0
+                planned=round(planning_total+local_plan,4) if planning_total is not None and local_plan is not None else None
+                consumed=total(number(t.get('actualHours')) for t in ts if t.get('project') in linked)
+                local_remaining=total(number(t.get('remainingHours')) for t in local) if local else 0
+                remaining=round(max(0,planning_total-consumed)+local_remaining,4) if planning_total is not None and consumed is not None and local_remaining is not None else None
             done=[t for t in ts if t['_category']=='COMPLETED']
             active=[t for t in ts if t['_category']!='ARCHIVED']
             if n==1: return {'M-01':actual}
@@ -504,6 +519,7 @@ class Engine:
                 result={'M-01':actual,'M-02':planned,'M-03':remaining,'M-04':max(0,actual-planned) if planned is not None else None,
                         'M-07':round(tempo,4),'M-08':forecast.get('forecastFinish') if forecast else None,
                         'crossCheckFinish':(last+timedelta(days=math.ceil(max(0,remaining)/tempo*7))).isoformat() if remaining is not None and tempo>0 else None,
+                        'effortCompletionPercent':ratio(actual,planned),
                         'quality':forecast.get('quality') if forecast else 'PARTIAL',
                         'missingInputs':forecast.get('missingInputs',[]) if forecast else ['FORECAST']}
                 if scope.cost:

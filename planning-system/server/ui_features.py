@@ -43,6 +43,7 @@ def filters(req, assignment=False):
 def latest_plans(c, all_plans=None):
     result = {}
     for plan in (all_plans if all_plans is not None else (r['data'] for r in db.all_rows(c, 'plan'))):
+        if plan.get('discarded'):continue
         if plan['projectId'] not in result or plan['versionNumber'] > result[plan['projectId']]['versionNumber']:
             result[plan['projectId']] = plan
     return result
@@ -93,16 +94,33 @@ def person_name(c, subject, demo=False):
 
 
 def employee_options(c, a, portfolio):
+    if portfolio not in a.portfolios:
+        return []
     identifiers = {r['data']['employeeId'] for r in db.all_rows(c, 'availability', portfolio)}
-    if 'R-04' in a.roles and not a.roles & {'R-01','R-02','R-03'}:identifiers &= a.employees
-    # Names may come from a local HR cache; availability IDs are the fallback.
+    from .auth import DEMO_PORTFOLIO
+    from .staff import active, today, directory
+    dt = today().isoformat()
+    staff = directory(c)
+    if portfolio == DEMO_PORTFOLIO:
+        identifiers.update(staff)
+    if 'R-04' in a.roles and not a.roles & {'R-01','R-02','R-03'}:
+        identifiers &= a.employees
     people = {r['id']:r['data'] for r in db.all_rows(c, 'employee')}
     names = {identifier: person.get('displayName',identifier) for identifier,person in people.items()}
     required = hr_required()
     local_names = {} if required else {'employees/demo-1':'Демо-сотрудник 1', 'employees/demo-2':'Демо-сотрудник 2'}
-    return [{'id':identifier, 'name':names.get(identifier, local_names.get(identifier, 'Профиль не найден (' + identifier + ')')),
-             'eligibleForAssignment':people.get(identifier,{}).get('eligibleForAssignment',not required)}
-            for identifier in sorted(identifiers)]
+    result = []
+    for identifier in sorted(identifiers):
+        meta = staff.get(identifier,{})
+        profile = people.get(identifier,{})
+        current = active(profile,dt)
+        name = names.get(identifier,local_names.get(identifier))
+        if not name or name.startswith('Профиль не найден'):
+            name = meta.get('fullName') or 'Профиль не найден ('+identifier+')'
+        result.append(dict(id=identifier,name=name,active=current,departments=meta.get('departments',[]),
+                           positions=meta.get('positions',[]),
+                           eligibleForAssignment=current and profile.get('eligibleForAssignment',not required)))
+    return result
 
 
 def assignment_rows(c, a, f):
@@ -216,6 +234,8 @@ def project_export_details(c,a,projects,employee_id=None):
 
 def register(app, command_tx):
     from .app import allowed, get, changed, read_json
+    from .workspace import install
+    install(app,command_tx)
     from .reference_manager import catalog_options
 
     @app.get('/api/v1/planning-options')
@@ -319,7 +339,7 @@ def register(app, command_tx):
     @app.post('/api/v1/versions/{versionId}/assignments',status_code=201)
     @app.patch('/api/v1/versions/{versionId}/assignments/{assignmentId}')
     async def add_assignment(req:Request):
-        a=actor(req);allowed(a,['R-02','R-04']);b=await read_json(req)
+        a=actor(req);allowed(a,['R-02','R-03','R-04']);b=await read_json(req)
         editing='assignmentId' in req.path_params
         if not {'demandId','employeeId','date','hours'}<=set(b) or set(b)-{'demandId','employeeId','date','hours','status'}:
             fail(422,'Нужны работа, сотрудник, дата и часы')

@@ -54,6 +54,7 @@
       ],
       "roles": [
         "PORTFOLIO_OWNER",
+        "SUPERADMIN",
         "PLANNER",
         "PROJECT_MANAGER",
         "RESOURCE_MANAGER",

@@ -13,7 +13,7 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.CH
 const page=await browser.newPage({viewport:{width:1440,height:1000}});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const base=process.env.APP_URL||'http://127.0.0.1:8082';
-const go=async screen=>{await page.evaluate(id=>{location.hash=id},screen);await page.waitForFunction(id=>document.querySelector('#tool-picker')?.value===id,screen);assert.ok(await page.locator('#nav a').count()<=3)};
+const go=async screen=>{await page.evaluate(id=>{location.hash=id},screen);await page.waitForFunction(id=>document.body.dataset.view===id,screen);assert.ok(await page.locator('#nav a').count()<=4)};
 const commit=async (action,path)=>{
  const mutation=page.waitForResponse(r=>r.request().method()!=='GET'&&r.url().includes(path)).then(async response=>{
   assert.ok(response.ok(),await response.text());
@@ -23,7 +23,7 @@ const commit=async (action,path)=>{
  await page.waitForFunction(()=>!pending);
 };
 try{
- await page.goto(base);await page.locator('.project-card').first().waitFor();
+ await page.goto(base);await page.locator('#dashboard').waitFor();await go('portfolio');await page.locator('.project-card').first().waitFor();
  const ids=[];
  for(const label of ['Первый','Второй']){
   await go('portfolio');await page.locator('.create-project summary').click();
@@ -31,6 +31,7 @@ try{
   assert.equal(await page.locator('#new-manager').evaluate(e=>e.tagName),'SELECT');
   await page.locator('#new-code').fill('FLOW-'+label+'-'+Date.now());await page.locator('#new-name').fill(label+' тестовый проект '+run);
   await page.locator('#new-goal').fill('Проверка полного маршрута');await page.locator('#new-manager').selectOption('demo-R-03');
+  await page.locator('#period-start').fill('2026-10-05');await page.locator('#period-end').fill('2026-12-31');
   await commit(()=>page.locator('[data-extra=new-project]').click(),'/projects');
   await go('structure');await page.locator('#new-item-name').waitFor();
   ids.push(await page.locator('#working-project').inputValue());
@@ -68,7 +69,7 @@ try{
  assert.equal(await page.locator('.gantt-links path[marker-end]').count(),1);
  for(const zoom of ['day','month','week']){await page.locator('#gantt-zoom').selectOption(zoom);await page.waitForFunction(z=>document.querySelector('#gantt-zoom')?.value===z,zoom)}
  await page.locator('[data-gantt-work]').nth(1).click();await page.locator('#gantt-finish').waitFor();
- await page.locator('#gantt-finish').fill('2026-10-12');await commit(()=>page.locator('#gantt-save').click(),'/timeline');
+ await page.locator('#gantt-finish').fill('2026-10-12');await page.locator('#gantt-save').click();await commit(()=>page.locator('.move-preview .primary').click(),'/timeline');
  await page.locator('.gantt-bar').first().waitFor();assert.ok((await page.locator('[data-gantt-work]').nth(1).getAttribute('aria-label')).includes('2026-10-12'));
  await page.screenshot({path:path.join(out,'app-gantt.png'),fullPage:true});
  await go('resources');await page.locator('#assignment-employee').waitFor();await page.locator('#assignment-employee').selectOption('employees/demo-2');
@@ -95,16 +96,16 @@ try{
   await page.mouse.move(x+width/2+delta,y+height/2,{steps:10});
   await page.mouse.up();
  };
- await commit(()=>drag('[data-gantt-work]',96),'/timeline');
+ await commit(async()=>{await drag('[data-gantt-work]',96);await page.locator('.move-preview .primary').click()},'/timeline');
  await page.waitForFunction(()=>document.querySelector('[data-gantt-work]')?.getAttribute('aria-label').includes('2026-10-08'));
  assert.ok((await page.locator('[data-gantt-work]').nth(1).getAttribute('aria-label')).includes('2026-10-12'));
- await commit(()=>drag('[data-gantt-work] [data-resize=finish]',64),'/timeline');
+ await commit(async()=>{await drag('[data-gantt-work] [data-resize=finish]',64);await page.locator('.move-preview .primary').click()},'/timeline');
  await page.waitForFunction(()=>document.querySelector('[data-gantt-work]')?.getAttribute('aria-label').includes('2026-10-11'));
  await go('structure');await page.locator('[data-item][data-field=start]').first().waitFor();
  assert.equal(await page.locator('[data-item][data-field=start]').first().inputValue(),'2026-10-08');
  assert.equal(await page.locator('[data-item][data-field=finish]').first().inputValue(),'2026-10-11');
  await go('demand');await page.locator('[data-demand-hours]').first().waitFor();assert.ok((await page.locator('#content').innerText()).includes('2026-10-08 — 2026-10-11'));
- await go('resources');await page.locator('#assignment-count').waitFor();await page.locator('#assignments-from').fill('');await page.locator('#assignments-to').fill('');await page.locator('#assignments-apply').click();await page.waitForFunction(()=>document.querySelector('#content')?.innerText.includes('2026-10-08'));
+ await go('resources');await page.locator('#assignment-count').waitFor();await page.locator('#assignments-from').fill('');await page.locator('#assignments-to').fill('');await page.locator('#assignments-apply').click();await page.locator('#assignment-date').waitFor();assert.equal(await page.locator('#assignment-date').getAttribute('min'),'2026-10-08');assert.equal(await page.locator('#assignment-date').getAttribute('max'),'2026-10-11');
  await go('gantt');await page.locator('.gantt-bar').first().waitFor();
  await page.reload();await page.locator('.gantt-bar').first().waitFor();assert.ok((await page.locator('[data-gantt-work]').first().getAttribute('aria-label')).includes('2026-10-11'));
  await page.screenshot({path:path.join(out,'app-gantt.png'),fullPage:true});

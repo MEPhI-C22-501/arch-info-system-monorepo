@@ -63,6 +63,10 @@ public class IntegrationController {
             if (planningProject != null) {
                 row.put("externalId", candidate.get("external_id"));
                 row.put("planningRetired", candidate.get("planning_retired"));
+                row.put("dailyActuals", db.queryForList("""
+                    SELECT logged_date::text AS date, SUM(hours) AS hours
+                    FROM time_log_entry WHERE work_item_id=? GROUP BY logged_date ORDER BY logged_date
+                    """, id));
             }
             row.put("projectId",project);row.put("iterationId",iteration);row.put("status",status.get("name"));row.put("updatedAt",item.get("updatedAt"));output.add(row);
         }

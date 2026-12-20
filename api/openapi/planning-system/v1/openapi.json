@@ -1738,6 +1738,15 @@
                       null
                     ]
                   },
+                  "priority": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Приоритет проекта, 1 — наивысший",
+                    "examples": [
+                      1
+                    ],
+                    "maximum": 9999
+                  },
                   "hourBudgetReason": {
                     "type": "string",
                     "minLength": 1,
@@ -2392,6 +2401,10 @@
                             "examples": [
                               8
                             ]
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 5000
                           }
                         },
                         "required": [
@@ -2984,6 +2997,35 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "planningMode": {
+                    "type": "string",
+                    "enum": [
+                      "ANNUAL",
+                      "ROLLING"
+                    ],
+                    "description": "Режим нового плана",
+                    "examples": [
+                      "ANNUAL"
+                    ]
+                  },
+                  "horizonStart": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Включительная календарная дата",
+                    "examples": [
+                      "2026-10-05"
+                    ],
+                    "format": "date"
+                  },
+                  "horizonEnd": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Включительная календарная дата",
+                    "examples": [
+                      "2026-10-05"
+                    ],
+                    "format": "date"
+                  },
                   "baseVersionId": {
                     "type": [
                       "string",
@@ -3209,6 +3251,10 @@
                             "examples": [
                               8
                             ]
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 5000
                           }
                         },
                         "required": [
@@ -4406,6 +4452,10 @@
                             "examples": [
                               8
                             ]
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 5000
                           }
                         },
                         "required": [
@@ -5118,6 +5168,10 @@
                           "examples": [
                             8
                           ]
+                        },
+                        "description": {
+                          "type": "string",
+                          "maxLength": 5000
                         }
                       },
                       "required": [
@@ -5580,6 +5634,10 @@
                             "examples": [
                               8
                             ]
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 5000
                           }
                         },
                         "required": [
@@ -6434,6 +6492,10 @@
                             "examples": [
                               8
                             ]
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 5000
                           }
                         },
                         "required": [
@@ -7286,6 +7348,10 @@
                             "examples": [
                               8
                             ]
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 5000
                           }
                         },
                         "required": [
@@ -9102,6 +9168,10 @@
                             "examples": [
                               8
                             ]
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 5000
                           }
                         },
                         "required": [
@@ -9590,6 +9660,10 @@
                                 "examples": [
                                   8
                                 ]
+                              },
+                              "description": {
+                                "type": "string",
+                                "maxLength": 5000
                               }
                             },
                             "required": [
@@ -11306,6 +11380,10 @@
                                           "examples": [
                                             8
                                           ]
+                                        },
+                                        "description": {
+                                          "type": "string",
+                                          "maxLength": 5000
                                         }
                                       },
                                       "required": [
@@ -12574,6 +12652,10 @@
                                 "examples": [
                                   8
                                 ]
+                              },
+                              "description": {
+                                "type": "string",
+                                "maxLength": 5000
                               }
                             },
                             "required": [
@@ -15312,6 +15394,10 @@
             "examples": [
               8
             ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
           }
         },
         "required": [
@@ -16136,6 +16222,10 @@
                   "examples": [
                     8
                   ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
                 }
               },
               "required": [
@@ -16504,6 +16594,10 @@
                   "examples": [
                     8
                   ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
                 }
               },
               "required": [
@@ -17247,6 +17341,10 @@
                   "examples": [
                     8
                   ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 5000
                 }
               },
               "required": [
@@ -17903,6 +18001,10 @@
                           "examples": [
                             8
                           ]
+                        },
+                        "description": {
+                          "type": "string",
+                          "maxLength": 5000
                         }
                       },
                       "required": [

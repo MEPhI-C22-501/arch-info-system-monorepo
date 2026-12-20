@@ -22,8 +22,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from . import storage as db
-from .auth import actor, DEMO_PORTFOLIO, DEMO_PROJECT
-from .domain import fail, validate_draft, check_resources, forecast, forecast_finish, hours
+from .auth import actor
+from .domain import fail, validate_draft, check_resources, forecast, forecast_finish, forecast_amounts
 from .hour_budget import budget_cents, comparison, public_budget, recalculate_items, summary_version, summary_versions
 from decimal import Decimal
 from .oidc import endpoint
@@ -107,7 +107,7 @@ def readyz():
         with db.engine.connect() as c:
             expected=3
             c.execute(select(db.schema_versions).where(db.schema_versions.c.version==expected)).one()
-        return {'status':'ready','schemaVersion':expected}
+        return {'status':'ready','schemaVersion':expected,'release':os.environ.get('PLANNING_RELEASE_SHA')}
     except Exception:raise HTTPException(503,'БД или миграции недоступны') from None
 
 @app.get('/auth/config')
@@ -151,6 +151,20 @@ def changed(c,kind,data,req,a):
     if match is None:fail(400,'Нужен If-Match')
     if match!=f'"{row["revision"]}"':fail(412,'Объект изменился; перечитайте его')
     data['revision']=row['revision']+1
+    if kind=='plan':
+        old=row['data']
+        dates=lambda v: [(x['id'],x['start'],x['finish']) for x in v['items']]
+        reason=None
+        if data['status']!=old['status']:
+            reason={'ON_REVIEW':'Отправлено на согласование','APPROVED':'План утверждён',
+                    'DRAFT':'Возврат на доработку','ACTIVE':'План активирован'}.get(data['status'])
+        elif dates(old)!=dates(data):reason='Изменились работы или сроки'
+        elif old['demands']!=data['demands']:reason='Изменились оценки потребности'
+        elif old['allocations']!=data['allocations']:reason='Изменились назначения'
+        if reason:
+            db.put(c,'plan_notice',dict(id=db.uid(),at=db.now(),version=data['versionNumber'],
+                   revision=data['revision'],reason=reason,view='approval' if data['status']!=old['status']
+                   else 'gantt' if dates(old)!=dates(data) else 'resources'),row['portfolio_id'],row['project_id'])
     db.put(c,kind,data,row['portfolio_id'],row['project_id'],expected=row['revision'])
     return data
 
@@ -171,8 +185,20 @@ def decimal_multiple(validator, divisor, value, schema):
 ContractValidator = validators.extend(Draft202012Validator, {'multipleOf':decimal_multiple})
 
 
-def validate(schema,data):
+def validate(schema,data,*,operation=None):
     errs=list(ContractValidator({**schema,'components':SPEC['components']},format_checker=FormatChecker()).iter_errors(data))
+    if errs and operation in {'exportRows','createExport','getExport'}:
+        error=errs[0]
+        path=list(error.path)
+        if error.validator=='oneOf' and isinstance(error.instance,dict):
+            kind=error.instance.get('entityType')
+            for index,branch in enumerate(error.validator_value):
+                if branch.get('properties',{}).get('entityType',{}).get('const')==kind:
+                    error=next((e for e in error.context if e.schema_path[0]==index),error)
+                    path=list(error.absolute_path)
+                    break
+        access_log.warning('Invalid export operation=%s path=%s rule=%s',operation,path,error.validator)
+        fail(422,'Ошибка контракта выгрузки: '+'.'.join(map(str,path))+' ('+str(error.validator)+')')
     if errs:fail(422,errs[0].message[:250])
 
 async def read_json(req):
@@ -303,6 +329,8 @@ def dispatch(c,op,req,a,b):
     if op=='createVersion':
         p=project(c,pp['projectId'],a,['R-02','R-03'])
         if p['status']=='ARCHIVED':fail(409,'Проект архивирован')
+        custom={'planningMode','horizonStart','horizonEnd'} & b.keys()
+        if custom and (len(custom)!=3 or b['baseVersionId']):fail(422,'Выберите режим и обе даты для нового пустого плана.')
         if b['baseVersionId']:
             base=version(c,b['baseVersionId'],a,['R-02','R-03'])
             if base['projectId']!=p['id']:fail(422,'Чужая базовая версия')
@@ -313,7 +341,11 @@ def dispatch(c,op,req,a,b):
             for d in v['demands']:d.update(id=dm[d['id']],planItemId=mapping[d['planItemId']])
             for al in v['allocations']:al.update(id=db.uid(),demandId=dm[al['demandId']],status='CANCELLED' if al['status']=='CANCELLED' else 'PROPOSED')
         else:
-            v={'planningMode':'ANNUAL','horizonStart':'2026-10-05','horizonEnd':'2026-12-31','items':[],'dependencies':[],'demands':[],'allocations':[]}
+            today=datetime.now(ZoneInfo('Europe/Moscow')).date()
+            v={'planningMode':'ROLLING','horizonStart':today.isoformat(),'horizonEnd':(today+timedelta(days=29)).isoformat(),'items':[],'dependencies':[],'demands':[],'allocations':[]}
+            if custom:
+                v.update({key:b[key] for key in custom})
+                validate_draft(v)
         v.update(id=db.uid(),projectId=p['id'],name=b['name'],kind=b['kind'],baseVersionId=b['baseVersionId'],
           versionNumber=max([r['data']['versionNumber'] for r in db.all_rows(c,'plan',project=p['id'])]+[0])+1,
           revision=1,contentRevision=1,reviewRound=0,status='DRAFT',dataAsOf=None,reviewers=[],decisions=[])
@@ -333,12 +365,14 @@ def dispatch(c,op,req,a,b):
             validate_new_allocations(c,b['allocations'],v['allocations'])
             from .reference_manager import validate_new_demands
             validate_new_demands(c,b['demands'],v['demands'])
-            if 'R-02' not in a.roles and 'R-03' in a.roles and b['allocations']!=v['allocations']:fail(403,'Изменение назначений недоступно R-03')
             old={x['id']:x for x in v['allocations']}
+            old_demands={x['id']:x for x in v['demands']}
+            new_demands={x['id']:x for x in b['demands']}
             for x in b['allocations']:
                 prev=old.get(x['id'])
                 if not prev or any(prev.get(k)!=x.get(k) for k in ['demandId','employeeId','date','hours']):x['status']='PROPOSED'
                 elif x['status']!=prev['status']:fail(403,'Подтверждает только R-04')
+                if x['status']!='CANCELLED' and old_demands.get(x['demandId'])!=new_demands.get(x['demandId']):x['status']='PROPOSED'
             v.update(b);v['contentRevision']+=1
         if op=='submitReview':
             allowed(a,['R-02','R-03'])
@@ -366,6 +400,7 @@ def dispatch(c,op,req,a,b):
             elif len(v['decisions'])==len(v['reviewers']):v.update(status='APPROVED',dataAsOf=db.now())
         if op=='activatePlan':
             from .worker import tracker_assignees
+            from .change_management import projection
 
             allowed(a,['R-01'])
             if v['status']!='APPROVED':fail(409,'Нужна утверждённая версия')
@@ -383,6 +418,9 @@ def dispatch(c,op,req,a,b):
             pub={'id':db.uid(),'publicationId':None,'projectId':p['id'],'planVersionId':v['id'],'idempotencyKey':p['id']+':'+v['id'],
                  'plan':plan_public(v),'status':'PENDING','attempts':0,'externalReceipt':None,
                  'trackerBindings':tracker_assignees(c,v)}
+            document,bindings,counts=projection(c,v,p['portfolioId'])
+            pub.update(trackerDocument=document,synchronization=counts)
+            for binding in bindings:db.put(c,'task_binding',binding,p['portfolioId'],p['id'])
             pub['publicationId']=pub['id'];save(c,'publication',pub,a,p['portfolioId'],p['id'])
             save(c,'outbox',{'id':db.uid(),'eventType':'PlanActivated','projectId':p['id'],'planVersionId':v['id'],
                  'previousPlanVersionId':previous_version_id,'versionNumber':v['versionNumber'],
@@ -417,7 +455,8 @@ def dispatch(c,op,req,a,b):
         return changed(c,'plan',v,req,a)
     if op in {'getOperation','getForecast'}:
         kind='operation' if op=='getOperation' else 'forecast'
-        return get(c,kind,pp['operationId' if kind=='operation' else 'forecastId'],a,['R-01','R-02','R-03'])
+        result=get(c,kind,pp['operationId' if kind=='operation' else 'forecastId'],a,['R-01','R-02','R-03'])
+        return forecast_amounts(result) if kind=='forecast' else result
     if op in {'getReleaseContext','getReportProjection'}:
         role='S-07' if op=='getReleaseContext' else 'S-06';scope='qa.read' if role=='S-07' else 'reports.read'
         allowed(a,[role])
@@ -438,7 +477,7 @@ def dispatch(c,op,req,a,b):
              'items':[x for x in v['items'] if x['type'] in {'RELEASE','MILESTONE','EPIC','FEATURE'}],'iterations':iterations}
         forecasts=[r['data'] for r in db.all_rows(c,'forecast',project=p['id']) if r['data']['planVersionId']==vid]
         latest=max(forecasts,key=lambda f:f['calculatedAt']) if forecasts else None
-        return {'plan':plan_public(v),'forecast':latest,'dataAsOf':v['dataAsOf'],'quality':'PARTIAL' if not latest or latest['quality']=='PARTIAL' else 'COMPLETE'}
+        return {'plan':plan_public(v),'forecast':forecast_amounts(latest),'dataAsOf':v['dataAsOf'],'quality':'PARTIAL' if not latest or latest['quality']=='PARTIAL' else 'COMPLETE'}
     if op=='createExport':
         allowed(a,['S-06'])
         if 'reports.export' not in a.scopes:fail(403,'Нужен reports.export')
@@ -472,6 +511,9 @@ def dispatch(c,op,req,a,b):
         if op=='getExport':return batch
         rows=[{**r,'_key':f'{i:010d}'} for i,r in enumerate(batch['rows'])]
         values,nxt=page(rows,req,a,['batch',batch['id']])
+        for row in values:
+            if row['entityType']=='forecast':
+                row['data']=forecast_amounts(row['data'])
         return {'batchId':batch['id'],'dataAsOf':batch['dataAsOf'],'items':values,'nextCursor':nxt}
     if op in {'getPublication','publicationReceipt','retryPublication'}:
         roles=['R-06'] if op=='retryPublication' else ['S-03']
@@ -533,6 +575,9 @@ async def contract_handler(req:Request,definition):
                 body = await req.json()
         except (ValueError, UnicodeError):
             fail(400,'Неверный JSON')
+        if op=='updateProject' and isinstance(body,dict) and 'priority' in body:
+            allowed(a,['R-01'])
+            if type(body['priority']) is not int:fail(422,'Укажите целый приоритет от 1 до 9999.')
         if op in {'createProject','updateProject'} and isinstance(body, dict) and 'hourBudget' in body:
             if op == 'updateProject' or body['hourBudget'] is not None:
                 allowed(a, ['R-01'])
@@ -600,7 +645,7 @@ async def contract_handler(req:Request,definition):
         else:result=dispatch(c,op,req,a,body)
         if isinstance(result,Response):return result
         result=money_filter(trim(schema,result),a)
-        validate(schema,result)
+        validate(schema,result,operation=op)
         if request_key:
             scope_id=result.get('portfolioId'); object_project=result.get('projectId')
             if scope_id is None:
@@ -608,7 +653,7 @@ async def contract_handler(req:Request,definition):
                 row=c.execute(select(db.records).where(db.records.c.id==identifier)).mappings().first()
                 if row:scope_id=row['portfolio_id'];object_project=row['project_id']
             c.execute(db.requests.insert().values(id=request_key,fingerprint=fingerprint,status=code,body=result,portfolio_id=scope_id,project_id=object_project))
-            c.execute(db.audit.insert().values(id=db.uid(),subject=a.subject,project_id=result.get('projectId'),action=op,occurred_at=db.now(),details={'objectId':result.get('id'),'correlationId':req.state.correlation}))
+            c.execute(db.audit.insert().values(id=db.uid(),subject=a.subject,project_id=result.get('projectId'),action=op,occurred_at=db.now(),details={'effectiveRole':getattr(req.state,'effective_role',None),'objectId':result.get('id'),'correlationId':req.state.correlation}))
         headers={}
         if 'revision' in result:headers['ETag']=f'"{result["revision"]}"'
         elif op=='getAttachment':headers['ETag']=f'"{db.find(c,"attachment",result["id"])["revision"]}"'

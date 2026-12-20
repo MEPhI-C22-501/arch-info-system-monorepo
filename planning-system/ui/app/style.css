@@ -20,3 +20,21 @@ button:not(.gantt-bar){background:#dce9ff;color:#163f83;border-color:#8eafe5;fon
 header{padding:20px 34px;border-bottom:1px solid var(--line)}main{padding:30px 34px;max-width:1600px}.page-top{margin-bottom:26px}h1{font-size:30px;letter-spacing:-1px;font-weight:720}h2{font-size:18px;letter-spacing:-.3px}.eyebrow{letter-spacing:1.1px}.card{border-color:var(--line);border-radius:16px;padding:24px;box-shadow:0 3px 14px #25395703}.notice:not(.hr-warning){background:#f0f4fc;border:0;color:#6b7b92;font-size:12px;padding:10px 14px;margin-bottom:22px}.badge{border-radius:7px;padding:7px 10px}.stat{font-size:32px}.project-grid{gap:20px}.project-card h2{font-size:20px}.project-next{border-color:var(--line)}button:not(.gantt-bar){border-color:#d9e3fa;background:#edf2ff;color:#315ee8;border-radius:9px;padding:10px 15px;font-size:13px}button.primary:not(.gantt-bar),#export-all-projects,#export-projects,#export-assignments{background:#315ee8;border-color:#315ee8;color:#fff}input,select{border-color:#d9e1ed;border-radius:9px;min-height:40px}.field{font-size:13px;font-weight:500;gap:9px}.group-heading{border-bottom:1px solid var(--line)}.group-count{font-size:12px;background:#edf2ff}.create-project summary,.add-work summary{background:#edf2ff;border-color:#d9e3fa;border-radius:10px;font-size:15px}.screen-debug{font-size:11px}footer{color:#98a2b3;font-size:11px}table th{font-size:10px;letter-spacing:.6px}table td{line-height:1.5}.tools #session-name{font-size:13px}.screen-debug[hidden]{display:none}
 @media(max-width:1000px){.shell{grid-template-columns:210px minmax(0,1fr)}main,header{padding:24px}.card{padding:20px}}
 @media(max-width:700px){.shell{display:block}aside{height:auto;position:static;padding:16px;border-right:0;border-bottom:1px solid var(--line)}.brand{font-size:23px;padding:0 4px}#nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:16px}#nav a{justify-content:center;gap:7px;padding:11px 4px;font-size:12px}#nav small{display:none}.nav-icon{font-size:18px;width:auto}.section-tools{margin:16px 0 0;padding:12px 0 0}.section-caption,.section-tools p{display:none}.section-tools label{display:block}.section-tools select{width:100%}header{padding:16px}.tools{gap:8px}main{padding:20px 14px}h1{font-size:25px}.page-top{display:flex;gap:10px}.card{padding:18px;border-radius:13px}.filter-grid .field{margin:10px 0}#toast{left:14px;right:14px;bottom:14px;max-width:none}.project-switch .field{min-width:0}}
+
+/* Page help and reasons next to unavailable actions */
+.page-guide{margin:0 0 18px;padding:14px 18px;border-left:3px solid #3263be;background:#eaf1fd;border-radius:4px 12px 12px 4px;line-height:1.55;color:#203e65}
+.page-guide p,.action-hint,.decision p{margin:0}
+.page-guide summary{width:fit-content;margin-top:5px;font-weight:600;cursor:pointer;color:#194fae;font-size:14px}
+.page-guide ol{margin:12px 0 0;padding-left:22px;max-width:85ch;font-size:14px}
+.page-guide li+li,.forecast-notes li+li{margin-top:7px}
+.page-guide li::marker{font-weight:bold;color:#235cca}
+.action-hint,.decision .action-hint{margin:8px 0 12px;line-height:1.5;color:#714910;font-size:14px;overflow-wrap:anywhere;max-width:78ch}
+.actions.decisions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));align-items:start;gap:14px}
+.decision button{width:100%;min-height:44px;white-space:normal}
+.decision button:disabled{opacity:1;color:#566578;background:#eef1f5;border-color:#d6dfe8}
+.forecast-notes{padding-left:20px;line-height:1.5}
+.forecast-notes small{color:#576c82;overflow-wrap:anywhere}
+#planning-problem:not([hidden]){position:fixed;z-index:25;right:18px;bottom:18px;width:min(470px,calc(100vw - 36px));padding:16px 18px;background:#fff8ee;border:1px solid #d5ab71;border-radius:12px;color:#633f12;box-shadow:0 8px 28px #1a2e4533;max-height:42vh;overflow:auto;overflow-wrap:anywhere}
+#planning-problem p{margin:6px 0 12px;line-height:1.5}
+#planning-problem button{padding:5px 12px}
+@media(max-width:600px){.page-guide{padding:11px 13px}.actions.decisions{grid-template-columns:1fr;gap:4px}}

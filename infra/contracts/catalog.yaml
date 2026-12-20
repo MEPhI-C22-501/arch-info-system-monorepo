@@ -19,7 +19,7 @@ apis:
   - id: planning-system-runtime
     owner: planning-system
     path: planning-system/docs/contracts/runtime.openapi.json
-    version: "1.6.0"
+    version: "1.7.0"
     base_path: /api/v1
     implementation: server-present
     status: implemented
@@ -57,6 +57,7 @@ apis:
     status: implemented
     validation: reference-manager-checks
   - id: reference-manager-employee
+    version: "1.3.0"
     <<: &reference-record
       owner: reference-manager
       version: "1.2.0"
@@ -92,7 +93,7 @@ apis:
   - id: reports
     owner: reports
     path: reports/api/openapi/v1/openapi.yaml
-    version: 0.2.0-draft
+    version: "0.2.0-draft"
     base_path: /api/v1
     implementation: server-present
     status: draft
